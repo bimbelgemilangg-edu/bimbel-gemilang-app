@@ -60,6 +60,8 @@ export function normalisasiTeksMatematika(teks) {
     // Auto-heal tipografi LaTeX yang rusak akibat karakter escape tab/string JS
     .replace(/\\r\\n/g, '\n')
     .replace(/\\n/g, '\n')
+    .replace(/\\t(?![a-zA-Z])/g, ' ')
+    .replace(/\t+/g, ' ')
     .replace(/\\t\s*ext\{/g, '\\text{')
     .replace(/\\t\s*extRp/g, '\\text{Rp')
     .replace(/extRp\s*([0-9.,]+)/gi, '\\text{Rp$1}')
@@ -101,6 +103,8 @@ export function normalisasiTeksMatematika(teks) {
 
     // Ganti simbol unicode di dalam rumus LaTeX menjadi perintah KaTeX yang valid
     raw = raw
+      .replace(/\\t(?![a-zA-Z])/g, ' ')
+      .replace(/\t+/g, ' ')
       .replace(/×/g, '\\times ')
       .replace(/÷/g, '\\div ')
       .replace(/±/g, '\\pm ')

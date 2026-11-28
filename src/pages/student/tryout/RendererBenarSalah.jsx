@@ -30,6 +30,8 @@ import { FONT_NASKAH, UKURAN_BACAAN, WARNA_NASKAH } from '../../../styles/naskah
 // pernyataan PASTI array.
 function safeArray(v) {
   if (Array.isArray(v)) return v;
+  if (typeof v === 'string' && v.trim()) return [v.trim()];
+  if (v && typeof v === 'object' && (v.url || v.dataUrl || v.uploadedUrl)) return [v];
   return [];
 }
 

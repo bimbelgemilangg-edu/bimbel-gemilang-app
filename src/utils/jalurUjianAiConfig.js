@@ -21,7 +21,12 @@
 // ============================================================
 
 import { layakUntukTryOut } from './layakTryOut.js';
-import { SOAL_TKA_2026_SMP_MTK_PAKET_B, SOAL_TKA_2026_SMP_BINDO_PAKET_A } from '../data/tka2026DiyData.js';
+import {
+  SOAL_TKA_2026_SMP_MTK_PAKET_B,
+  SOAL_TKA_2026_SMP_MTK_PAKET_A,
+  SOAL_TKA_2026_SMP_BINDO_PAKET_A,
+  SOAL_TKA_2026_SMP_BINDO_PAKET_B,
+} from '../data/tka2026DiyData.js';
 import { SOAL_PRESET_UTBK } from '../data/utbk2026KatkielData.js';
 import { SOAL_TKA_2026_SD_MTK, SOAL_TKA_2026_SD_BINDO } from '../data/tka2026SdData.js';
 
@@ -216,146 +221,146 @@ export function getDaftarUnitJalurUjian(jenjang = 'SMP') {
       {
         id: 'jalur-ai-sd-u1',
         unitNomor: 1,
-        judul: 'Unit 1: TKA Matematika — Bilangan, Pecahan & FPB/KPK',
-        subjudul: 'Operasi Hitung KaBaTaKu, Pecahan-Desimal-Persen & FPB/KPK',
+        judul: 'Pos 1: Try Out TKA Matematika — Paket 1',
+        subjudul: '15 Soal Subtes Matematika SD Standar TKA (Numerasi, Pecahan, Geometri & Data)',
         tipe: 'start',
         mapel: 'TKA Matematika SD',
         subtesKode: 'MTK',
         kategoriSubtes: 'Matematika',
-        polaFokus: 'Bilangan Bulat, Pecahan, FPB & KPK',
-        durasiMenit: 20,
-        jumlahSoal: 12,
+        polaFokus: 'Subtes Murni TKA Matematika SD — Paket 1',
+        durasiMenit: 25,
+        jumlahSoal: 15,
         passingGrade: 60,
-        xpReward: 100,
+        xpReward: 120,
         icon: 'Rocket',
         posisiAlign: 'center',
-        deskripsi: 'Misi kilat 20 menit: taklukkan hitung campuran, konversi pecahan-desimal-persen, dan soal cerita FPB/KPK.',
+        deskripsi: 'Latihan real TKA Matematika SD (15 soal murni Matematika, 25 menit) sesuai kisi-kisi resmi.',
       },
       {
         id: 'jalur-ai-sd-u2',
         unitNomor: 2,
-        judul: 'Unit 2: TKA Bahasa Indonesia — Ide Pokok & Fakta Tersurat',
-        subjudul: 'Menentukan Kalimat Utama, Gagasan Pokok & Informasi Wacana',
+        judul: 'Pos 2: Try Out TKA Bahasa Indonesia — Paket 1',
+        subjudul: '15 Soal Subtes Bahasa Indonesia SD Standar TKA (Literasi, Wacana & Sastra)',
         tipe: 'unit',
         mapel: 'TKA Bahasa Indonesia SD',
         subtesKode: 'BINDO',
         kategoriSubtes: 'Bahasa Indonesia',
-        polaFokus: 'Ide Pokok & Informasi Tersurat 5W+1H',
-        durasiMenit: 20,
-        jumlahSoal: 12,
+        polaFokus: 'Subtes Murni TKA Bahasa Indonesia SD — Paket 1',
+        durasiMenit: 25,
+        jumlahSoal: 15,
         passingGrade: 65,
-        xpReward: 120,
+        xpReward: 130,
         icon: 'BookOpen',
         posisiAlign: 'left',
-        deskripsi: 'Misi kilat 20 menit: temukan kalimat utama deduktif/induktif dan informasi faktual teks bacaan tanpa terkecoh.',
+        deskripsi: 'Latihan real TKA Bahasa Indonesia SD (15 soal murni Literasi, 25 menit) sesuai kisi-kisi resmi.',
       },
       {
         id: 'jalur-ai-sd-u3',
         unitNomor: 3,
-        judul: 'Unit 3: TKA Matematika — Geometri Bangun Datar & Ruang',
-        subjudul: 'Keliling-Luas Gabungan, Lingkaran & Volume Kubus/Balok/Tabung',
+        judul: 'Pos 3: Try Out TKA Matematika — Paket 2',
+        subjudul: '15 Soal Subtes Matematika SD Standar TKA (Operasi Hitung, Pengukuran & Bangun)',
         tipe: 'unit',
         mapel: 'TKA Matematika SD',
         subtesKode: 'MTK',
         kategoriSubtes: 'Matematika',
-        polaFokus: 'Bangun Datar Gabungan & Volume Bangun Ruang',
-        durasiMenit: 20,
-        jumlahSoal: 12,
-        passingGrade: 70,
-        xpReward: 140,
+        polaFokus: 'Subtes Murni TKA Matematika SD — Paket 2',
+        durasiMenit: 25,
+        jumlahSoal: 15,
+        passingGrade: 65,
+        xpReward: 150,
         icon: 'Sparkles',
         posisiAlign: 'right',
-        deskripsi: 'Misi kilat 20 menit: hitung luas bagian lingkaran, bangun gabungan, serta volume & luas permukaan kubus/balok.',
+        deskripsi: 'Latihan real TKA Matematika SD (15 soal murni Matematika, 25 menit) untuk mengasah ketelitian hitung.',
       },
       {
         id: 'jalur-ai-sd-u4',
         unitNomor: 4,
-        judul: 'Unit 4: TKA Bahasa Indonesia — Teks Sastra, Fabel & Puisi',
-        subjudul: 'Watak Tokoh, Konflik, Amanat Fabel, Puisi & Ungkapan/Pantun',
+        judul: 'Pos 4: Try Out TKA Bahasa Indonesia — Paket 2',
+        subjudul: '15 Soal Subtes Bahasa Indonesia SD Standar TKA (Ide Pokok, Simpulan & EYD)',
         tipe: 'unit',
         mapel: 'TKA Bahasa Indonesia SD',
         subtesKode: 'BINDO',
         kategoriSubtes: 'Bahasa Indonesia',
-        polaFokus: 'Unsur Intrinsik Cerita, Amanat & Majas',
-        durasiMenit: 20,
-        jumlahSoal: 12,
+        polaFokus: 'Subtes Murni TKA Bahasa Indonesia SD — Paket 2',
+        durasiMenit: 25,
+        jumlahSoal: 15,
         passingGrade: 70,
         xpReward: 160,
         icon: 'Award',
         posisiAlign: 'left',
-        deskripsi: 'Misi kilat 20 menit: pahami amanat fabel, konflik cerita, arti ungkapan/peribahasa, dan makna larik puisi anak.',
+        deskripsi: 'Latihan real TKA Bahasa Indonesia SD (15 soal murni Literasi, 25 menit) dengan wacana bervariasi.',
       },
       {
         id: 'jalur-ai-sd-u5',
         unitNomor: 5,
-        judul: 'Unit 5: TKA Matematika — Kecepatan, Debit & Skala Peta',
-        subjudul: 'Konversi Satuan Berat/Volume, Segitiga JKW & VDW',
+        judul: 'Pos 5: Try Out TKA Matematika — Paket 3',
+        subjudul: '15 Soal Subtes Matematika SD Standar TKA (Penalaran Numerik & Masalah Sehari-hari)',
         tipe: 'unit',
         mapel: 'TKA Matematika SD',
         subtesKode: 'MTK',
         kategoriSubtes: 'Matematika',
-        polaFokus: 'Kecepatan Berpapasan, Debit & Skala',
-        durasiMenit: 20,
-        jumlahSoal: 12,
-        passingGrade: 75,
+        polaFokus: 'Subtes Murni TKA Matematika SD — Paket 3',
+        durasiMenit: 25,
+        jumlahSoal: 15,
+        passingGrade: 70,
         xpReward: 180,
         icon: 'Sparkles',
         posisiAlign: 'right',
-        deskripsi: 'Misi kilat 20 menit: selesaikan soal waktu tiba/berpapasan, debit tangki, konversi liter, dan skala peta.',
+        deskripsi: 'Latihan real TKA Matematika SD (15 soal murni Matematika, 25 menit) berbasis soal autentik Pusmendik.',
       },
       {
         id: 'jalur-ai-sd-u6',
         unitNomor: 6,
-        judul: 'Unit 6: TKA Bahasa Indonesia — Makna Kata, Opini & EYD V',
-        subjudul: 'Kosakata Kontekstual, Simpulan, Fakta vs Opini & Kalimat Efektif',
+        judul: 'Pos 6: Try Out TKA Bahasa Indonesia — Paket 3',
+        subjudul: '15 Soal Subtes Bahasa Indonesia SD Standar TKA (Fakta-Opini, Fabel & Kosakata)',
         tipe: 'unit',
         mapel: 'TKA Bahasa Indonesia SD',
         subtesKode: 'BINDO',
         kategoriSubtes: 'Bahasa Indonesia',
-        polaFokus: 'Makna Kata, Fakta-Opini & Kaidah EYD V',
-        durasiMenit: 20,
-        jumlahSoal: 12,
+        polaFokus: 'Subtes Murni TKA Bahasa Indonesia SD — Paket 3',
+        durasiMenit: 25,
+        jumlahSoal: 15,
         passingGrade: 75,
         xpReward: 200,
         icon: 'BookOpen',
         posisiAlign: 'left',
-        deskripsi: 'Misi kilat 20 menit: kuasai kosakata baku KBBI, bedakan fakta dari opini, dan evaluasi relevansi teks.',
+        deskripsi: 'Latihan real TKA Bahasa Indonesia SD (15 soal murni Literasi, 25 menit) berbasis soal autentik.',
       },
       {
         id: 'jalur-ai-sd-u7',
         unitNomor: 7,
-        judul: 'Unit 7: TKA Matematika — Statistika Data & Diagram',
-        subjudul: 'Tabel Frekuensi, Diagram Lingkaran, Mean, Median & Modus',
+        judul: 'Pos 7: Try Out TKA Matematika — Paket 4 (HOTS)',
+        subjudul: '15 Soal Subtes Matematika SD Tingkat Lanjut (PG Kompleks & Benar/Salah)',
         tipe: 'unit',
         mapel: 'TKA Matematika SD',
         subtesKode: 'MTK',
         kategoriSubtes: 'Matematika',
-        polaFokus: 'Diagram Lingkaran & Rata-rata/Median/Modus',
-        durasiMenit: 20,
-        jumlahSoal: 12,
-        passingGrade: 80,
+        polaFokus: 'Subtes Murni TKA Matematika SD — Paket 4 (HOTS)',
+        durasiMenit: 25,
+        jumlahSoal: 15,
+        passingGrade: 75,
         xpReward: 220,
         icon: 'Award',
         posisiAlign: 'right',
-        deskripsi: 'Misi kilat 20 menit: olah data piktogram, diagram batang/lingkaran (% & derajat), serta rata-rata gabungan.',
+        deskripsi: 'Tantangan real TKA Matematika SD (15 soal murni Matematika HOTS, 25 menit) menuju nilai maksimal!',
       },
       {
         id: 'jalur-ai-sd-u8',
         unitNomor: 8,
-        judul: 'Unit 8: Simulasi Terpadu Prediksi TKA SD 2026',
-        subjudul: 'Kombinasi Resmi Literasi & Numerasi Berstandar Pusmendik',
+        judul: 'Pos 8: Try Out TKA Bahasa Indonesia — Paket 4 (HOTS)',
+        subjudul: '15 Soal Subtes Bahasa Indonesia SD Tingkat Lanjut (Evaluasi Teks & Inferensi)',
         tipe: 'unit',
-        mapel: 'Simulasi Prediksi TKA SD',
-        subtesKode: 'TERPADU',
-        kategoriSubtes: 'Simulasi',
-        polaFokus: 'Simulasi Terpadu Matematika & Bahasa Indonesia SD',
+        mapel: 'TKA Bahasa Indonesia SD',
+        subtesKode: 'BINDO',
+        kategoriSubtes: 'Bahasa Indonesia',
+        polaFokus: 'Subtes Murni TKA Bahasa Indonesia SD — Paket 4 (HOTS)',
         durasiMenit: 25,
-        jumlahSoal: 14,
+        jumlahSoal: 15,
         passingGrade: 80,
         xpReward: 260,
         icon: 'Trophy',
         posisiAlign: 'left',
-        deskripsi: 'Tantangan puncak 25 menit: uji ketahanan menghadapi simulasi kombinasi standar resmi TKA SD menuju SMP favorit!',
+        deskripsi: 'Tantangan puncak real TKA Bahasa Indonesia SD (15 soal murni Literasi HOTS, 25 menit) menuju SMP favorit!',
       },
       {
         id: 'jalur-ai-sd-review',
@@ -532,153 +537,153 @@ export function getDaftarUnitJalurUjian(jenjang = 'SMP') {
   }
 
   // ------------------------------------------------------------
-  // 🏫 3. JALUR UJIAN TKA SMP (KELAS 9 / FASE D) — SUBTES MURNI 12-14 SOAL (20 MNT)
+  // 🏫 3. JALUR UJIAN TKA SMP (KELAS 9 / FASE D) — SUBTES MURNI 15 SOAL (25 MNT)
   // Dipisah tegas: Matematika dan Bahasa Indonesia TIDAK DICAMPUR
   // ------------------------------------------------------------
   return [
     {
       id: 'jalur-ai-smp-u1',
       unitNomor: 1,
-      judul: 'Unit 1: TKA Matematika — Pola Bilangan & Aritmetika',
-      subjudul: 'Bilangan Real, Pangkat, Bentuk Akar & Deret Aritmetika',
+      judul: 'Pos 1: Try Out TKA Matematika — Paket 1',
+      subjudul: '15 Soal Subtes Matematika SMP Standar TKA (Bilangan, Aljabar & Geometri)',
       tipe: 'start',
       mapel: 'TKA Matematika',
       subtesKode: 'MTK',
       kategoriSubtes: 'Matematika',
-      polaFokus: 'Bilangan Real, Pangkat & Bentuk Akar',
-      durasiMenit: 20,
-      jumlahSoal: 12,
+      polaFokus: 'Subtes Murni TKA Matematika SMP — Paket 1',
+      durasiMenit: 25,
+      jumlahSoal: 15,
       passingGrade: 60,
-      xpReward: 100,
+      xpReward: 120,
       icon: 'Rocket',
       posisiAlign: 'center',
-      deskripsi: 'Misi kilat 20 menit: taklukkan operasi akar, pangkat, dan pola bilangan real tanpa kesalahan hitung dasar.',
+      deskripsi: 'Latihan real TKA Matematika SMP (15 soal murni Matematika, 25 menit) sesuai standar asesmen daerah.',
     },
     {
       id: 'jalur-ai-smp-u2',
       unitNomor: 2,
-      judul: 'Unit 2: TKA Bahasa Indonesia — Membaca Fakta Tersurat',
-      subjudul: 'Menemukan Informasi Pokok & Fakta Akurat pada Teks Laporan',
+      judul: 'Pos 2: Try Out TKA Bahasa Indonesia — Paket 1',
+      subjudul: '15 Soal Subtes Bahasa Indonesia SMP Standar TKA (Wacana, Sastra & Kebahasaan)',
       tipe: 'unit',
       mapel: 'TKA Bahasa Indonesia',
       subtesKode: 'BINDO',
       kategoriSubtes: 'Bahasa Indonesia',
-      polaFokus: 'Wacana Informasi & Fakta Tersurat',
-      durasiMenit: 20,
-      jumlahSoal: 12,
+      polaFokus: 'Subtes Murni TKA Bahasa Indonesia SMP — Paket 1',
+      durasiMenit: 25,
+      jumlahSoal: 15,
       passingGrade: 65,
-      xpReward: 120,
+      xpReward: 130,
       icon: 'BookOpen',
       posisiAlign: 'left',
-      deskripsi: 'Misi kilat 20 menit: amankan fakta eksplisit pada bacaan laporan dan wacana analitis tanpa terkecoh opsi serupa.',
+      deskripsi: 'Latihan real TKA Bahasa Indonesia SMP (15 soal murni Literasi, 25 menit) sesuai standar asesmen daerah.',
     },
     {
       id: 'jalur-ai-smp-u3',
       unitNomor: 3,
-      judul: 'Unit 3: TKA Matematika — Kunci Aljabar & Relasi Fungsi',
-      subjudul: 'PLSV, Pemfaktoran Aljabar & Perhitungan Nilai Fungsi',
+      judul: 'Pos 3: Try Out TKA Matematika — Paket 2',
+      subjudul: '15 Soal Subtes Matematika SMP Standar TKA (Fungsi, Pythagoras & Statistika)',
       tipe: 'unit',
       mapel: 'TKA Matematika',
       subtesKode: 'MTK',
       kategoriSubtes: 'Matematika',
-      polaFokus: 'Bentuk Aljabar, PLSV & Relasi Fungsi',
-      durasiMenit: 20,
-      jumlahSoal: 12,
-      passingGrade: 70,
-      xpReward: 140,
+      polaFokus: 'Subtes Murni TKA Matematika SMP — Paket 2',
+      durasiMenit: 25,
+      jumlahSoal: 15,
+      passingGrade: 65,
+      xpReward: 150,
       icon: 'Sparkles',
       posisiAlign: 'right',
-      deskripsi: 'Misi kilat 20 menit: bongkar aljabar linear, substitusi variabel, dan formula fungsi dengan langkah taktis.',
+      deskripsi: 'Latihan real TKA Matematika SMP (15 soal murni Matematika, 25 menit) untuk mempertajam ketepatan konsep.',
     },
     {
       id: 'jalur-ai-smp-u4',
       unitNomor: 4,
-      judul: 'Unit 4: TKA Bahasa Indonesia — Teks Sastra & Makna Tersirat',
-      subjudul: 'Amanat Fiksi, Unsur Intrinsik Cerpen & Makna Simbolik',
+      judul: 'Pos 4: Try Out TKA Bahasa Indonesia — Paket 2',
+      subjudul: '15 Soal Subtes Bahasa Indonesia SMP Standar TKA (Fakta-Opini, Resensi & Simpulan)',
       tipe: 'unit',
       mapel: 'TKA Bahasa Indonesia',
       subtesKode: 'BINDO',
       kategoriSubtes: 'Bahasa Indonesia',
-      polaFokus: 'Teks Sastra & Simpulan Tersirat',
-      durasiMenit: 20,
-      jumlahSoal: 12,
+      polaFokus: 'Subtes Murni TKA Bahasa Indonesia SMP — Paket 2',
+      durasiMenit: 25,
+      jumlahSoal: 15,
       passingGrade: 70,
       xpReward: 160,
       icon: 'Award',
       posisiAlign: 'left',
-      deskripsi: 'Misi kilat 20 menit: simpulkan pesan tersembunyi pengarang dan bedah konflik batin tokoh dalam cerita.',
+      deskripsi: 'Latihan real TKA Bahasa Indonesia SMP (15 soal murni Literasi, 25 menit) dengan teks analitis & fiksi.',
     },
     {
       id: 'jalur-ai-smp-u5',
       unitNomor: 5,
-      judul: 'Unit 5: TKA Matematika — Geometri & Teorema Pythagoras',
-      subjudul: 'Segitiga Siku-siku, Tripel Pythagoras & Sudut Garis',
+      judul: 'Pos 5: Try Out TKA Matematika — Paket 3',
+      subjudul: '15 Soal Subtes Matematika SMP Standar TKA (Bangun Ruang, Peluang & Penalaran)',
       tipe: 'unit',
       mapel: 'TKA Matematika',
       subtesKode: 'MTK',
       kategoriSubtes: 'Matematika',
-      polaFokus: 'Geometri Pengukuran & Tripel Pythagoras',
-      durasiMenit: 20,
-      jumlahSoal: 12,
-      passingGrade: 75,
+      polaFokus: 'Subtes Murni TKA Matematika SMP — Paket 3',
+      durasiMenit: 25,
+      jumlahSoal: 15,
+      passingGrade: 70,
       xpReward: 180,
       icon: 'Sparkles',
       posisiAlign: 'right',
-      deskripsi: 'Misi kilat 20 menit: kuasai tripel Pythagoras dan perhitungan sudut/sisi bangun geometri tanpa berbelit-belit.',
+      deskripsi: 'Latihan real TKA Matematika SMP (15 soal murni Matematika, 25 menit) berbasis paket soal TKA resmi.',
     },
     {
       id: 'jalur-ai-smp-u6',
       unitNomor: 6,
-      judul: 'Unit 6: TKA Bahasa Indonesia — Fakta vs Opini & Resensi Kritis',
-      subjudul: 'Membedakan Pernyataan Fakta, Opini Penulis & Resensi Buku',
+      judul: 'Pos 6: Try Out TKA Bahasa Indonesia — Paket 3',
+      subjudul: '15 Soal Subtes Bahasa Indonesia SMP Standar TKA (Makna Tersirat & Kalimat Efektif)',
       tipe: 'unit',
       mapel: 'TKA Bahasa Indonesia',
       subtesKode: 'BINDO',
       kategoriSubtes: 'Bahasa Indonesia',
-      polaFokus: 'Fakta vs Opini & Resensi Kritis',
-      durasiMenit: 20,
-      jumlahSoal: 12,
+      polaFokus: 'Subtes Murni TKA Bahasa Indonesia SMP — Paket 3',
+      durasiMenit: 25,
+      jumlahSoal: 15,
       passingGrade: 75,
       xpReward: 200,
       icon: 'BookOpen',
       posisiAlign: 'left',
-      deskripsi: 'Misi kilat 20 menit: evaluasi objektivitas teks dan bedakan kalimat fakta dari kalimat opini subjektif.',
+      deskripsi: 'Latihan real TKA Bahasa Indonesia SMP (15 soal murni Literasi, 25 menit) berbasis paket soal TKA resmi.',
     },
     {
       id: 'jalur-ai-smp-u7',
       unitNomor: 7,
-      judul: 'Unit 7: TKA Matematika — Analisis Data Statistika & Peluang',
-      subjudul: 'Ukuran Pemusatan Data, Diagram Batang & Titik Sampel',
+      judul: 'Pos 7: Try Out TKA Matematika — Paket 4 (HOTS)',
+      subjudul: '15 Soal Subtes Matematika SMP Tingkat Lanjut (PG Kompleks & Pemodelan)',
       tipe: 'unit',
       mapel: 'TKA Matematika',
       subtesKode: 'MTK',
       kategoriSubtes: 'Matematika',
-      polaFokus: 'Statistika Mean/Median & Peluang Kejadian',
-      durasiMenit: 20,
-      jumlahSoal: 12,
-      passingGrade: 80,
+      polaFokus: 'Subtes Murni TKA Matematika SMP — Paket 4 (HOTS)',
+      durasiMenit: 25,
+      jumlahSoal: 15,
+      passingGrade: 75,
       xpReward: 220,
       icon: 'Award',
       posisiAlign: 'right',
-      deskripsi: 'Misi kilat 20 menit: analisis ukuran data statistik (mean, median) dan hitung peluang kejadian secara cepat.',
+      deskripsi: 'Tantangan real TKA Matematika SMP (15 soal murni Matematika HOTS, 25 menit) menuju SMA unggulan!',
     },
     {
       id: 'jalur-ai-smp-u8',
       unitNomor: 8,
-      judul: 'Unit 8: Simulasi Terpadu Prediksi TKA SMP 2026',
-      subjudul: 'Kombinasi Pola HOTS ASPD/TKA Matematika & Bahasa Indonesia',
+      judul: 'Pos 8: Try Out TKA Bahasa Indonesia — Paket 4 (HOTS)',
+      subjudul: '15 Soal Subtes Bahasa Indonesia SMP Tingkat Lanjut (Evaluasi Kritis Teks)',
       tipe: 'unit',
-      mapel: 'Simulasi Prediksi TKA SMP',
-      subtesKode: 'TERPADU',
-      kategoriSubtes: 'Simulasi',
-      polaFokus: 'Simulasi Terpadu Matematika & Bahasa Indonesia',
+      mapel: 'TKA Bahasa Indonesia',
+      subtesKode: 'BINDO',
+      kategoriSubtes: 'Bahasa Indonesia',
+      polaFokus: 'Subtes Murni TKA Bahasa Indonesia SMP — Paket 4 (HOTS)',
       durasiMenit: 25,
-      jumlahSoal: 14,
+      jumlahSoal: 15,
       passingGrade: 80,
       xpReward: 260,
       icon: 'Trophy',
       posisiAlign: 'left',
-      deskripsi: 'Tantangan puncak 25 menit: uji reflek menghadapi simulasi kombinasi standar Asesmen TKA daerah menuju SMA unggulan!',
+      deskripsi: 'Tantangan puncak real TKA Bahasa Indonesia SMP (15 soal murni Literasi HOTS, 25 menit) menuju SMA unggulan!',
     },
     {
       id: 'jalur-ai-smp-review',
@@ -766,25 +771,22 @@ export function hitungProgresiJalur(daftarUnit = [], sesiList = []) {
  * Mengambil paket soal preset master terverifikasi per unit jika stok di Firestore belum mencukupi.
  * Perlindungan Anti-Zonk: Menjamin siswa tidak pernah mengalami try out kosong/error.
  */
-export function getSoalPresetUnitRoadmap(jenjang = 'SMP', unitNomor = 1, targetJumlah = 12) {
+export function getSoalPresetUnitRoadmap(jenjang = 'SMP', unitNomor = 1, targetJumlah = 15) {
   const j = String(jenjang).toUpperCase();
 
-  // 1. TKA SD (Kelas 6) — Subtes Murni Matematika vs Bahasa Indonesia
+  // 1. TKA SD (Kelas 6) — Real Latihan TKA: 15 Soal Subtes Matematika & 15 Soal Subtes Bahasa Indonesia
   if (j === 'SD') {
     const mtk = Array.isArray(SOAL_TKA_2026_SD_MTK) ? SOAL_TKA_2026_SD_MTK : [];
     const indo = Array.isArray(SOAL_TKA_2026_SD_BINDO) ? SOAL_TKA_2026_SD_BINDO : [];
 
-    if (unitNomor === 1) return mtk.slice(0, targetJumlah); // MTK Bilangan Pecahan
-    if (unitNomor === 2) return indo.slice(0, targetJumlah); // BINDO Fakta Wacana
-    if (unitNomor === 3) return mtk.slice(10, 10 + targetJumlah).length >= targetJumlah ? mtk.slice(10, 10 + targetJumlah) : [...mtk.slice(10), ...mtk.slice(0, targetJumlah - (mtk.length - 10))]; // MTK Geometri
-    if (unitNomor === 4) return indo.slice(10, 10 + targetJumlah).length >= targetJumlah ? indo.slice(10, 10 + targetJumlah) : [...indo.slice(10), ...indo.slice(0, targetJumlah - (indo.length - 10))]; // BINDO Sastra Fabel
-    if (unitNomor === 5) return mtk.slice(18, 18 + targetJumlah).length >= targetJumlah ? mtk.slice(18, 18 + targetJumlah) : [...mtk.slice(18), ...mtk.slice(0, targetJumlah - (mtk.length - 18))]; // MTK Kecepatan & Debit
-    if (unitNomor === 6) return indo.slice(18, 18 + targetJumlah).length >= targetJumlah ? indo.slice(18, 18 + targetJumlah) : [...indo.slice(18), ...indo.slice(0, targetJumlah - (indo.length - 18))]; // BINDO Ide Pokok
-    if (unitNomor === 7) return mtk.slice(6, 6 + targetJumlah); // MTK Statistika Data
-    if (unitNomor === 8) {
-      // Simulasi Terpadu Standarisasi SD (14 Soal: 7 MTK + 7 BINDO)
-      return [...mtk.slice(0, 7), ...indo.slice(0, 7)].slice(0, targetJumlah);
-    }
+    if (unitNomor === 1) return mtk.slice(0, targetJumlah);    // Pos 1: MTK Paket 1 (15 Soal)
+    if (unitNomor === 2) return indo.slice(0, targetJumlah);   // Pos 2: BINDO Paket 1 (15 Soal)
+    if (unitNomor === 3) return mtk.slice(15, 15 + targetJumlah);  // Pos 3: MTK Paket 2 (15 Soal)
+    if (unitNomor === 4) return indo.slice(15, 15 + targetJumlah); // Pos 4: BINDO Paket 2 (15 Soal)
+    if (unitNomor === 5) return mtk.slice(30, 30 + targetJumlah);  // Pos 5: MTK Paket 3 (15 Soal)
+    if (unitNomor === 6) return indo.slice(30, 30 + targetJumlah); // Pos 6: BINDO Paket 3 (15 Soal)
+    if (unitNomor === 7) return mtk.slice(35, 35 + targetJumlah);  // Pos 7: MTK Paket 4 HOTS (15 Soal)
+    if (unitNomor === 8) return indo.slice(35, 35 + targetJumlah); // Pos 8: BINDO Paket 4 HOTS (15 Soal)
     return mtk.slice(0, targetJumlah);
   }
 
@@ -815,23 +817,22 @@ export function getSoalPresetUnitRoadmap(jenjang = 'SMP', unitNomor = 1, targetJ
     return allUtbk.slice(0, targetJumlah);
   }
 
-  // 3. TKA SMP (Kelas 9) — Subtes Murni Matematika vs Bahasa Indonesia
-  const mtkSmp = Array.isArray(SOAL_TKA_2026_SMP_MTK_PAKET_B) ? SOAL_TKA_2026_SMP_MTK_PAKET_B : [];
-  const indoSmp = Array.isArray(SOAL_TKA_2026_SMP_BINDO_PAKET_A) ? SOAL_TKA_2026_SMP_BINDO_PAKET_A : [];
+  // 3. TKA SMP (Kelas 9) — Real Latihan TKA: 15 Soal Subtes Matematika & 15 Soal Subtes Bahasa Indonesia
+  const mtkSmpB = Array.isArray(SOAL_TKA_2026_SMP_MTK_PAKET_B) ? SOAL_TKA_2026_SMP_MTK_PAKET_B : [];
+  const mtkSmpA = Array.isArray(SOAL_TKA_2026_SMP_MTK_PAKET_A) ? SOAL_TKA_2026_SMP_MTK_PAKET_A : [];
+  const indoSmpA = Array.isArray(SOAL_TKA_2026_SMP_BINDO_PAKET_A) ? SOAL_TKA_2026_SMP_BINDO_PAKET_A : [];
+  const indoSmpB = Array.isArray(SOAL_TKA_2026_SMP_BINDO_PAKET_B) ? SOAL_TKA_2026_SMP_BINDO_PAKET_B : [];
 
-  if (unitNomor === 1) return mtkSmp.slice(0, targetJumlah); // MTK Bilangan Real & Aritmetika
-  if (unitNomor === 2) return indoSmp.slice(0, targetJumlah); // BINDO Fakta Wacana Tersurat
-  if (unitNomor === 3) return mtkSmp.slice(10, 10 + targetJumlah).length >= targetJumlah ? mtkSmp.slice(10, 10 + targetJumlah) : [...mtkSmp.slice(10), ...mtkSmp.slice(0, targetJumlah - (mtkSmp.length - 10))]; // MTK Aljabar & Fungsi
-  if (unitNomor === 4) return indoSmp.slice(10, 10 + targetJumlah).length >= targetJumlah ? indoSmp.slice(10, 10 + targetJumlah) : [...indoSmp.slice(10), ...indoSmp.slice(0, targetJumlah - (indoSmp.length - 10))]; // BINDO Sastra & Makna Tersirat
-  if (unitNomor === 5) return mtkSmp.slice(18, 18 + targetJumlah).length >= targetJumlah ? mtkSmp.slice(18, 18 + targetJumlah) : [...mtkSmp.slice(18), ...mtkSmp.slice(0, targetJumlah - (mtkSmp.length - 18))]; // MTK Geometri & Pythagoras
-  if (unitNomor === 6) return indoSmp.slice(18, 18 + targetJumlah).length >= targetJumlah ? indoSmp.slice(18, 18 + targetJumlah) : [...indoSmp.slice(18), ...indoSmp.slice(0, targetJumlah - (indoSmp.length - 18))]; // BINDO Fakta vs Opini
-  if (unitNomor === 7) return mtkSmp.slice(6, 6 + targetJumlah); // MTK Statistika & Peluang
-  if (unitNomor === 8) {
-    // Simulasi Terpadu Prediksi TKA SMP (14 Soal: 7 MTK + 7 BINDO)
-    return [...mtkSmp.slice(0, 7), ...indoSmp.slice(0, 7)].slice(0, targetJumlah);
-  }
+  if (unitNomor === 1) return mtkSmpB.slice(0, targetJumlah);            // Pos 1: MTK Paket 1 (15 Soal)
+  if (unitNomor === 2) return indoSmpA.slice(0, targetJumlah);           // Pos 2: BINDO Paket 1 (15 Soal)
+  if (unitNomor === 3) return mtkSmpB.slice(15, 15 + targetJumlah);      // Pos 3: MTK Paket 2 (15 Soal)
+  if (unitNomor === 4) return indoSmpA.slice(15, 15 + targetJumlah);     // Pos 4: BINDO Paket 2 (15 Soal)
+  if (unitNomor === 5) return mtkSmpB.slice(30, 30 + targetJumlah);      // Pos 5: MTK Paket 3 (15 Soal)
+  if (unitNomor === 6) return indoSmpB.slice(0, targetJumlah);           // Pos 6: BINDO Paket 3 (15 Soal)
+  if (unitNomor === 7) return mtkSmpA.slice(0, targetJumlah);            // Pos 7: MTK Paket 4 HOTS (15 Soal)
+  if (unitNomor === 8) return indoSmpB.slice(15, 15 + targetJumlah);     // Pos 8: BINDO Paket 4 HOTS (15 Soal)
 
-  return mtkSmp.slice(0, targetJumlah);
+  return mtkSmpB.slice(0, targetJumlah);
 }
 
 /**
@@ -871,7 +872,7 @@ export async function pastikanPaketUnitTersedia(db, unit, jenjang = 'SMP') {
       if (tipe === 'benar_salah' || tipe === 'pg_kategori') {
         const list = s.pernyataan || s.tabelBenarSalah || [];
         const kunciTunggalHuruf = /^[A-E]$/i.test(kunciStr);
-        return Array.isArray(list) && list.length >= 2 && !kunciTunggalHuruf;
+        return Array.isArray(list) && list.length >= 1 && !kunciTunggalHuruf;
       }
       const ops = s.opsiJawaban || s.opsi || [];
       if (tipe === 'pg_kompleks' || tipe === 'mcma') {
@@ -880,11 +881,11 @@ export async function pastikanPaketUnitTersedia(db, unit, jenjang = 'SMP') {
       return Array.isArray(ops) && ops.length >= 4 && Boolean(kunciStr);
     };
 
-    // Gunakan cache Firestore HANYA jika presetVersion >= 3, durasi valid, dan seluruh soal lulus validasi
+    // Gunakan cache Firestore HANYA jika presetVersion >= 4, durasi valid, dan seluruh soal lulus validasi
     if (snap.exists()) {
       const dataAda = snap.data();
       const daftarAda = Array.isArray(dataAda.daftarSoal) ? dataAda.daftarSoal : [];
-      const versiValid = Number(dataAda.presetVersion || 0) >= 3;
+      const versiValid = Number(dataAda.presetVersion || 0) >= 4;
       const durasiValid = Number(dataAda.durasiTotalMenit || dataAda.durasiMenit || 0) > 0;
       const semuaSoalValid = daftarAda.length === unit.jumlahSoal && daftarAda.length > 0 && daftarAda.every(isSoalValid);
       if (versiValid && durasiValid && semuaSoalValid) {
@@ -893,7 +894,7 @@ export async function pastikanPaketUnitTersedia(db, unit, jenjang = 'SMP') {
     }
 
     // Ambil langsung dari Master Preset terverifikasi (Anti-Zonk & terisolasi per subtes)
-    const targetCount = unit.jumlahSoal || 12;
+    const targetCount = unit.jumlahSoal || 15;
     const presetFallback = getSoalPresetUnitRoadmap(jenjang, unit.unitNomor, targetCount);
     const soalTerpilih = presetFallback.filter(isSoalValid).slice(0, targetCount);
 
@@ -903,7 +904,7 @@ export async function pastikanPaketUnitTersedia(db, unit, jenjang = 'SMP') {
       nomor: idx + 1,
     }));
 
-    const durasiFinal = Number(unit.durasiMenit) > 0 ? Number(unit.durasiMenit) : 20;
+    const durasiFinal = Number(unit.durasiMenit) > 0 ? Number(unit.durasiMenit) : 25;
     const dataPaket = {
       nama: unit.judul,
       deskripsi: unit.deskripsi,
@@ -913,7 +914,7 @@ export async function pastikanPaketUnitTersedia(db, unit, jenjang = 'SMP') {
       modeTimer: 'total',
       durasiMenit: durasiFinal,
       durasiTotalMenit: durasiFinal,
-      presetVersion: 3,
+      presetVersion: 4,
       status: 'aktif',
       otomatis: false,
       jalurUjianAi: true,

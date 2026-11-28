@@ -143,6 +143,7 @@ function renderPembahasanRapi(teksPembahasan) {
       {rawLines.map((line, idx) => {
         const trimmed = line.trim();
         if (!trimmed) return <div key={idx} style={{ height: 4 }} />;
+        if (/^[•*\-]+$/.test(trimmed)) return null;
 
         // Header Kategori / Bagian
         const isHeader = (
@@ -1073,7 +1074,12 @@ export default function AmbisPracticePlayer({
                     <tr key={p.id || pIdx} style={{ background: isGenap ? '#f8fafc' : '#ffffff', borderBottom: '1px solid #e2e8f0' }}>
                       <td style={{ textAlign: 'center', fontWeight: 700, color: '#64748b', padding: '12px 6px' }}>{pIdx + 1}</td>
                       <td style={{ padding: '12px 14px', lineHeight: 1.5, verticalAlign: 'middle' }}>
-                        <div>{renderMath(p.teks)}</div>
+                        {p.teks && <div>{renderMath(p.teks)}</div>}
+                        {(Array.isArray(p.gambar) ? p.gambar : (p.gambar ? [p.gambar] : [])).map((g, gIdx) => {
+                          const src = typeof g === 'string' ? g : (g?.url || g?.dataUrl || g?.uploadedUrl);
+                          if (!src) return null;
+                          return <img key={gIdx} src={src} alt={`Gambar pernyataan ${pIdx + 1}`} style={{ maxWidth: '100%', maxHeight: 200, borderRadius: 8, marginTop: p.teks ? 6 : 0, display: 'block', border: '1px solid #e2e8f0' }} />;
+                        })}
                       </td>
                       <td style={{ textAlign: 'center', padding: '8px', verticalAlign: 'middle', borderLeft: '1px solid #f1f5f9' }}>
                         <button

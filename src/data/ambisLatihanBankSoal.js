@@ -278,16 +278,23 @@ export function isButirLayakTampil(soal) {
   const teks = (String(soal.soal || '') + ' ' + String(soal.wacana || '')).trim().toLowerCase();
 
   // 1. Cek rujukan visual/tabel yang hilang:
-  const rujukanTabel = teks.includes('tabel berikut') || teks.includes('tabel di bawah') || teks.includes('pada tabel');
+  const rujukanTabel = /tabel berikut|tabel di bawah|tabel di atas|pada tabel|data di atas|grafik di atas|diagram di atas|gambar di atas|daftar di atas/.test(teks);
   const punyaPernyataanTabel = Array.isArray(soal.pernyataan) && soal.pernyataan.length >= 2;
-  const punyaVisual = Array.isArray(soal.gambar) && soal.gambar.length > 0;
-  if (rujukanTabel && !punyaPernyataanTabel && !punyaVisual) {
-    return false; // Tabel hilang dari scan/impor lama -> tolak
+  const punyaVisual = (Array.isArray(soal.gambar) && soal.gambar.length > 0) || Boolean(typeof soal.gambar === 'string' && soal.gambar.trim());
+  const punyaTabelInline = teks.includes('<table') || teks.includes('|---');
+  if (rujukanTabel && !punyaPernyataanTabel && !punyaVisual && !punyaTabelInline) {
+    return false; // Tabel/visual hilang dari scan/impor lama -> tolak
   }
 
   // 2. Jika tipe benar_salah tetapi tidak memiliki baris pernyataan yang bisa dinilai
   if (soal.tipeSoal === 'benar_salah') {
     if (!punyaPernyataanTabel) return false;
+    const adaIsiPernyataan = soal.pernyataan.every((p) => {
+      const t = String(p?.teks || '').trim();
+      const g = Array.isArray(p?.gambar) ? p.gambar.length > 0 : Boolean(p?.gambar);
+      return t.length > 0 || g;
+    });
+    if (!adaIsiPernyataan) return false;
     // Tolak jika baris pernyataan berisi kombinasi "Benar - Benar - Salah" (cacat format impor)
     if (soal.pernyataan.some((p) => /^(?:benar|salah|b|s)(?:\s*[-–,\s]+\s*(?:benar|salah|b|s))+$/i.test(String(p.teks || '').trim()))) {
       return false;
@@ -371,6 +378,7 @@ export function rapikanDanStrukturkanPembahasan(raw, butir = {}) {
   let s = String(raw).trim();
 
   // 1. Bersihkan artefak pemindai dan teks judul tabel usang
+  s = s.replace(/^(?:📊\s*)?\*{0,2}Analisis\s+Evaluasi\s+Setiap\s+Pernyataan\s*:?\*{0,2}\s*/i, '');
   s = s.replace(/^Analisis\s+setiap\s+pernyataan[^\n:]*?:\s*/i, '');
   s = s.replace(/pada tabel soal nomor\s*\d+\([^)]*\):\s*/i, '');
   s = s.replace(/\bPPAD[-–\s\d]*[^\n]*/gi, '');
@@ -388,8 +396,8 @@ export function rapikanDanStrukturkanPembahasan(raw, butir = {}) {
     const lines = ['📊 **Analisis Evaluasi Setiap Pernyataan:**'];
 
     items.forEach((it) => {
-      const itTrim = it.trim();
-      if (!itTrim) return;
+      const itTrim = it.trim().replace(/^[•*\-\s]+/, '').trim();
+      if (!itTrim || /^[•*\-]+$/.test(itTrim)) return;
 
       const m = itTrim.match(/^Pernyataan\s*\(?(\d+)\)?\s*[:"“']?\s*([\s\S]*?)\s*(?:["”']?\s*bernilai\s*(Benar|Salah)(?:\s*\([BS]\))?|["”']?\s*\(([BS])\)|["”']?\s*:\s*(Benar|Salah))[\s.;]*$/i);
       if (m) {
@@ -428,7 +436,8 @@ export function rapikanDanStrukturkanPembahasan(raw, butir = {}) {
   s = s.replace(/(\d+[\d\.]*x)\s*>=\s*([\d\.]+)/g, '$$1 \\ge $2$$');
   s = s.replace(/(\d+[\d\.]*x)\s*<=\s*([\d\.]+)/g, '$$1 \\le $2$$');
 
-  // Rapikan baris kosong berlebih
+  // Rapikan baris kosong berlebih & buang bullet kosong
+  s = s.replace(/^\s*[•*\-]\s*$/gm, '');
   s = s.replace(/\n{3,}/g, '\n\n');
   return s.trim();
 }
