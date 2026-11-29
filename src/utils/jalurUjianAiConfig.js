@@ -959,20 +959,20 @@ export function getSoalPresetUnitRoadmap(jenjang = 'SMP', unitNomor = 1, targetJ
     const mtk = Array.isArray(SOAL_TKA_2026_SD_MTK) ? SOAL_TKA_2026_SD_MTK : [];
     const indo = Array.isArray(SOAL_TKA_2026_SD_BINDO) ? SOAL_TKA_2026_SD_BINDO : [];
 
-    if (unitNomor === 1) return mtk.slice(0, targetJumlah);    // Pos 1: MTK Paket 1 (15 Soal)
-    if (unitNomor === 2) return indo.slice(0, targetJumlah);   // Pos 2: BINDO Paket 1 (15 Soal)
-    if (unitNomor === 3) return mtk.slice(15, 15 + targetJumlah);  // Pos 3: MTK Paket 2 (15 Soal)
-    if (unitNomor === 4) return indo.slice(15, 15 + targetJumlah); // Pos 4: BINDO Paket 2 (15 Soal)
-    if (unitNomor === 5) return mtk.slice(30, 30 + targetJumlah);  // Pos 5: MTK Paket 3 (15 Soal)
-    if (unitNomor === 6) return indo.slice(30, 30 + targetJumlah); // Pos 6: BINDO Paket 3 (15 Soal)
-    if (unitNomor === 7) return mtk.slice(45, 45 + targetJumlah);  // Pos 7: MTK Paket 4 HOTS (15 Soal)
-    if (unitNomor === 8) return indo.slice(45, 45 + targetJumlah); // Pos 8: BINDO Paket 4 HOTS (15 Soal)
-    if (unitNomor === 9) return mtk.slice(60, 60 + targetJumlah);   // Pos 9: MTK Paket 5 Pemantapan (15 Soal)
-    if (unitNomor === 10) return indo.slice(60, 60 + targetJumlah); // Pos 10: BINDO Paket 5 Pemantapan (15 Soal)
-    if (unitNomor === 11) return mtk.slice(75, 75 + targetJumlah);  // Pos 11: MTK Paket 6 TPM Provinsi (15 Soal)
-    if (unitNomor === 12) return indo.slice(75, 75 + targetJumlah); // Pos 12: BINDO Paket 6 Drilling (15 Soal)
-    if (unitNomor === 13) return mtk.slice(90, 90 + targetJumlah);  // Pos 13: MTK Paket 7 Gladi Akhir (15 Soal)
-    if (unitNomor === 14) return indo.slice(90, 90 + targetJumlah); // Pos 14: BINDO Paket 7 Gladi Akhir (15 Soal)
+    if (unitNomor === 1) return mtk.slice(0, targetJumlah);        // Pos 1: MTK Paket 1
+    if (unitNomor === 2) return indo.slice(0, targetJumlah);       // Pos 2: BINDO Paket 1
+    if (unitNomor === 3) return mtk.slice(15, 15 + targetJumlah);  // Pos 3: MTK Paket 2
+    if (unitNomor === 4) return indo.slice(15, 15 + targetJumlah); // Pos 4: BINDO Paket 2
+    if (unitNomor === 5) return mtk.slice(30, 30 + targetJumlah);  // Pos 5: MTK Paket 3
+    if (unitNomor === 6) return indo.slice(30, 30 + targetJumlah); // Pos 6: BINDO Paket 3
+    if (unitNomor === 7) return mtk.slice(45, 45 + targetJumlah);  // Pos 7: MTK Paket 4 HOTS
+    if (unitNomor === 8) return indo.slice(45, 45 + targetJumlah); // Pos 8: BINDO Paket 4 HOTS
+    if (unitNomor === 9) return mtk.slice(110, 110 + targetJumlah);   // Pos 9: MTK Pusmendik & Mandiri/Muh6
+    if (unitNomor === 10) return indo.slice(134, 134 + targetJumlah); // Pos 10: BINDO Prediksi & Mandiri
+    if (unitNomor === 11) return mtk.slice(84, 84 + targetJumlah);    // Pos 11: MTK TPM Provinsi
+    if (unitNomor === 12) return indo.slice(90, 90 + targetJumlah);   // Pos 12: BINDO Drilling TKA
+    if (unitNomor === 13) return mtk.slice(150, 150 + targetJumlah);  // Pos 13: MTK Gladi Akhir (Prediksi & Godean)
+    if (unitNomor === 14) return indo.slice(180, 180 + targetJumlah); // Pos 14: BINDO Gladi Akhir
     return mtk.slice(0, targetJumlah);
   }
 
@@ -1074,12 +1074,12 @@ export async function pastikanPaketUnitTersedia(db, unit, jenjang = 'SMP') {
       return Array.isArray(ops) && ops.length >= 4 && Boolean(kunciStr);
     };
 
-    // Gunakan cache Firestore HANYA jika presetVersion >= 8 (dan sdBankVersion >= 2 untuk SD), durasi valid, dan seluruh soal lulus validasi
+    // Gunakan cache Firestore HANYA jika presetVersion >= 9 (dan sdBankVersion >= 3 untuk SD), durasi valid, dan seluruh soal lulus validasi
     if (snap.exists()) {
       const dataAda = snap.data();
       const daftarAda = Array.isArray(dataAda.daftarSoal) ? dataAda.daftarSoal : [];
-      const versiValid = Number(dataAda.presetVersion || 0) >= 8;
-      const sdVersionValid = !isSdMode || Number(dataAda.sdBankVersion || 0) >= 2;
+      const versiValid = Number(dataAda.presetVersion || 0) >= 9;
+      const sdVersionValid = !isSdMode || Number(dataAda.sdBankVersion || 0) >= 3;
       const durasiValid = Number(dataAda.durasiTotalMenit || dataAda.durasiMenit || 0) > 0;
       const semuaSoalValid = daftarAda.length === unit.jumlahSoal && daftarAda.length > 0 && daftarAda.every(isSoalValid);
       if (versiValid && sdVersionValid && durasiValid && semuaSoalValid) {
@@ -1108,8 +1108,8 @@ export async function pastikanPaketUnitTersedia(db, unit, jenjang = 'SMP') {
       modeTimer: 'total',
       durasiMenit: durasiFinal,
       durasiTotalMenit: durasiFinal,
-      presetVersion: 8,
-      ...(isSdMode ? { sdBankVersion: 2 } : {}),
+      presetVersion: 9,
+      ...(isSdMode ? { sdBankVersion: 3 } : {}),
       status: 'aktif',
       otomatis: false,
       jalurUjianAi: true,

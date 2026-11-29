@@ -1113,50 +1113,77 @@ export function tentukanBabDanTopik(subtesKode, item, jenjang = 'SMP') {
   const sk = String(subtesKode || '').toUpperCase();
   const jenj = String(jenjang || '').toUpperCase();
 
-  // === KHUSUS TKA SD (KELAS 6 / FASE C) ===
+  // === KHUSUS TKA SD (KELAS 6 / FASE C) — KISI-KISI RESMI PERKABAN 47/2025 ===
   if (jenj.includes('SD')) {
     if (sk === 'MTK') {
-      // Bab 4: Pengolahan Data, Piktogram, Tabel & Diagram
+      const BAB_SD_MTK = {
+        1: { babNomor: 1, namaBab: 'Bab 1 · Bilangan Cacah, Pecahan, Desimal & Persen', ringkas: 'Bab 1: Bilangan & Pecahan' },
+        2: { babNomor: 2, namaBab: 'Bab 2 · Operasi Hitung, FPB, KPK & Masalah Kontekstual', ringkas: 'Bab 2: Operasi, FPB & KPK' },
+        3: { babNomor: 3, namaBab: 'Bab 3 · Geometri & Pengukuran (Bangun Datar, Ruang & Waktu)', ringkas: 'Bab 3: Geometri & Pengukuran' },
+        4: { babNomor: 4, namaBab: 'Bab 4 · Pengolahan Data, Piktogram, Tabel & Diagram', ringkas: 'Bab 4: Pengolahan Data' },
+      };
+      const babExplisit = Number(item.bab);
+      if (item.terverifikasiSdV2 && BAB_SD_MTK[babExplisit]) {
+        return BAB_SD_MTK[babExplisit];
+      }
+
+      // 1. Bab 4: Pengolahan Data, Piktogram, Tabel & Diagram
       if (
         teks.includes('piktogram') || teks.includes('diagram batang') || teks.includes('diagram lingkaran') ||
         teks.includes('diagram garis') || teks.includes('tabel frekuensi') || teks.includes('rata-rata') ||
         teks.includes('mean') || teks.includes('median') || teks.includes('modus') ||
         teks.includes('statistika') || teks.includes('ekstrakurikuler') || teks.includes('pengunjung perpustakaan') ||
-        teks.includes('curah hujan') || teks.includes('panen sayur') || teks.includes('data berikut')
+        teks.includes('curah hujan') || teks.includes('panen sayur') || teks.includes('hasil panen') ||
+        teks.includes('penjualan beras') || teks.includes('kelahiran bayi') || teks.includes('data buku terjual')
       ) {
-        return { babNomor: 4, namaBab: 'Bab 4 · Pengolahan Data, Piktogram, Tabel & Diagram', ringkas: 'Bab 4: Pengolahan Data' };
+        return BAB_SD_MTK[4];
       }
 
-      // Bab 3: Geometri & Pengukuran (Bangun Datar, Bangun Ruang, Satuan, Waktu & Volume)
-      if (
-        teks.includes('geometri') || teks.includes('pengukuran') || teks.includes('bangun datar') ||
-        teks.includes('bangun ruang') || teks.includes('segitiga') || teks.includes('segi enam') ||
-        teks.includes('segi banyak') || teks.includes('persegi') || teks.includes('keliling') ||
-        teks.includes('luas') || teks.includes('kubus') || teks.includes('balok') ||
-        teks.includes('jaring-jaring') || teks.includes('rusuk') || teks.includes('volume') ||
-        teks.includes('tandon') || teks.includes('sudut') || teks.includes('jam dinding') ||
-        teks.includes('satuan') || teks.includes('meter') || teks.includes('centimeter') ||
-        teks.includes('liter') || teks.includes('kilogram') || teks.includes('kecepatan') ||
-        teks.includes('debit') || teks.includes('jarak') || teks.includes('pukul')
-      ) {
-        return { babNomor: 3, namaBab: 'Bab 3 · Geometri & Pengukuran (Bangun Datar, Ruang & Waktu)', ringkas: 'Bab 3: Geometri & Pengukuran' };
-      }
-
-      // Bab 2: Operasi Hitung, FPB, KPK & Soal Cerita Kontekstual
+      // 2. FPB & KPK Eksplisit -> selalu Bab 2
       if (
         teks.includes('fpb') || teks.includes('kpk') || teks.includes('faktor persekutuan') ||
-        teks.includes('kelipatan persekutuan') || teks.includes('kelipatan') || teks.includes('dus ') ||
-        teks.includes('kardus') || teks.includes('kantong') || teks.includes('bungkus') ||
-        teks.includes('bingkisan') || teks.includes('bersamaan') || teks.includes('kabataku') ||
-        teks.includes('operasi hitung') || teks.includes('keuntungan') || teks.includes('diskon') ||
-        teks.includes('potongan harga') || teks.includes('belanja') || teks.includes('harga') ||
-        teks.includes('rata per') || teks.includes('selisih') || teks.includes('masing-masing')
+        teks.includes('kelipatan persekutuan') || teks.includes('habis dibagi oleh')
       ) {
-        return { babNomor: 2, namaBab: 'Bab 2 · Operasi Hitung, FPB, KPK & Masalah Kontekstual', ringkas: 'Bab 2: Operasi, FPB & KPK' };
+        return BAB_SD_MTK[2];
       }
 
-      // Bab 1: Bilangan Cacah, Pecahan, Desimal, Persen & Perbandingan
-      return { babNomor: 1, namaBab: 'Bab 1 · Bilangan Cacah, Pecahan, Desimal & Persen', ringkas: 'Bab 1: Bilangan & Pecahan' };
+      // 3. Bab 3: Geometri & Pengukuran (hanya jika benar-benar bangun, ukuran, volume, kecepatan, sudut, atau konversi satuan baku)
+      const adaPecahanBidangTanah = teks.includes('bidang tanah') && (teks.includes('bagian untuk') || teks.includes('sisa tanah'));
+      if (
+        !adaPecahanBidangTanah && (
+          teks.includes('geometri') || teks.includes('pengukuran') || teks.includes('bangun datar') ||
+          teks.includes('bangun ruang') || teks.includes('segitiga') || teks.includes('trapesium') ||
+          teks.includes('persegi') || teks.includes('keliling') || teks.includes('luas') ||
+          teks.includes('kubus') || teks.includes('balok') || teks.includes('jaring-jaring') ||
+          teks.includes('rusuk') || teks.includes('volume') || teks.includes('tandon') ||
+          teks.includes('sudut') || teks.includes('busur') || teks.includes('jam dinding') ||
+          teks.includes('kecepatan') || teks.includes('km/jam') || teks.includes('debit') ||
+          teks.includes('skala peta') || teks.includes('menyalin peta') || teks.includes('taksiran') ||
+          (/\b(ton|kuintal|ons|dag|hm|dam|windu|dasawarsa)\b/.test(teks) && !teks.includes('urutan') && !teks.includes('senilai'))
+        )
+      ) {
+        return BAB_SD_MTK[3];
+      }
+
+      // 4. Bab 1: Bilangan Cacah murni, Pecahan Senilai, Pengurutan & Relasi Pecahan/Desimal/Persen
+      const adaHitungCampurPecahan = (teks.includes('hasil dari') || teks.includes('nilai a -')) && (teks.includes('\\frac') || teks.includes('%') || teks.includes('0,'));
+      if (
+        !adaHitungCampurPecahan && (
+          teks.includes('pecahan senilai') || teks.includes('senilai dengan') || teks.includes('bentuk pecahan sederhana') ||
+          teks.includes('paling sederhana') || teks.includes('urutan') || teks.includes('urutkan') ||
+          teks.includes('terkecil') || teks.includes('terbesar') || teks.includes('teringan') ||
+          teks.includes('terberat') || teks.includes('paling pendek') || teks.includes('paling banyak') ||
+          teks.includes('paling sedikit') || teks.includes('lebih besar dari') || teks.includes('lebih kecil dari') ||
+          teks.includes('dalam bentuk persen') || teks.includes('dalam bentuk desimal') || teks.includes('diarsir') ||
+          teks.includes('nilai tempat') || teks.includes('bilangan cacah') || teks.includes('angka puluhan') ||
+          (teks.includes('hasil dari') && !teks.includes('\\frac') && !teks.includes('%'))
+        )
+      ) {
+        return BAB_SD_MTK[1];
+      }
+
+      // 5. Bab 2: Operasi Hitung Pecahan/Desimal/Cacah, FPB/KPK & Masalah Kontekstual
+      return BAB_SD_MTK[2];
     }
 
     if (sk === 'BIN') {
@@ -1590,7 +1617,8 @@ export function susunBankSoalLatihanSd(bankSoalFirestore = []) {
   if (Array.isArray(bankSoalFirestore) && bankSoalFirestore.length > 0) {
     bankSoalFirestore.forEach((s) => {
       if (String(s?.id || '').toUpperCase().includes('SD-JALU')) return;
-      const isTerverifikasiBaru = Boolean(s?.terverifikasiSdV2) || String(s?.sumber || '').toLowerCase().includes('digitaleducation');
+      const srcLow = String(s?.sumber || '').toLowerCase();
+      const isTerverifikasiBaru = Boolean(s?.terverifikasiSdV2) || srcLow.includes('digitaleducation') || srcLow.includes('pusmendik') || srcLow.includes('drive_');
       if (!isTerverifikasiBaru) return;
       const sj = String(s.jenjang || '').toUpperCase();
       const sk = String(s.kelas || s.kelasSekolah || '');
@@ -1892,11 +1920,14 @@ export function getPaketLatihanPerSubtes(subtesKode, ukuranPaket = 10, jenjang =
     });
 
     const totalSoal = soalUnik.length;
-    // Tampilkan hingga 10 paket terstruktur per bab (maksimal 100 butir soal per bab) agar siswa leluasa berlatih
-    const nPaket = Math.min(10, Math.max(1, Math.ceil(totalSoal / ukuranPaket)));
+    // Tampilkan hingga 12 paket terstruktur per bab (maksimal 120 butir soal per bab) tanpa paket sisa 1-2 soal yang tanggung
+    const nPaketRaw = Math.min(12, Math.max(1, Math.ceil(totalSoal / ukuranPaket)));
+    const sisaAkhir = totalSoal - (nPaketRaw - 1) * ukuranPaket;
+    const nPaket = (nPaketRaw >= 2 && sisaAkhir <= 2) ? nPaketRaw - 1 : nPaketRaw;
     for (let i = 0; i < nPaket; i++) {
       const start = i * ukuranPaket;
-      const sliceSoal = soalUnik.slice(start, start + ukuranPaket);
+      const isLastMerged = (i === nPaket - 1 && nPaket < nPaketRaw);
+      const sliceSoal = isLastMerged ? soalUnik.slice(start, start + ukuranPaket + sisaAkhir) : soalUnik.slice(start, start + ukuranPaket);
       if (sliceSoal.length > 0) {
         paketList.push({
           id: `paket_${String(jenjang).toLowerCase()}_${String(subtesKode).toLowerCase()}_bab_${b.babNomor}_p${i + 1}`,

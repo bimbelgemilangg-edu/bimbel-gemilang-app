@@ -78,6 +78,8 @@ export default function TeksSoalBergambar({
     objectFit: 'contain',
     borderRadius: 10,
     border: '1px solid #e2e8f0',
+    backgroundColor: '#ffffff',
+    padding: 6,
     margin: '10px auto',
     ...gayaGambar,
   };

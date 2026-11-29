@@ -22,26 +22,13 @@ import { simpanHasilSesiLatihan, rapikanDanStrukturkanPembahasan } from '../../d
 import { htmlPaketSiswa } from '../../utils/cetakLatihan.js';
 import { cetakLewatIframe } from '../../utils/kwitansi.js';
 import RenderTable from '../RenderTable';
+import RenderMath from '../RenderMath';
+import { normalisasiTeksMatematika } from '../../utils/segmenMatematika.js';
 
-// Renderer rumus KaTeX matematika & fisika
+// Renderer rumus KaTeX matematika & fisika universal (mendukung pecahan vertikal, tabel Markdown, derajat, & pangkat)
 function renderMath(text) {
   if (!text) return null;
-  const parts = String(text).split(/(\$\$.*?\$\$|\$.*?\$|\\\[.*?\\\]|\\\(.*?\\\))/g);
-  return parts.map((part, i) => {
-    if (part.startsWith('$$') && part.endsWith('$$')) {
-      try { return <BlockMath key={i} math={part.slice(2, -2)} />; } catch (_e) { return <span key={i}>{part}</span>; }
-    }
-    if (part.startsWith('$') && part.endsWith('$')) {
-      try { return <InlineMath key={i} math={part.slice(1, -1)} />; } catch (_e) { return <span key={i}>{part}</span>; }
-    }
-    if (part.startsWith('\\[') && part.endsWith('\\]')) {
-      try { return <BlockMath key={i} math={part.slice(2, -2)} />; } catch (_e) { return <span key={i}>{part}</span>; }
-    }
-    if (part.startsWith('\\(') && part.endsWith('\\)')) {
-      try { return <InlineMath key={i} math={part.slice(2, -2)} />; } catch (_e) { return <span key={i}>{part}</span>; }
-    }
-    return <React.Fragment key={i}>{part}</React.Fragment>;
-  });
+  return <RenderMath text={String(text)} />;
 }
 
 // Renderer teks berformat kaya (tebal **...**, badge [BENAR]/[SALAH], dan KaTeX)
@@ -115,7 +102,8 @@ function renderRichTextSegment(segment, keyPrefix = '') {
 
 function renderMathWithFormatting(text, keyPrefix = '') {
   if (!text) return null;
-  const parts = String(text).split(/(\$\$.*?\$\$|\$.*?\$|\\\[.*?\\\]|\\\(.*?\\\))/g);
+  const normalized = normalisasiTeksMatematika(String(text));
+  const parts = normalized.split(/(\$\$.*?\$\$|\$.*?\$|\\\[.*?\\\]|\\\(.*?\\\))/g);
   return parts.map((part, i) => {
     const k = `${keyPrefix}_m_${i}`;
     if (part.startsWith('$$') && part.endsWith('$$')) {
@@ -924,6 +912,8 @@ export default function AmbisPracticePlayer({
                     maxHeight: 360,
                     objectFit: 'contain',
                     borderRadius: 10,
+                    backgroundColor: '#ffffff',
+                    padding: 6,
                     border: '1px solid #e2e8f0',
                     boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
                   }}
