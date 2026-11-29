@@ -282,7 +282,7 @@ export function isButirLayakTampil(soal) {
   const punyaPernyataanTabel = Array.isArray(soal.pernyataan) && soal.pernyataan.length >= 2;
   const punyaVisual = (Array.isArray(soal.gambar) && soal.gambar.length > 0) || Boolean(typeof soal.gambar === 'string' && soal.gambar.trim()) || (Array.isArray(soal.gambarUrls) && soal.gambarUrls.length > 0);
   const punyaTabelData = Boolean(soal.tabelSoal || soal.tabel_soal || soal.tabel);
-  const punyaTabelInline = teks.includes('<table') || teks.includes('|---');
+  const punyaTabelInline = teks.includes('<table') || /\|\s*:?-+:?\s*\|/.test(teks);
   if (rujukanTabel && !punyaVisual && !punyaTabelData && !punyaTabelInline) {
     const hanyaTabelPernyataanBs = soal.tipeSoal === 'benar_salah' && punyaPernyataanTabel && /\btabel\b/i.test(teks) && !/\b(?:data|berat|tinggi|nilai|frekuensi|grafik|diagram|gambar|peta|bagan|infografis)\b/i.test(teks);
     if (!hanyaTabelPernyataanBs) {
@@ -1489,10 +1489,13 @@ export function susunBankSoalLatihanSd(bankSoalFirestore = []) {
     }
   };
 
-  // 1. Soal Firestore SD
+  // 1. Soal Firestore SD: hanya terima soal yang sudah terverifikasi ulang pasca-pembersihan bank SD v2
+  // agar soal lama yang terpotong/rusak di Firestore tidak pernah muncul lagi ke siswa SD.
   if (Array.isArray(bankSoalFirestore) && bankSoalFirestore.length > 0) {
     bankSoalFirestore.forEach((s) => {
       if (String(s?.id || '').toUpperCase().includes('SD-JALU')) return;
+      const isTerverifikasiBaru = Boolean(s?.terverifikasiSdV2) || String(s?.sumber || '').toLowerCase().includes('digitaleducation');
+      if (!isTerverifikasiBaru) return;
       const sj = String(s.jenjang || '').toUpperCase();
       const sk = String(s.kelas || s.kelasSekolah || '');
       const isSd = sj.includes('SD') || sk.includes('4') || sk.includes('5') || sk.includes('6');

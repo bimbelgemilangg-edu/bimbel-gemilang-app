@@ -366,9 +366,14 @@ export default function JalurUjianAiPage() {
           .filter((d) => d.status !== 'dihapus');
 
         // Filter ketat isolasi: Khusus TKA SMP/SD, HANYA ambil butir soal dari Folder TKA atau jenisUjian TKA
+        // Untuk SD: tolak soal lama di Firestore sebelum bank SD v2 agar soal rusak/crop tidak pernah muncul
         let bankSoalTersaring = allBankSoal;
         if (isSmp || isSd) {
           bankSoalTersaring = allBankSoal.filter((s) => {
+            if (isSd) {
+              const isTerverifikasiSdBaru = Boolean(s?.terverifikasiSdV2) || String(s?.sumber || '').toLowerCase().includes('digitaleducation');
+              if (!isTerverifikasiSdBaru) return false;
+            }
             const isDariFolderTka = s.sumberSoalId && tkaFolderIds.has(s.sumberSoalId);
             const isJenisTka = String(s.jenisUjian || '').toUpperCase() === 'TKA';
             const isTagTka = Array.isArray(s.tags) && s.tags.some((t) => String(t).toUpperCase().includes('TKA'));
@@ -404,8 +409,26 @@ export default function JalurUjianAiPage() {
           });
         }
 
+        // Untuk siswa SD: jika masih ada sesi lama sebelum pembaruan bank soal SD v2 (gambar crop/rusak),
+        // otomatis kembalikan progresnya ke Pos 1 agar siswa bisa mengerjakan susunan soal baru dari awal.
+        const daftarSesiMentah = Array.from(mapSesi.values());
+        let daftarSesiBersih = daftarSesiMentah;
+        if (isSd) {
+          const sesiLamaSd = daftarSesiMentah.filter((s) => {
+            const isJalurSd = String(s.paketId || s.unitId || s.tryoutId || '').startsWith('jalur-ai-sd-') || Boolean(s.jalurUjianAi);
+            return isJalurSd && Number(s.sdBankVersion || 0) < 2;
+          });
+          if (sesiLamaSd.length > 0) {
+            Promise.all(
+              sesiLamaSd.map((s) => (s.id ? deleteDoc(doc(db, 'tryout_sesi', s.id)).catch(() => null) : Promise.resolve()))
+            );
+            const lamaIdSet = new Set(sesiLamaSd.map((s) => s.id));
+            daftarSesiBersih = daftarSesiMentah.filter((s) => !lamaIdSet.has(s.id));
+          }
+        }
+
         setPaketOtomatisDb(paketAi);
-        setSesiList(Array.from(mapSesi.values()));
+        setSesiList(daftarSesiBersih);
         setBankSoalFirestore(bankSoalTersaring);
       } catch (err) {
         console.error('Gagal memuat paket jalur AI / bank_soal:', err);

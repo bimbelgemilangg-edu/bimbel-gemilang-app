@@ -375,7 +375,8 @@ export default function TryOutView() {
         const validIdsSet = new Set((dataPaket.daftarSoal || []).map((sx) => sx.id));
         const jwbKeys = Object.keys(sesi.jawaban || {});
         const adaJawabanOrphan = jwbKeys.some((k) => !validIdsSet.has(k));
-        if (paketBaruDiperbarui && adaJawabanOrphan) {
+        const sesiSdUsang = String(paketId || '').startsWith('jalur-ai-sd-') && Number(sesi.sdBankVersion || 0) < 2;
+        if (sesiSdUsang || (paketBaruDiperbarui && adaJawabanOrphan)) {
           try { await deleteDoc(doc(db, 'tryout_sesi', sesi.id)); } catch { /* ignore */ }
           setSesiId(null);
           setJawaban({});
@@ -692,6 +693,8 @@ export default function TryOutView() {
         studentId,
         status: 'berjalan',
         jalurUjianAi: isJalurAi,
+        ...(paket?.presetVersion ? { presetVersion: paket.presetVersion } : {}),
+        ...(paket?.sdBankVersion ? { sdBankVersion: paket.sdBankVersion } : {}),
         ...(unitNomorVal ? { unitNomor: unitNomorVal } : {}),
         jawaban: {},
         subtesAktifIndex: 0,
@@ -816,6 +819,8 @@ export default function TryOutView() {
           await updateDoc(doc(db, 'tryout_sesi', sesiId), {
             status: 'selesai',
             jalurUjianAi: isJalurAi,
+            ...(paket?.presetVersion ? { presetVersion: paket.presetVersion } : {}),
+            ...(paket?.sdBankVersion ? { sdBankVersion: paket.sdBankVersion } : {}),
             ...(unitNomorVal ? { unitNomor: unitNomorVal } : {}),
             jawaban,
             totalSkorPersen,

@@ -785,8 +785,8 @@ export function getSoalPresetUnitRoadmap(jenjang = 'SMP', unitNomor = 1, targetJ
     if (unitNomor === 4) return indo.slice(15, 15 + targetJumlah); // Pos 4: BINDO Paket 2 (15 Soal)
     if (unitNomor === 5) return mtk.slice(30, 30 + targetJumlah);  // Pos 5: MTK Paket 3 (15 Soal)
     if (unitNomor === 6) return indo.slice(30, 30 + targetJumlah); // Pos 6: BINDO Paket 3 (15 Soal)
-    if (unitNomor === 7) return mtk.slice(35, 35 + targetJumlah);  // Pos 7: MTK Paket 4 HOTS (15 Soal)
-    if (unitNomor === 8) return indo.slice(35, 35 + targetJumlah); // Pos 8: BINDO Paket 4 HOTS (15 Soal)
+    if (unitNomor === 7) return mtk.slice(45, 45 + targetJumlah);  // Pos 7: MTK Paket 4 HOTS (15 Soal)
+    if (unitNomor === 8) return indo.slice(45, 45 + targetJumlah); // Pos 8: BINDO Paket 4 HOTS (15 Soal)
     return mtk.slice(0, targetJumlah);
   }
 
@@ -848,10 +848,13 @@ export async function pastikanPaketUnitTersedia(db, unit, jenjang = 'SMP') {
     const paketRef = doc(db, 'tryout_paket', unit.id);
     const snap = await getDoc(paketRef);
 
+    const isSdMode = jenjang.toUpperCase() === 'SD';
+
     const isSoalValid = (s) => {
       if (!s || typeof s !== 'object') return false;
       const idStr = String(s.id || '').toUpperCase();
       if (idStr.includes('SD-JALU')) return false;
+      if (isSdMode && !idStr.startsWith('DE_TKA_SD_')) return false;
 
       // Isolasi mata pelajaran agar Matematika & Bahasa Indonesia tidak tercampur di Pos subtes murni
       const subtesKat = String(unit.kategoriSubtes || '').toLowerCase();
@@ -881,14 +884,15 @@ export async function pastikanPaketUnitTersedia(db, unit, jenjang = 'SMP') {
       return Array.isArray(ops) && ops.length >= 4 && Boolean(kunciStr);
     };
 
-    // Gunakan cache Firestore HANYA jika presetVersion >= 5, durasi valid, dan seluruh soal lulus validasi
+    // Gunakan cache Firestore HANYA jika presetVersion >= 6 (dan sdBankVersion >= 2 untuk SD), durasi valid, dan seluruh soal lulus validasi
     if (snap.exists()) {
       const dataAda = snap.data();
       const daftarAda = Array.isArray(dataAda.daftarSoal) ? dataAda.daftarSoal : [];
-      const versiValid = Number(dataAda.presetVersion || 0) >= 5;
+      const versiValid = Number(dataAda.presetVersion || 0) >= 6;
+      const sdVersionValid = !isSdMode || Number(dataAda.sdBankVersion || 0) >= 2;
       const durasiValid = Number(dataAda.durasiTotalMenit || dataAda.durasiMenit || 0) > 0;
       const semuaSoalValid = daftarAda.length === unit.jumlahSoal && daftarAda.length > 0 && daftarAda.every(isSoalValid);
-      if (versiValid && durasiValid && semuaSoalValid) {
+      if (versiValid && sdVersionValid && durasiValid && semuaSoalValid) {
         return { id: snap.id, ...dataAda };
       }
     }
@@ -914,7 +918,8 @@ export async function pastikanPaketUnitTersedia(db, unit, jenjang = 'SMP') {
       modeTimer: 'total',
       durasiMenit: durasiFinal,
       durasiTotalMenit: durasiFinal,
-      presetVersion: 5,
+      presetVersion: 6,
+      ...(isSdMode ? { sdBankVersion: 2 } : {}),
       status: 'aktif',
       otomatis: false,
       jalurUjianAi: true,
