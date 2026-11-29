@@ -21,6 +21,7 @@ import { db } from '../../firebase';
 import { simpanHasilSesiLatihan, rapikanDanStrukturkanPembahasan } from '../../data/ambisLatihanBankSoal.js';
 import { htmlPaketSiswa } from '../../utils/cetakLatihan.js';
 import { cetakLewatIframe } from '../../utils/kwitansi.js';
+import RenderTable from '../RenderTable';
 
 // Renderer rumus KaTeX matematika & fisika
 function renderMath(text) {
@@ -931,6 +932,13 @@ export default function AmbisPracticePlayer({
             </div>
           );
         })()}
+
+        {/* TABEL STIMULUS TERSTRUKTUR (JIKA ADA) */}
+        {(soalSekarang.tabelSoal || soalSekarang.tabel_soal || soalSekarang.tabel) && (
+          <div style={{ margin: '12px 0 16px' }}>
+            <RenderTable table={soalSekarang.tabelSoal || soalSekarang.tabel_soal || soalSekarang.tabel} />
+          </div>
+        )}
 
         {/* TAMPILAN INTERAKTIF SESUAI TIPE SOAL */}
         {soalSekarang.tipeSoal === 'benar_salah' ? (

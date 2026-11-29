@@ -277,13 +277,23 @@ export function isButirLayakTampil(soal) {
   if (soal._cacatStimulus || soal._cacatRumus) return false;
   const teks = (String(soal.soal || '') + ' ' + String(soal.wacana || '')).trim().toLowerCase();
 
-  // 1. Cek rujukan visual/tabel yang hilang:
-  const rujukanTabel = /tabel berikut|tabel di bawah|tabel di atas|pada tabel|data di atas|grafik di atas|diagram di atas|gambar di atas|daftar di atas/.test(teks);
+  // 1. Cek rujukan visual/tabel/bacaan yang hilang (berlaku universal untuk SD, SMP, SMA):
+  const rujukanTabel = /(?:perhatikan|lihat|amati|berdasarkan|sesuai|pada|dari)\s+[^.!?\n]{0,70}?\b(?:tabel|grafik|diagram|gambar|peta|denah|bagan|infografis|ilustrasi|histogram|ogive)\b|\b(?:tabel|grafik|diagram|gambar|peta|denah|bagan|infografis|ilustrasi|data)\b[^.!?\n]{0,70}?(?:berikut|di atas|di bawah)/i.test(teks);
   const punyaPernyataanTabel = Array.isArray(soal.pernyataan) && soal.pernyataan.length >= 2;
-  const punyaVisual = (Array.isArray(soal.gambar) && soal.gambar.length > 0) || Boolean(typeof soal.gambar === 'string' && soal.gambar.trim());
+  const punyaVisual = (Array.isArray(soal.gambar) && soal.gambar.length > 0) || Boolean(typeof soal.gambar === 'string' && soal.gambar.trim()) || (Array.isArray(soal.gambarUrls) && soal.gambarUrls.length > 0);
+  const punyaTabelData = Boolean(soal.tabelSoal || soal.tabel_soal || soal.tabel);
   const punyaTabelInline = teks.includes('<table') || teks.includes('|---');
-  if (rujukanTabel && !punyaPernyataanTabel && !punyaVisual && !punyaTabelInline) {
-    return false; // Tabel/visual hilang dari scan/impor lama -> tolak
+  if (rujukanTabel && !punyaVisual && !punyaTabelData && !punyaTabelInline) {
+    const hanyaTabelPernyataanBs = soal.tipeSoal === 'benar_salah' && punyaPernyataanTabel && /\btabel\b/i.test(teks) && !/\b(?:data|berat|tinggi|nilai|frekuensi|grafik|diagram|gambar|peta|bagan|infografis)\b/i.test(teks);
+    if (!hanyaTabelPernyataanBs) {
+      return false; // Tabel/visual hilang dari scan/impor lama -> tolak
+    }
+  }
+
+  // 1b. Cek rujukan teks bacaan yang hilang (mis. "Ide pokok paragraf pertama..." tanpa wacana):
+  const rujukanBacaanHilang = /\b(?:paragraf\s+(?:pertama|kedua|ketiga|keempat|terakhir|ke-\d+)|teks\s+tersebut|bacaan\s+tersebut|cerita\s+tersebut|puisi\s+tersebut|kutipan\s+tersebut)\b/i.test(teks);
+  if (rujukanBacaanHilang && teks.length < 240 && !punyaVisual) {
+    return false;
   }
 
   // 2. Jika tipe benar_salah tetapi tidak memiliki baris pernyataan yang bisa dinilai
