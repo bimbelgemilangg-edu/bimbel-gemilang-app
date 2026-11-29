@@ -322,8 +322,17 @@ function susunEventRutinSd() {
       subjudul: 'Gladi bersih akbar TKA SD: 30 Soal Numerasi + 30 Soal Literasi Bahasa Indonesia',
       badgeKategori: 'TKA SD',
       token: 'TKASD-5',
-      offsetMtk: 54,
-      offsetBind: 60,
+      offsetMtk: 60,
+      offsetBind: 75,
+    },
+    {
+      tglIso: '2027-03-13',
+      judul: 'Tryout Akbar Nasional TKA SD — Seri Maret 2027',
+      subjudul: 'Simulasi final standar provinsi TPM & Drilling (30 Numerasi + 30 Literasi Bahasa Indonesia)',
+      badgeKategori: 'TKA SD',
+      token: 'TKASD-6',
+      offsetMtk: 80,
+      offsetBind: 100,
     },
   ];
 

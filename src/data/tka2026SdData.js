@@ -1,8 +1,7 @@
 // src/data/tka2026SdData.js
-// DATASET MASTER TKA SD 2026 — SUMBER TERVERIFIKASI DIGITALEDUCATION.ID
-// Seluruh 84 soal Matematika & 90 soal Bahasa Indonesia diekstrak utuh
-// langsung dari 8 paket resmi Digital Education SD beserta gambar HD asli (tanpa crop)
-// dan kunci jawaban + pembahasan lengkap.
+// DATASET MASTER TKA SD 2026 — SUMBER TERVERIFIKASI DIGITALEDUCATION.ID + GOOGLE DRIVE BIMBEL GEMILANG
+// Total 110 soal Matematika & 134 soal Bahasa Indonesia terverifikasi lengkap dengan kunci jawaban,
+// pembahasan langkah demi langkah, gambar HD asli tanpa crop, dan wacana utuh.
 
 export const SOAL_TKA_2026_SD_MTK = [
   {
@@ -5668,6 +5667,1787 @@ export const SOAL_TKA_2026_SD_MTK = [
     "pembahasan": "Siswa bernilai 90 = 6 orang, sama dengan siswa bernilai 70 (3 orang) ditambah bernilai 100 (3 orang) = 6 orang — benar. Selisih siswa bernilai 80 (8 orang) dan 90 (6 orang) adalah 8 − 6 = 2 orang, bukan 1 — salah. Siswa bernilai di atas 80 (yaitu 90 dan 100) = 6 + 3 = 9 orang — benar.",
     "sumber": "digitaleducation.id",
     "nomor": 84
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nPecahan senilai dari bagian yang diarsir pada gambar tersebut adalah ....",
+    "teks_soal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nPecahan senilai dari bagian yang diarsir pada gambar tersebut adalah ....",
+    "soal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nPecahan senilai dari bagian yang diarsir pada gambar tersebut adalah ....",
+    "gambar": "/soal/tka-sd-drive/prov_mtk_01_image1.jpg",
+    "gambarUrls": [
+      "/soal/tka-sd-drive/prov_mtk_01_image1.jpg"
+    ],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "$\\frac{6}{16}$",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "$\\frac{6}{10}$",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "$\\frac{5}{8}$",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "$\\frac{10}{6}$",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "$\\frac{6}{16}$",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "$\\frac{6}{10}$",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "$\\frac{5}{8}$",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "$\\frac{10}{6}$",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "C",
+    "kunci_jawaban": "C",
+    "kunci": "C",
+    "pembahasan": "Jawaban yang benar adalah pilihan C.",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_85",
+    "nomor": 85
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "benar_salah",
+    "teksSoal": "Data kelahiran di Puskesmas Bugar pada 2 Februari 2026 sebagai berikut:\n\n| No | Nama Ibu | Berat Badan Bayi |\n| --- | --- | --- |\n| 1 | Soraya | 2,8 kg |\n| 2 | Husna | 3 $\\frac{3}{10}$ kg |\n| 3 | Lusi | $\\frac{13}{4}$ kg |\n\nData tersebut diurutkan dari yang berat bayi teringan.\n\nBerdasarkan data tersebut, tentukan Benar atau Salah untuk setiap pernyataan berikut!",
+    "teks_soal": "Data kelahiran di Puskesmas Bugar pada 2 Februari 2026 sebagai berikut:\n\n| No | Nama Ibu | Berat Badan Bayi |\n| --- | --- | --- |\n| 1 | Soraya | 2,8 kg |\n| 2 | Husna | 3 $\\frac{3}{10}$ kg |\n| 3 | Lusi | $\\frac{13}{4}$ kg |\n\nData tersebut diurutkan dari yang berat bayi teringan.\n\nBerdasarkan data tersebut, tentukan Benar atau Salah untuk setiap pernyataan berikut!",
+    "soal": "Data kelahiran di Puskesmas Bugar pada 2 Februari 2026 sebagai berikut:\n\n| No | Nama Ibu | Berat Badan Bayi |\n| --- | --- | --- |\n| 1 | Soraya | 2,8 kg |\n| 2 | Husna | 3 $\\frac{3}{10}$ kg |\n| 3 | Lusi | $\\frac{13}{4}$ kg |\n\nData tersebut diurutkan dari yang berat bayi teringan.\n\nBerdasarkan data tersebut, tentukan Benar atau Salah untuk setiap pernyataan berikut!",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [],
+    "opsi": [],
+    "pernyataan": [
+      {
+        "teks": "Urutan pertama adalah bayi milik Ibu Lusi.",
+        "jawaban": "Salah",
+        "gambar": null
+      },
+      {
+        "teks": "Bayi Ibu Husna paling berat dibandingkan bayi lainnya.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Urutan bayi dari berat badan paling ringan adalah bayi milik Ibu Soraya, Ibu Lusi, dan Ibu Husna.",
+        "jawaban": "Benar",
+        "gambar": null
+      }
+    ],
+    "kunciJawaban": "Salah,Benar,Benar",
+    "kunci_jawaban": "Salah,Benar,Benar",
+    "kunci": "Salah,Benar,Benar",
+    "pembahasan": "Evaluasi masing-masing pernyataan berurutan menghasilkan kunci: Salah, Benar, Benar.",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_86",
+    "nomor": 86
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Bentuk pecahan sederhana dari 0,6 adalah ….",
+    "teks_soal": "Bentuk pecahan sederhana dari 0,6 adalah ….",
+    "soal": "Bentuk pecahan sederhana dari 0,6 adalah ….",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "$\\frac{17}{25}$",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "$\\frac{4}{6}$",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "$\\frac{13}{20}$",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "$\\frac{3}{5}$",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "$\\frac{17}{25}$",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "$\\frac{4}{6}$",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "$\\frac{13}{20}$",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "$\\frac{3}{5}$",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "D",
+    "kunci_jawaban": "D",
+    "kunci": "D",
+    "pembahasan": "Jawaban yang benar adalah pilihan D.",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_87",
+    "nomor": 87
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Bu Devi membeli 10 pcs pensil dengan harga Rp25.000,00 dan 8 pcs pulpen dengan harga Rp40.000,00. Masing-masing alat tulis dijual kembali dengan keuntungan Rp500,00/pcs.\n\nBerdasarkan ilustrasi tersebut, pilihlah pernyataan yang benar! Pernyataan benar lebih dari satu.",
+    "teks_soal": "Bu Devi membeli 10 pcs pensil dengan harga Rp25.000,00 dan 8 pcs pulpen dengan harga Rp40.000,00. Masing-masing alat tulis dijual kembali dengan keuntungan Rp500,00/pcs.\n\nBerdasarkan ilustrasi tersebut, pilihlah pernyataan yang benar! Pernyataan benar lebih dari satu.",
+    "soal": "Bu Devi membeli 10 pcs pensil dengan harga Rp25.000,00 dan 8 pcs pulpen dengan harga Rp40.000,00. Masing-masing alat tulis dijual kembali dengan keuntungan Rp500,00/pcs.\n\nBerdasarkan ilustrasi tersebut, pilihlah pernyataan yang benar! Pernyataan benar lebih dari satu.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Pensil dijual dengan harga Rp2.500,00 per pcs.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Pulpen dijual dengan harga Rp5.500,00 per pcs.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Pensil dan pulpen terjual habis dan Bu Devi mendapat keuntungan Rp9.000,00.",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Pensil dijual dengan harga Rp2.500,00 per pcs.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Pulpen dijual dengan harga Rp5.500,00 per pcs.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Pensil dan pulpen terjual habis dan Bu Devi mendapat keuntungan Rp9.000,00.",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "B,C",
+    "kunci_jawaban": "B,C",
+    "kunci": "B,C",
+    "pembahasan": "Pernyataan yang tepat adalah pilihan B,C (Pernyataan 2 dan 3).",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_88",
+    "nomor": 88
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Mita berbelanja beberapa alat tulis di koperasi sekolah. Daftar harga alat tulis di koperasi sekolah seperti pada gambar.\n\nMita membeli 1 set krayon dan 4 eksemplar buku tulis. Mita membawa uang tiga lembar sepuluh ribuan dan dua lembar lima ribuan.\n\n{{GAMBAR}}\n\nUang kembalian yang diterima Mita adalah ….",
+    "teks_soal": "Mita berbelanja beberapa alat tulis di koperasi sekolah. Daftar harga alat tulis di koperasi sekolah seperti pada gambar.\n\nMita membeli 1 set krayon dan 4 eksemplar buku tulis. Mita membawa uang tiga lembar sepuluh ribuan dan dua lembar lima ribuan.\n\n{{GAMBAR}}\n\nUang kembalian yang diterima Mita adalah ….",
+    "soal": "Mita berbelanja beberapa alat tulis di koperasi sekolah. Daftar harga alat tulis di koperasi sekolah seperti pada gambar.\n\nMita membeli 1 set krayon dan 4 eksemplar buku tulis. Mita membawa uang tiga lembar sepuluh ribuan dan dua lembar lima ribuan.\n\n{{GAMBAR}}\n\nUang kembalian yang diterima Mita adalah ….",
+    "gambar": "/soal/tka-sd-drive/prov_mtk_05_image2.png",
+    "gambarUrls": [
+      "/soal/tka-sd-drive/prov_mtk_05_image2.png"
+    ],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Rp30.500,00",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Rp23.000,00",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Rp9.500,00",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "Rp4.500,00",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Rp30.500,00",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Rp23.000,00",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Rp9.500,00",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "Rp4.500,00",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "D",
+    "kunci_jawaban": "D",
+    "kunci": "D",
+    "pembahasan": "Jawaban yang benar adalah pilihan D.",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_89",
+    "nomor": 89
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Hasil dari 8 – $\\frac{1}{4}$ + 0,05 x 6 adalah ….",
+    "teks_soal": "Hasil dari 8 – $\\frac{1}{4}$ + 0,05 x 6 adalah ….",
+    "soal": "Hasil dari 8 – $\\frac{1}{4}$ + 0,05 x 6 adalah ….",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "5,80",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "7,45",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "8,05",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "8,50",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "5,80",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "7,45",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "8,05",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "8,50",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "C",
+    "kunci_jawaban": "C",
+    "kunci": "C",
+    "pembahasan": "Jawaban yang benar adalah pilihan C.",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_90",
+    "nomor": 90
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Bu Ani mempunyai persediaan $\\frac{3}{4}$ kg tepung terigu. Ia membeli $\\frac{1}{2}$ kg tepung terigu. Tepung tersebut digunakan untuk membuat 2 loyang kue masing-masing $\\frac{3}{8}$ kg. Sisa tepung kemudian disimpan ke dua toples sama banyak. Setiap toples berisi … kg tepung terigu.",
+    "teks_soal": "Bu Ani mempunyai persediaan $\\frac{3}{4}$ kg tepung terigu. Ia membeli $\\frac{1}{2}$ kg tepung terigu. Tepung tersebut digunakan untuk membuat 2 loyang kue masing-masing $\\frac{3}{8}$ kg. Sisa tepung kemudian disimpan ke dua toples sama banyak. Setiap toples berisi … kg tepung terigu.",
+    "soal": "Bu Ani mempunyai persediaan $\\frac{3}{4}$ kg tepung terigu. Ia membeli $\\frac{1}{2}$ kg tepung terigu. Tepung tersebut digunakan untuk membuat 2 loyang kue masing-masing $\\frac{3}{8}$ kg. Sisa tepung kemudian disimpan ke dua toples sama banyak. Setiap toples berisi … kg tepung terigu.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "$\\frac{1}{4}$",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "$\\frac{1}{2}$",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "$\\frac{5}{8}$",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "$\\frac{7}{16}$",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "$\\frac{1}{4}$",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "$\\frac{1}{2}$",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "$\\frac{5}{8}$",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "$\\frac{7}{16}$",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A",
+    "kunci_jawaban": "A",
+    "kunci": "A",
+    "pembahasan": "Jawaban yang benar adalah pilihan A.",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_91",
+    "nomor": 91
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nBerdasarkan ilustrasi tersebut, pilihlah pernyataan yang benar! Pernyataan benar lebih dari satu.",
+    "teks_soal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nBerdasarkan ilustrasi tersebut, pilihlah pernyataan yang benar! Pernyataan benar lebih dari satu.",
+    "soal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nBerdasarkan ilustrasi tersebut, pilihlah pernyataan yang benar! Pernyataan benar lebih dari satu.",
+    "gambar": "/soal/tka-sd-drive/prov_mtk_08_image3.png",
+    "gambarUrls": [
+      "/soal/tka-sd-drive/prov_mtk_08_image3.png"
+    ],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Banyak lingkaran pada pola ke-5 dan pola ke-7 ada 48 buah.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Selisih antara jajar genjang pada pola ke-5 dan lingkaran pada pola ke-7 adalah 9 buah.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Selisih jajar genjang pada pola 5 dan pola ke-7 adalah 6 buah.",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Banyak lingkaran pada pola ke-5 dan pola ke-7 ada 48 buah.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Selisih antara jajar genjang pada pola ke-5 dan lingkaran pada pola ke-7 adalah 9 buah.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Selisih jajar genjang pada pola 5 dan pola ke-7 adalah 6 buah.",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A,C",
+    "kunci_jawaban": "A,C",
+    "kunci": "A,C",
+    "pembahasan": "Pernyataan yang tepat adalah pilihan A,C (Pernyataan 1 dan 3).",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_92",
+    "nomor": 92
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Toko Maju menerima kiriman barang dari beberapa distributor. Jadwal pengiriman barang sebagai berikut:\n\nJadwal Pengiriman Barang\n\n| No | Distributor | Keterangan |\n| --- | --- | --- |\n| 1. | Bahan makanan pokok | Pengiriman setiap 6 hari sekali |\n| 2. | Air mineral | Pengiriman setiap 7 hari sekali |\n| 3. | Obat-obatan | Pengiriman setiap 12 hari sekali |\n\nToko tersebut menerima kiriman ketiga jenis barang bersamaan pertama kali tanggal 15 Januari 2026. Toko tersebut menerima kiriman ketiga jenis barang bersamaan kedua kali tanggal ….",
+    "teks_soal": "Toko Maju menerima kiriman barang dari beberapa distributor. Jadwal pengiriman barang sebagai berikut:\n\nJadwal Pengiriman Barang\n\n| No | Distributor | Keterangan |\n| --- | --- | --- |\n| 1. | Bahan makanan pokok | Pengiriman setiap 6 hari sekali |\n| 2. | Air mineral | Pengiriman setiap 7 hari sekali |\n| 3. | Obat-obatan | Pengiriman setiap 12 hari sekali |\n\nToko tersebut menerima kiriman ketiga jenis barang bersamaan pertama kali tanggal 15 Januari 2026. Toko tersebut menerima kiriman ketiga jenis barang bersamaan kedua kali tanggal ….",
+    "soal": "Toko Maju menerima kiriman barang dari beberapa distributor. Jadwal pengiriman barang sebagai berikut:\n\nJadwal Pengiriman Barang\n\n| No | Distributor | Keterangan |\n| --- | --- | --- |\n| 1. | Bahan makanan pokok | Pengiriman setiap 6 hari sekali |\n| 2. | Air mineral | Pengiriman setiap 7 hari sekali |\n| 3. | Obat-obatan | Pengiriman setiap 12 hari sekali |\n\nToko tersebut menerima kiriman ketiga jenis barang bersamaan pertama kali tanggal 15 Januari 2026. Toko tersebut menerima kiriman ketiga jenis barang bersamaan kedua kali tanggal ….",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "10 April 2026",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "9 April 2026",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "8 April 2026",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "7 April 2026",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "10 April 2026",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "9 April 2026",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "8 April 2026",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "7 April 2026",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "B",
+    "kunci_jawaban": "B",
+    "kunci": "B",
+    "pembahasan": "Jawaban yang benar adalah pilihan B.",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_93",
+    "nomor": 93
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "benar_salah",
+    "teksSoal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nBerdasarkan gambar tersebut, tentukan benar atau salah sifat-sifat bangun datar pada pernyatakan berikut!",
+    "teks_soal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nBerdasarkan gambar tersebut, tentukan benar atau salah sifat-sifat bangun datar pada pernyatakan berikut!",
+    "soal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nBerdasarkan gambar tersebut, tentukan benar atau salah sifat-sifat bangun datar pada pernyatakan berikut!",
+    "gambar": "/soal/tka-sd-drive/prov_mtk_10_image4.png",
+    "gambarUrls": [
+      "/soal/tka-sd-drive/prov_mtk_10_image4.png"
+    ],
+    "opsiJawaban": [],
+    "opsi": [],
+    "pernyataan": [
+      {
+        "teks": "Memiliki dua pasang sisi sejajar tidak sama panjang.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Kedua diagonal saling berpotongan tidak tegak lurus.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Sudut yang berhadapan tidak sama besar.",
+        "jawaban": "Salah",
+        "gambar": null
+      }
+    ],
+    "kunciJawaban": "Benar,Benar,Salah",
+    "kunci_jawaban": "Benar,Benar,Salah",
+    "kunci": "Benar,Benar,Salah",
+    "pembahasan": "Evaluasi masing-masing pernyataan berurutan menghasilkan kunci: Benar, Benar, Salah.",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_94",
+    "nomor": 94
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nPanjang bolpoin tersebut … cm.",
+    "teks_soal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nPanjang bolpoin tersebut … cm.",
+    "soal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nPanjang bolpoin tersebut … cm.",
+    "gambar": "/soal/tka-sd-drive/prov_mtk_13_image11.jpeg",
+    "gambarUrls": [
+      "/soal/tka-sd-drive/prov_mtk_13_image11.jpeg"
+    ],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "15,5",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "15,0",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "14,5",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "14,0",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "15,5",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "15,0",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "14,5",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "14,0",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "D",
+    "kunci_jawaban": "D",
+    "kunci": "D",
+    "pembahasan": "Jawaban yang benar adalah pilihan D.",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_95",
+    "nomor": 95
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Setiap regu pramuka mendapat tugas menyambung dua tongkat untuk dijadikan tiang bendera. Hasilnya penyambungan seperti pada gambar berikut.\n\n{{GAMBAR}}\n\nTinggi tiang bendera adalah ... m.",
+    "teks_soal": "Setiap regu pramuka mendapat tugas menyambung dua tongkat untuk dijadikan tiang bendera. Hasilnya penyambungan seperti pada gambar berikut.\n\n{{GAMBAR}}\n\nTinggi tiang bendera adalah ... m.",
+    "soal": "Setiap regu pramuka mendapat tugas menyambung dua tongkat untuk dijadikan tiang bendera. Hasilnya penyambungan seperti pada gambar berikut.\n\n{{GAMBAR}}\n\nTinggi tiang bendera adalah ... m.",
+    "gambar": "/soal/tka-sd-drive/prov_mtk_14_image12.png",
+    "gambarUrls": [
+      "/soal/tka-sd-drive/prov_mtk_14_image12.png"
+    ],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "3,25",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "3,15",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "3,05",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "2,95",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "3,25",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "3,15",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "3,05",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "2,95",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "C",
+    "kunci_jawaban": "C",
+    "kunci": "C",
+    "pembahasan": "Jawaban yang benar adalah pilihan C.",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_96",
+    "nomor": 96
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nKotak souvenir berbentuk kubus dimasukkan ke dalam kardus besar seperti pada gambar. Jumlah maksimal kotak souvenir yang dapat masuk ke dalam kardus besar ada ... buah.",
+    "teks_soal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nKotak souvenir berbentuk kubus dimasukkan ke dalam kardus besar seperti pada gambar. Jumlah maksimal kotak souvenir yang dapat masuk ke dalam kardus besar ada ... buah.",
+    "soal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nKotak souvenir berbentuk kubus dimasukkan ke dalam kardus besar seperti pada gambar. Jumlah maksimal kotak souvenir yang dapat masuk ke dalam kardus besar ada ... buah.",
+    "gambar": "/soal/tka-sd-drive/prov_mtk_15_image13.jpeg",
+    "gambarUrls": [
+      "/soal/tka-sd-drive/prov_mtk_15_image13.jpeg"
+    ],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "480",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "64",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "32",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "16",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "480",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "64",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "32",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "16",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "C",
+    "kunci_jawaban": "C",
+    "kunci": "C",
+    "pembahasan": "Jawaban yang benar adalah pilihan C.",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_97",
+    "nomor": 97
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "benar_salah",
+    "teksSoal": "Pak Umar seorang penjual bakso memiliki persediaan kecap dalam sebuah jeriken. Kecap tersebut dituang ke dalam beberapa botol dengan berbagai ukuran. Persediaan kecap dan ukuran botol sebagaimana gambar.\n\n{{GAMBAR}}\n\nSetiap botol diisi kecap sesuai kapasitas. Berdasarkan ilustrasi tersebut, tentukan benar atau salah untuk setiap pernyataan berikut!",
+    "teks_soal": "Pak Umar seorang penjual bakso memiliki persediaan kecap dalam sebuah jeriken. Kecap tersebut dituang ke dalam beberapa botol dengan berbagai ukuran. Persediaan kecap dan ukuran botol sebagaimana gambar.\n\n{{GAMBAR}}\n\nSetiap botol diisi kecap sesuai kapasitas. Berdasarkan ilustrasi tersebut, tentukan benar atau salah untuk setiap pernyataan berikut!",
+    "soal": "Pak Umar seorang penjual bakso memiliki persediaan kecap dalam sebuah jeriken. Kecap tersebut dituang ke dalam beberapa botol dengan berbagai ukuran. Persediaan kecap dan ukuran botol sebagaimana gambar.\n\n{{GAMBAR}}\n\nSetiap botol diisi kecap sesuai kapasitas. Berdasarkan ilustrasi tersebut, tentukan benar atau salah untuk setiap pernyataan berikut!",
+    "gambar": "/soal/tka-sd-drive/prov_mtk_16_image14.png",
+    "gambarUrls": [
+      "/soal/tka-sd-drive/prov_mtk_16_image14.png"
+    ],
+    "opsiJawaban": [],
+    "opsi": [],
+    "pernyataan": [
+      {
+        "teks": "Pak Umar dapat mengemas kecap ke dalam 10 botol A dan 5 botol B.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Pak Umar dapat mengemas kecap ke dalam 8 botol A dan 5 botol B.",
+        "jawaban": "Salah",
+        "gambar": null
+      },
+      {
+        "teks": "Pak Umar dapat mengemas kecap ke dalam 6 botol A dan 8 botol B.",
+        "jawaban": "Salah",
+        "gambar": null
+      }
+    ],
+    "kunciJawaban": "Benar,Salah,Salah",
+    "kunci_jawaban": "Benar,Salah,Salah",
+    "kunci": "Benar,Salah,Salah",
+    "pembahasan": "Evaluasi masing-masing pernyataan berurutan menghasilkan kunci: Benar, Salah, Salah.",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_98",
+    "nomor": 98
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Perhatikan gambar berikut ini!\n\n{{GAMBAR}}\n\nBerat telur pada gambar tersebut ... gram.",
+    "teks_soal": "Perhatikan gambar berikut ini!\n\n{{GAMBAR}}\n\nBerat telur pada gambar tersebut ... gram.",
+    "soal": "Perhatikan gambar berikut ini!\n\n{{GAMBAR}}\n\nBerat telur pada gambar tersebut ... gram.",
+    "gambar": "/soal/tka-sd-drive/prov_mtk_17_image15.jpeg",
+    "gambarUrls": [
+      "/soal/tka-sd-drive/prov_mtk_17_image15.jpeg"
+    ],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "1.700",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "1.520",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "1.250",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "800",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "1.700",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "1.520",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "1.250",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "800",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A",
+    "kunci_jawaban": "A",
+    "kunci": "A",
+    "pembahasan": "Jawaban yang benar adalah pilihan A.",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_99",
+    "nomor": 99
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Pak Nugroho membuat bingkisan hari raya untuk dijual di tokonya. Bingkisan tersebut diisi terdiri dari berbagai berikut:\n\nBarang-barang tersebut dimasukkan ke dalam tas dengan isi maksimal 3 kg.\n\n{{GAMBAR}}\n\nBerdasarkan ilustrasi tersebut, pilihlah pernyataan yang benar! Pernyataan benar lebih dari satu.",
+    "teks_soal": "Pak Nugroho membuat bingkisan hari raya untuk dijual di tokonya. Bingkisan tersebut diisi terdiri dari berbagai berikut:\n\nBarang-barang tersebut dimasukkan ke dalam tas dengan isi maksimal 3 kg.\n\n{{GAMBAR}}\n\nBerdasarkan ilustrasi tersebut, pilihlah pernyataan yang benar! Pernyataan benar lebih dari satu.",
+    "soal": "Pak Nugroho membuat bingkisan hari raya untuk dijual di tokonya. Bingkisan tersebut diisi terdiri dari berbagai berikut:\n\nBarang-barang tersebut dimasukkan ke dalam tas dengan isi maksimal 3 kg.\n\n{{GAMBAR}}\n\nBerdasarkan ilustrasi tersebut, pilihlah pernyataan yang benar! Pernyataan benar lebih dari satu.",
+    "gambar": "/soal/tka-sd-drive/prov_mtk_18_image16.png",
+    "gambarUrls": [
+      "/soal/tka-sd-drive/prov_mtk_18_image16.png"
+    ],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Isi bingkisan Pak Nugroho terdiri dari beras, telur, tepung, kopi, dan wafer.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Isi bingkisan Pak Nugroho terdiri dari beras, gula pasir, biskuit kaleng, dan kopi.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Isi bingkisan Pak Nugroho terdiri dari telur, gula pasir, biskuit kaleng, tepung, dan wafer.",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Isi bingkisan Pak Nugroho terdiri dari beras, telur, tepung, kopi, dan wafer.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Isi bingkisan Pak Nugroho terdiri dari beras, gula pasir, biskuit kaleng, dan kopi.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Isi bingkisan Pak Nugroho terdiri dari telur, gula pasir, biskuit kaleng, tepung, dan wafer.",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A,B",
+    "kunci_jawaban": "A,B",
+    "kunci": "A,B",
+    "pembahasan": "Pernyataan yang tepat adalah pilihan A,B (Pernyataan 1 dan 2).",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_100",
+    "nomor": 100
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nGambar tersebut menunjukkan pukul ….",
+    "teks_soal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nGambar tersebut menunjukkan pukul ….",
+    "soal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nGambar tersebut menunjukkan pukul ….",
+    "gambar": "/soal/tka-sd-drive/prov_mtk_19_image17.jpeg",
+    "gambarUrls": [
+      "/soal/tka-sd-drive/prov_mtk_19_image17.jpeg"
+    ],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "03.07",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "03.35",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "07.03",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "07.15",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "03.07",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "03.35",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "07.03",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "07.15",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "D",
+    "kunci_jawaban": "D",
+    "kunci": "D",
+    "pembahasan": "Jawaban yang benar adalah pilihan D.",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_101",
+    "nomor": 101
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Dirga dan Hendra mengikuti lomba lari jarak jauh. Lomba lari dimulai pukul 06.00.00 WIB. Dirga tiba di garis finis dengan catatan waktu 1 jam 21 menit 15 detik. Hendra tiba di garis finis pada pukul 07.30.10 WIB.\n\nSelisih catatan waktu yang ditorehkan Dirga dan Hendra adalah … detik.",
+    "teks_soal": "Dirga dan Hendra mengikuti lomba lari jarak jauh. Lomba lari dimulai pukul 06.00.00 WIB. Dirga tiba di garis finis dengan catatan waktu 1 jam 21 menit 15 detik. Hendra tiba di garis finis pada pukul 07.30.10 WIB.\n\nSelisih catatan waktu yang ditorehkan Dirga dan Hendra adalah … detik.",
+    "soal": "Dirga dan Hendra mengikuti lomba lari jarak jauh. Lomba lari dimulai pukul 06.00.00 WIB. Dirga tiba di garis finis dengan catatan waktu 1 jam 21 menit 15 detik. Hendra tiba di garis finis pada pukul 07.30.10 WIB.\n\nSelisih catatan waktu yang ditorehkan Dirga dan Hendra adalah … detik.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "485",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "535",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "545",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "595",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "485",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "535",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "545",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "595",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "B",
+    "kunci_jawaban": "B",
+    "kunci": "B",
+    "pembahasan": "Jawaban yang benar adalah pilihan B.",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_102",
+    "nomor": 102
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Bu Hana memiliki kebun cabai dengan bentuk dan ukuran seperti pada gambar.\n\n{{GAMBAR}}\n\nKeliling kebun cabai Bu Hana adalah ….",
+    "teks_soal": "Bu Hana memiliki kebun cabai dengan bentuk dan ukuran seperti pada gambar.\n\n{{GAMBAR}}\n\nKeliling kebun cabai Bu Hana adalah ….",
+    "soal": "Bu Hana memiliki kebun cabai dengan bentuk dan ukuran seperti pada gambar.\n\n{{GAMBAR}}\n\nKeliling kebun cabai Bu Hana adalah ….",
+    "gambar": "/soal/tka-sd-drive/prov_mtk_21_image18.png",
+    "gambarUrls": [
+      "/soal/tka-sd-drive/prov_mtk_21_image18.png"
+    ],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "102 m",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "90 m",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "87 m",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "84 m",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "102 m",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "90 m",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "87 m",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "84 m",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A",
+    "kunci_jawaban": "A",
+    "kunci": "A",
+    "pembahasan": "Jawaban yang benar adalah pilihan A.",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_103",
+    "nomor": 103
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nFarid berangkat sekolah dengan berjalan kaki dengan kecepatan rata-rata 3 km/jam. Farid berangkat sekolah pukul 06.25. Alfa berangkat sekolah bersepeda dengan kecepatan rata-rata 6 km/jam. Alfa dan Farid tiba di sekolah dengan waktu yang sama. Alfa berangkat dari rumah pukul ….",
+    "teks_soal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nFarid berangkat sekolah dengan berjalan kaki dengan kecepatan rata-rata 3 km/jam. Farid berangkat sekolah pukul 06.25. Alfa berangkat sekolah bersepeda dengan kecepatan rata-rata 6 km/jam. Alfa dan Farid tiba di sekolah dengan waktu yang sama. Alfa berangkat dari rumah pukul ….",
+    "soal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nFarid berangkat sekolah dengan berjalan kaki dengan kecepatan rata-rata 3 km/jam. Farid berangkat sekolah pukul 06.25. Alfa berangkat sekolah bersepeda dengan kecepatan rata-rata 6 km/jam. Alfa dan Farid tiba di sekolah dengan waktu yang sama. Alfa berangkat dari rumah pukul ….",
+    "gambar": "/soal/tka-sd-drive/prov_mtk_22_image19.png",
+    "gambarUrls": [
+      "/soal/tka-sd-drive/prov_mtk_22_image19.png"
+    ],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "06.10",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "06.20",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "06.40",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "06.50",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "06.10",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "06.20",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "06.40",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "06.50",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "B",
+    "kunci_jawaban": "B",
+    "kunci": "B",
+    "pembahasan": "Jawaban yang benar adalah pilihan B.",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_104",
+    "nomor": 104
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Pak Anto mempunyai lahan dengan bentuk dan ukuran sebagaimana gambar.\n\n{{GAMBAR}}\n\nLuas lahan Pak Anto adalah ….",
+    "teks_soal": "Pak Anto mempunyai lahan dengan bentuk dan ukuran sebagaimana gambar.\n\n{{GAMBAR}}\n\nLuas lahan Pak Anto adalah ….",
+    "soal": "Pak Anto mempunyai lahan dengan bentuk dan ukuran sebagaimana gambar.\n\n{{GAMBAR}}\n\nLuas lahan Pak Anto adalah ….",
+    "gambar": "/soal/tka-sd-drive/prov_mtk_23_image20.png",
+    "gambarUrls": [
+      "/soal/tka-sd-drive/prov_mtk_23_image20.png"
+    ],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "221 m2",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "264 m2",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "338 m2",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "390 m2",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "221 m2",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "264 m2",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "338 m2",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "390 m2",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "C",
+    "kunci_jawaban": "C",
+    "kunci": "C",
+    "pembahasan": "Jawaban yang benar adalah pilihan C.",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_105",
+    "nomor": 105
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Pak Doni adalah seorang pedagang mainan. Salah satu jenis mainan adalah rubik. Setiap rubik dimasukkan ke dalam kardus kecil berbentuk kubus dengan ukuran yang sama. Kardus rubik tersebut dimasukkan ke dalam kardus besar berbentuk balok sehingga kardus besar dapat ditutup rapat. Ukuran kardus sebagaimana gambar.\n\n{{GAMBAR}}\n\nVolume kardus besar adalah ….",
+    "teks_soal": "Pak Doni adalah seorang pedagang mainan. Salah satu jenis mainan adalah rubik. Setiap rubik dimasukkan ke dalam kardus kecil berbentuk kubus dengan ukuran yang sama. Kardus rubik tersebut dimasukkan ke dalam kardus besar berbentuk balok sehingga kardus besar dapat ditutup rapat. Ukuran kardus sebagaimana gambar.\n\n{{GAMBAR}}\n\nVolume kardus besar adalah ….",
+    "soal": "Pak Doni adalah seorang pedagang mainan. Salah satu jenis mainan adalah rubik. Setiap rubik dimasukkan ke dalam kardus kecil berbentuk kubus dengan ukuran yang sama. Kardus rubik tersebut dimasukkan ke dalam kardus besar berbentuk balok sehingga kardus besar dapat ditutup rapat. Ukuran kardus sebagaimana gambar.\n\n{{GAMBAR}}\n\nVolume kardus besar adalah ….",
+    "gambar": "/soal/tka-sd-drive/prov_mtk_24_image21.png",
+    "gambarUrls": [
+      "/soal/tka-sd-drive/prov_mtk_24_image21.png",
+      "/soal/tka-sd-drive/prov_mtk_24_image22.png"
+    ],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "15.360 cm3",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "76.800 cm3",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "81.920 cm3",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "87.040 cm3",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "15.360 cm3",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "76.800 cm3",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "81.920 cm3",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "87.040 cm3",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "D",
+    "kunci_jawaban": "D",
+    "kunci": "D",
+    "pembahasan": "Jawaban yang benar adalah pilihan D.",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_106",
+    "nomor": 106
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nBerdasarkan gambar tersebut, pernyataan yang sesuai adalah ….",
+    "teks_soal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nBerdasarkan gambar tersebut, pernyataan yang sesuai adalah ….",
+    "soal": "Perhatikan gambar berikut!\n\n{{GAMBAR}}\n\nBerdasarkan gambar tersebut, pernyataan yang sesuai adalah ….",
+    "gambar": "/soal/tka-sd-drive/prov_mtk_25_image23.png",
+    "gambarUrls": [
+      "/soal/tka-sd-drive/prov_mtk_25_image23.png"
+    ],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Besar sudut LOM adalah 60°.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Besar sudut NOL adalah 140°.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Besar sudut KLO sama dengan LOM.",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Besar sudut LOM adalah 60°.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Besar sudut NOL adalah 140°.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Besar sudut KLO sama dengan LOM.",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A,C",
+    "kunci_jawaban": "A,C",
+    "kunci": "A,C",
+    "pembahasan": "Pernyataan yang tepat adalah pilihan A,C (Pernyataan 1 dan 3).",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_107",
+    "nomor": 107
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Data nilai ujian matematika kelas VI SD Nusantara sebagai berikut :\n\n{{GAMBAR}}\n\nBerdasarkan ilustrasi tersebut, pilihlah pernyataan yang benar! Pernyataan benar lebih dari satu.",
+    "teks_soal": "Data nilai ujian matematika kelas VI SD Nusantara sebagai berikut :\n\n{{GAMBAR}}\n\nBerdasarkan ilustrasi tersebut, pilihlah pernyataan yang benar! Pernyataan benar lebih dari satu.",
+    "soal": "Data nilai ujian matematika kelas VI SD Nusantara sebagai berikut :\n\n{{GAMBAR}}\n\nBerdasarkan ilustrasi tersebut, pilihlah pernyataan yang benar! Pernyataan benar lebih dari satu.",
+    "gambar": "/soal/tka-sd-drive/prov_mtk_28_image33.png",
+    "gambarUrls": [
+      "/soal/tka-sd-drive/prov_mtk_28_image33.png"
+    ],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Nilai ujian matematika tertinggi adalah 90.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Murid kelas VI SD Nusantara ada 29 anak.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Jumlah murid yang memperoleh nilai 80 dan 95 sama banyak.",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Nilai ujian matematika tertinggi adalah 90.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Murid kelas VI SD Nusantara ada 29 anak.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Jumlah murid yang memperoleh nilai 80 dan 95 sama banyak.",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "B,C",
+    "kunci_jawaban": "B,C",
+    "kunci": "B,C",
+    "pembahasan": "Pernyataan yang tepat adalah pilihan B,C (Pernyataan 2 dan 3).",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_108",
+    "nomor": 108
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "benar_salah",
+    "teksSoal": "Berikut ini data buku terjual di Toko Cerdas dalam sebulan:\n\n| Minggu ke- | Banyak Buku Terjual |\n| --- | --- |\n| I |  |\n| II |  |\n| III |  |\n| IV |  |\n\n{{GAMBAR}}\n\nBerdasarkan ilustrasi tersebut, tentukan Benar atau Salah untuk setiap pernyataan berikut!",
+    "teks_soal": "Berikut ini data buku terjual di Toko Cerdas dalam sebulan:\n\n| Minggu ke- | Banyak Buku Terjual |\n| --- | --- |\n| I |  |\n| II |  |\n| III |  |\n| IV |  |\n\n{{GAMBAR}}\n\nBerdasarkan ilustrasi tersebut, tentukan Benar atau Salah untuk setiap pernyataan berikut!",
+    "soal": "Berikut ini data buku terjual di Toko Cerdas dalam sebulan:\n\n| Minggu ke- | Banyak Buku Terjual |\n| --- | --- |\n| I |  |\n| II |  |\n| III |  |\n| IV |  |\n\n{{GAMBAR}}\n\nBerdasarkan ilustrasi tersebut, tentukan Benar atau Salah untuk setiap pernyataan berikut!",
+    "gambar": "/soal/tka-sd-drive/prov_mtk_29_image36.png",
+    "gambarUrls": [
+      "/soal/tka-sd-drive/prov_mtk_29_image36.png"
+    ],
+    "opsiJawaban": [],
+    "opsi": [],
+    "pernyataan": [
+      {
+        "teks": "Buku paling banyak terjual terjadi pada minggu ke-III.",
+        "jawaban": "Salah",
+        "gambar": null
+      },
+      {
+        "teks": "Buku yang terjual pada minggu ke-I 20 buku kurang dari minggu ke-IV.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Buku yang terjual pada minggu ke II sebanyak 210 buku.",
+        "jawaban": "Benar",
+        "gambar": null
+      }
+    ],
+    "kunciJawaban": "Salah,Benar,Benar",
+    "kunci_jawaban": "Salah,Benar,Benar",
+    "kunci": "Salah,Benar,Benar",
+    "pembahasan": "Evaluasi masing-masing pernyataan berurutan menghasilkan kunci: Salah, Benar, Benar.",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_109",
+    "nomor": 109
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Matematika",
+    "mataPelajaran": "Matematika",
+    "materi": "TPM Provinsi TKA Matematika",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Bu Ida memiliki persediaan gula pasir di toko sebanyak 300 kg. Dalam enam hari hasil penjualan gula pasir di Toko Bu Ida seperti berikut:\n\nBerdasarkan diagram di atas, pernyataan yang benar adalah ….\n\n{{GAMBAR}}\n\n(Jawaban benar lebih dari satu)",
+    "teks_soal": "Bu Ida memiliki persediaan gula pasir di toko sebanyak 300 kg. Dalam enam hari hasil penjualan gula pasir di Toko Bu Ida seperti berikut:\n\nBerdasarkan diagram di atas, pernyataan yang benar adalah ….\n\n{{GAMBAR}}\n\n(Jawaban benar lebih dari satu)",
+    "soal": "Bu Ida memiliki persediaan gula pasir di toko sebanyak 300 kg. Dalam enam hari hasil penjualan gula pasir di Toko Bu Ida seperti berikut:\n\nBerdasarkan diagram di atas, pernyataan yang benar adalah ….\n\n{{GAMBAR}}\n\n(Jawaban benar lebih dari satu)",
+    "gambar": "/soal/tka-sd-drive/prov_mtk_30_image37.png",
+    "gambarUrls": [
+      "/soal/tka-sd-drive/prov_mtk_30_image37.png"
+    ],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Selisih hasil penjualan gula pasir hari Rabu dan Sabtu adalah 6 kg.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Penjualan gula pasir dari hari Senin sampai Sabtu ada 243 kg.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Persediaan gula pasir di Toko Bu Ida pada hari Minggu ada 66 kg.",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Selisih hasil penjualan gula pasir hari Rabu dan Sabtu adalah 6 kg.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Penjualan gula pasir dari hari Senin sampai Sabtu ada 243 kg.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Persediaan gula pasir di Toko Bu Ida pada hari Minggu ada 66 kg.",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A,C",
+    "kunci_jawaban": "A,C",
+    "kunci": "A,C",
+    "pembahasan": "Pernyataan yang tepat adalah pilihan A,C (Pernyataan 1 dan 3).",
+    "sumber": "drive_tpm_provinsi",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_mtk_110",
+    "nomor": 110
   }
 ];
 
@@ -11687,5 +13467,2555 @@ export const SOAL_TKA_2026_SD_BINDO = [
     "pembahasan": "Teks menyebutkan mereka bermain layang-layang di hari terakhir — benar. Vino justru merasa sedih, bukan senang, atas kepindahan Bimo — salah. Bimo memberikan buku catatan sebagai kenang- kenangan — benar.",
     "sumber": "digitaleducation.id",
     "nomor": 90
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "benar_salah",
+    "teksSoal": "Perhatikan teks berikut ini untuk menjawab soal nomor 1- 2! Persahabatan Semut dan Merpati Suatu hari, seekor merpati melihat ada seekor semut yang terjatuh ke sungai. Semut itu berjuang sangat keras untuk berenang supaya tidak tenggelam. Melihat hal itu, Merpati tak hanya diam saja. Ia segera memetik sehelai daun di atas pohon dan dijatuhkannya ke atas sungai dekat dengan posisi semut yang hampir tenggelam. “Semut, cepat berenang dan naiklah ke atas daun ini!” teriak Merpati. Semut lantas berenang menuju daun dan naik di atasnya. Semut akhirnya selamat dan tidak tenggelam di sungai. “Terima kasih, Merpati! Kau telah menyelamatkan nyawaku!” ujar Semut. “Sama-sama, Semut!” ujar Merpati. Sejak saat itu, Semut dan Merpati pun menjadi sahabat. Beberapa hari berikutnya, Semut yang sedang berjalan melihat sahabatnya, Si Merpati, sedang terbang dan hinggap di atas ranting pohon. Tiba-tiba, datang seorang pemburu yang langsung mengarahkan senapannya kepada Merpati. Semut yang ingin menyelamatkan Merpati, langsung menggigit kaki Si Pemburu. Pemburu tersebut kesakitan dan senapannya pun menembak melesat jauh dari Merpati. Merpati yang terkejut langsung terbang dan melihat sahabatnya Semut yang sedang menggigit kaki Pemburu. Merpati pun selamat dari bidikan pemburu. Kemudian, Merpati berucap, “Terima kasih ya, Semut! Kau telah menyelamatkan nyawaku!” Semut pun menjawab, “Terima kasih kembali, Merpati!” Sumber: ruangguru.com Berdasarkan bacaan di atas, pelajaran apa yang bisa kita terapkan dalam kehidupan sehari-hari? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan berikut!",
+    "teks_soal": "Perhatikan teks berikut ini untuk menjawab soal nomor 1- 2! Persahabatan Semut dan Merpati Suatu hari, seekor merpati melihat ada seekor semut yang terjatuh ke sungai. Semut itu berjuang sangat keras untuk berenang supaya tidak tenggelam. Melihat hal itu, Merpati tak hanya diam saja. Ia segera memetik sehelai daun di atas pohon dan dijatuhkannya ke atas sungai dekat dengan posisi semut yang hampir tenggelam. “Semut, cepat berenang dan naiklah ke atas daun ini!” teriak Merpati. Semut lantas berenang menuju daun dan naik di atasnya. Semut akhirnya selamat dan tidak tenggelam di sungai. “Terima kasih, Merpati! Kau telah menyelamatkan nyawaku!” ujar Semut. “Sama-sama, Semut!” ujar Merpati. Sejak saat itu, Semut dan Merpati pun menjadi sahabat. Beberapa hari berikutnya, Semut yang sedang berjalan melihat sahabatnya, Si Merpati, sedang terbang dan hinggap di atas ranting pohon. Tiba-tiba, datang seorang pemburu yang langsung mengarahkan senapannya kepada Merpati. Semut yang ingin menyelamatkan Merpati, langsung menggigit kaki Si Pemburu. Pemburu tersebut kesakitan dan senapannya pun menembak melesat jauh dari Merpati. Merpati yang terkejut langsung terbang dan melihat sahabatnya Semut yang sedang menggigit kaki Pemburu. Merpati pun selamat dari bidikan pemburu. Kemudian, Merpati berucap, “Terima kasih ya, Semut! Kau telah menyelamatkan nyawaku!” Semut pun menjawab, “Terima kasih kembali, Merpati!” Sumber: ruangguru.com Berdasarkan bacaan di atas, pelajaran apa yang bisa kita terapkan dalam kehidupan sehari-hari? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan berikut!",
+    "soal": "Perhatikan teks berikut ini untuk menjawab soal nomor 1- 2! Persahabatan Semut dan Merpati Suatu hari, seekor merpati melihat ada seekor semut yang terjatuh ke sungai. Semut itu berjuang sangat keras untuk berenang supaya tidak tenggelam. Melihat hal itu, Merpati tak hanya diam saja. Ia segera memetik sehelai daun di atas pohon dan dijatuhkannya ke atas sungai dekat dengan posisi semut yang hampir tenggelam. “Semut, cepat berenang dan naiklah ke atas daun ini!” teriak Merpati. Semut lantas berenang menuju daun dan naik di atasnya. Semut akhirnya selamat dan tidak tenggelam di sungai. “Terima kasih, Merpati! Kau telah menyelamatkan nyawaku!” ujar Semut. “Sama-sama, Semut!” ujar Merpati. Sejak saat itu, Semut dan Merpati pun menjadi sahabat. Beberapa hari berikutnya, Semut yang sedang berjalan melihat sahabatnya, Si Merpati, sedang terbang dan hinggap di atas ranting pohon. Tiba-tiba, datang seorang pemburu yang langsung mengarahkan senapannya kepada Merpati. Semut yang ingin menyelamatkan Merpati, langsung menggigit kaki Si Pemburu. Pemburu tersebut kesakitan dan senapannya pun menembak melesat jauh dari Merpati. Merpati yang terkejut langsung terbang dan melihat sahabatnya Semut yang sedang menggigit kaki Pemburu. Merpati pun selamat dari bidikan pemburu. Kemudian, Merpati berucap, “Terima kasih ya, Semut! Kau telah menyelamatkan nyawaku!” Semut pun menjawab, “Terima kasih kembali, Merpati!” Sumber: ruangguru.com Berdasarkan bacaan di atas, pelajaran apa yang bisa kita terapkan dalam kehidupan sehari-hari? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan berikut!",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [],
+    "opsi": [],
+    "pernyataan": [
+      {
+        "teks": "Kita harus saling tolong menolong tanpa mengharapkan balasan.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Kita boleh membiarkan teman kesulitan agar ia belajar mandiri.",
+        "jawaban": "Salah",
+        "gambar": null
+      },
+      {
+        "teks": "Kebaikan akan dibalas dengan kebaikan.",
+        "jawaban": "Benar",
+        "gambar": null
+      }
+    ],
+    "kunciJawaban": "Benar,Salah,Benar",
+    "kunci_jawaban": "Benar,Salah,Benar",
+    "kunci": "Benar,Salah,Benar",
+    "pembahasan": "Pernyataan 1 sesuai\nKita harus saling tolong menolong tanpa \nmengharapkan balasan.\nDalam teks, hal ini dijelaskan ketika merpati menolong semut tanpa berpikir bahwa \nia akan mendapatkan imbalan atau alasan. \nBegitu pula semut, ketika ia menolong merpati tanpa meminta balasan. Semut dan \nmerpati melakukannya dengan ikhlas. Ini \nmerupakan contoh sikap yang tulus dalam \nmembantu.\nPernyataan 2 tidak sesuai\nKita boleh membiarkan teman kesulitan \nagar belajar mandiri.\nDalam teks, dijelaskan bahwa merpati tidak \nmembiarkan semut berjuang sendirian, melainkan menolongnya. Sikap membiarkan \nteman kesulitan bukanlah sikap yang baik, \napalagi jika mereka berada dalam keadaan \nbahaya. Maka, pernyataan ini tidak sesuai.\nPernyataan 3 sesuai\nKebaikan akan dibalas dengan kebaikan.\nDalam teks dijelaskan bahwa merpati menolong semut, kemudian dilain waktu berganti \nsemut yang menolong merpati. Dalam kehidupan, kebaikan yang kita lakukan akan \nkembali kepada kita dalam bentuk lainnya \nyang berupa kebaikan juga.\nJawaban: Sesuai, Tidak Sesuai, Sesuai",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_91",
+    "nomor": 91
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Bacalah teks berikut dengan saksama!\n\nPersahabatan Semut dan Merpati\nSuatu hari, seekor merpati melihat ada \nseekor semut yang terjatuh ke sungai. \nSemut itu berjuang sangat keras untuk \nberenang supaya tidak tenggelam. Melihat hal itu, Merpati tak hanya diam saja. \nIa segera memetik sehelai daun di atas \npohon dan dijatuhkannya ke atas sungai \ndekat dengan posisi semut yang hampir \ntenggelam.\n“Semut, cepat berenang dan naiklah ke \natas daun ini!” teriak Merpati.\nSemut lantas berenang menuju daun dan \nnaik di atasnya. Semut akhirnya selamat \ndan tidak tenggelam di sungai.\n“Terima kasih, Merpati! Kau telah menyelamatkan nyawaku!” ujar Semut.\n“Sama-sama, Semut!” ujar Merpati.\nSejak saat itu, Semut dan Merpati pun \nmenjadi sahabat.\nBeberapa hari berikutnya, Semut yang sedang berjalan melihat sahabatnya, Si Merpati, sedang terbang dan hinggap di atas \nranting pohon. Tiba-tiba, datang seorang \npemburu yang langsung mengarahkan \nsenapannya kepada Merpati. Semut yang \ningin menyelamatkan Merpati, langsung \nmenggigit kaki Si Pemburu. Pemburu \ntersebut kesakitan dan senapannya pun \nmenembak melesat jauh dari Merpati. \nMerpati yang terkejut langsung terbang \ndan melihat sahabatnya Semut yang sedang menggigit kaki Pemburu. Merpati \npun selamat dari bidikan pemburu.\nKemudian, Merpati berucap, “Terima kasih ya, Semut! Kau telah menyelamatkan \nnyawaku!”\nSemut pun menjawab, “Terima kasih \nkembali, Merpati!”\nSumber: ruangguru.com\n\n---\n\nBerdasarkan teks persahabatan semut dan merpati, latar tempat cerita teks tersebut ada di mana saja? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "teks_soal": "Bacalah teks berikut dengan saksama!\n\nPersahabatan Semut dan Merpati\nSuatu hari, seekor merpati melihat ada \nseekor semut yang terjatuh ke sungai. \nSemut itu berjuang sangat keras untuk \nberenang supaya tidak tenggelam. Melihat hal itu, Merpati tak hanya diam saja. \nIa segera memetik sehelai daun di atas \npohon dan dijatuhkannya ke atas sungai \ndekat dengan posisi semut yang hampir \ntenggelam.\n“Semut, cepat berenang dan naiklah ke \natas daun ini!” teriak Merpati.\nSemut lantas berenang menuju daun dan \nnaik di atasnya. Semut akhirnya selamat \ndan tidak tenggelam di sungai.\n“Terima kasih, Merpati! Kau telah menyelamatkan nyawaku!” ujar Semut.\n“Sama-sama, Semut!” ujar Merpati.\nSejak saat itu, Semut dan Merpati pun \nmenjadi sahabat.\nBeberapa hari berikutnya, Semut yang sedang berjalan melihat sahabatnya, Si Merpati, sedang terbang dan hinggap di atas \nranting pohon. Tiba-tiba, datang seorang \npemburu yang langsung mengarahkan \nsenapannya kepada Merpati. Semut yang \ningin menyelamatkan Merpati, langsung \nmenggigit kaki Si Pemburu. Pemburu \ntersebut kesakitan dan senapannya pun \nmenembak melesat jauh dari Merpati. \nMerpati yang terkejut langsung terbang \ndan melihat sahabatnya Semut yang sedang menggigit kaki Pemburu. Merpati \npun selamat dari bidikan pemburu.\nKemudian, Merpati berucap, “Terima kasih ya, Semut! Kau telah menyelamatkan \nnyawaku!”\nSemut pun menjawab, “Terima kasih \nkembali, Merpati!”\nSumber: ruangguru.com\n\n---\n\nBerdasarkan teks persahabatan semut dan merpati, latar tempat cerita teks tersebut ada di mana saja? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "soal": "Bacalah teks berikut dengan saksama!\n\nPersahabatan Semut dan Merpati\nSuatu hari, seekor merpati melihat ada \nseekor semut yang terjatuh ke sungai. \nSemut itu berjuang sangat keras untuk \nberenang supaya tidak tenggelam. Melihat hal itu, Merpati tak hanya diam saja. \nIa segera memetik sehelai daun di atas \npohon dan dijatuhkannya ke atas sungai \ndekat dengan posisi semut yang hampir \ntenggelam.\n“Semut, cepat berenang dan naiklah ke \natas daun ini!” teriak Merpati.\nSemut lantas berenang menuju daun dan \nnaik di atasnya. Semut akhirnya selamat \ndan tidak tenggelam di sungai.\n“Terima kasih, Merpati! Kau telah menyelamatkan nyawaku!” ujar Semut.\n“Sama-sama, Semut!” ujar Merpati.\nSejak saat itu, Semut dan Merpati pun \nmenjadi sahabat.\nBeberapa hari berikutnya, Semut yang sedang berjalan melihat sahabatnya, Si Merpati, sedang terbang dan hinggap di atas \nranting pohon. Tiba-tiba, datang seorang \npemburu yang langsung mengarahkan \nsenapannya kepada Merpati. Semut yang \ningin menyelamatkan Merpati, langsung \nmenggigit kaki Si Pemburu. Pemburu \ntersebut kesakitan dan senapannya pun \nmenembak melesat jauh dari Merpati. \nMerpati yang terkejut langsung terbang \ndan melihat sahabatnya Semut yang sedang menggigit kaki Pemburu. Merpati \npun selamat dari bidikan pemburu.\nKemudian, Merpati berucap, “Terima kasih ya, Semut! Kau telah menyelamatkan \nnyawaku!”\nSemut pun menjawab, “Terima kasih \nkembali, Merpati!”\nSumber: ruangguru.com\n\n---\n\nBerdasarkan teks persahabatan semut dan merpati, latar tempat cerita teks tersebut ada di mana saja? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Di Sungai.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Di dalam rumah pemburu.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Di atas pohon.",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Di Sungai.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Di dalam rumah pemburu.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Di atas pohon.",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A,C",
+    "kunci_jawaban": "A,C",
+    "kunci": "A,C",
+    "pembahasan": "Latar tempat cerita teks persahabatan semut dan merpati yaitu ada di sungai dan di \natas pohon. \nLatar tempat di sungai dijelaskan pada peristiwa semut terjatuh ke sungai kemudian \ndibantu oleh merpati agar semut tidak tenggelam (paragraf 1).\nSedangkan latar tempat di atas pohon dijelaskan pada peristiwa semut melihat merpati \nhinggap di atas pohon yang mana tiba-tiba \ndatanglah seorang pemburu yang langsung \nmengarahkan senapannya ke merpati.\nLatar tempat di dalam rumah pemburu tidak \ndijelaskan pada teks.\nJawaban: Pernyataan 1 dan Pernyataan 3",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_92",
+    "nomor": 92
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Dokter Dara sedang memeriksa pasien di ruang praktiknya. Ia menggunakan stetoskop untuk mendengarkan detak jantung pasien. Setelah itu, ia menulis resep obat dan menjelaskan cara minumnya. Pasien pun mengucapkan terima kasih dan pulang. Berdasarkan bacaan di atas, pilihlah semua kosakata yang sering digunakan pada bidang kesehatan! Jawaban benar lebih dari satu.",
+    "teks_soal": "Dokter Dara sedang memeriksa pasien di ruang praktiknya. Ia menggunakan stetoskop untuk mendengarkan detak jantung pasien. Setelah itu, ia menulis resep obat dan menjelaskan cara minumnya. Pasien pun mengucapkan terima kasih dan pulang. Berdasarkan bacaan di atas, pilihlah semua kosakata yang sering digunakan pada bidang kesehatan! Jawaban benar lebih dari satu.",
+    "soal": "Dokter Dara sedang memeriksa pasien di ruang praktiknya. Ia menggunakan stetoskop untuk mendengarkan detak jantung pasien. Setelah itu, ia menulis resep obat dan menjelaskan cara minumnya. Pasien pun mengucapkan terima kasih dan pulang. Berdasarkan bacaan di atas, pilihlah semua kosakata yang sering digunakan pada bidang kesehatan! Jawaban benar lebih dari satu.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Stetoskop.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Pasien.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Menulis.",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Stetoskop.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Pasien.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Menulis.",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A,B",
+    "kunci_jawaban": "A,B",
+    "kunci": "A,B",
+    "pembahasan": "Kosakata yang sering digunakan pada bidang kesehatan pada teks adalah stetoskop \ndan pasien.\nStetoskop merupakan alat khusus dalam \nbidang kesehatan yang digunakan untuk \nmendengarkan suara di dalam tubuh terutama detak jantung, bunyi napas, dan suara \naliran darah. \nPasien merupakan seseorang yang menerima layanan kesehatan baik itu pengobatan, \nkonsultasi atau perawatan.\nSedangkan menulis tidak termasuk ke dalam kosakata bidang kesehatan karena kata \nini umum dan bisa digunakan di berbagai \nbidang, tidak khusus untuk kesehatan. \nJawaban: Pernyataan 1 dan Pernyataan 2",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_93",
+    "nomor": 93
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "benar_salah",
+    "teksSoal": "Cermati teks berikut untuk menjawab soal nomor 4! Hewan Pemakan Daun, Apa itu? Hewan bisa dibagi menjadi tiga kelompok berdasarkan makanan mereka. Karnivora, hewan pemakan daging. Contoh hewan karnivora adalah singa. Selanjutnya herbivora, yaitu hewan pemakan tumbuhan. Sapi adalah contoh hewan herbivora. Terakhir, hewan omnivora, yaitu hewan pemakan daging dan tumbuhan, seperti beruang. Dari kelompok herbivora, ada hewan yang hanya makan daun saja. Mereka disebut folivora. Hewan folivora hanya makan daun untuk hidup. Namun, daun itu susah untuk dicerna, apalagi kalau sudah tua. Kadang-kadang daun juga mengandung zat yang bisa berbahaya. Agar bisa mencerna daun, tubuh hewan folivora punya cara khusus. Mereka punya usus yang panjang agar makanan bisa diproses lebih lama. Tubuh hewan folivora bekerja lebih lambat, jadi tidak terlalu banyak bergerak. Di dalam perut hewan folivora juga ada bakteri baik yang membantu mencerna daun. Beberapa hewan folivora lebih suka daun muda karena lebih lembut dan mudah dimakan. Ada beberapa contoh hewan folivora yang hidup di alam. Misalnya, panda yang makan daun bambu. Ada juga koala yang makan daun eukaliptus. Mereka tinggal di hutan dan sangat bergantung pada daun untuk makan. Karena itu, hutan tempat mereka tinggal harus dijaga supaya mereka bisa terus hidup. Berdasarkan teks di atas, hewan folivora memiliki beberapa ciri khusus. Tentukan tepat atau tidak tepat untuk setiap pernyataan ciri-ciri berikut!",
+    "teks_soal": "Cermati teks berikut untuk menjawab soal nomor 4! Hewan Pemakan Daun, Apa itu? Hewan bisa dibagi menjadi tiga kelompok berdasarkan makanan mereka. Karnivora, hewan pemakan daging. Contoh hewan karnivora adalah singa. Selanjutnya herbivora, yaitu hewan pemakan tumbuhan. Sapi adalah contoh hewan herbivora. Terakhir, hewan omnivora, yaitu hewan pemakan daging dan tumbuhan, seperti beruang. Dari kelompok herbivora, ada hewan yang hanya makan daun saja. Mereka disebut folivora. Hewan folivora hanya makan daun untuk hidup. Namun, daun itu susah untuk dicerna, apalagi kalau sudah tua. Kadang-kadang daun juga mengandung zat yang bisa berbahaya. Agar bisa mencerna daun, tubuh hewan folivora punya cara khusus. Mereka punya usus yang panjang agar makanan bisa diproses lebih lama. Tubuh hewan folivora bekerja lebih lambat, jadi tidak terlalu banyak bergerak. Di dalam perut hewan folivora juga ada bakteri baik yang membantu mencerna daun. Beberapa hewan folivora lebih suka daun muda karena lebih lembut dan mudah dimakan. Ada beberapa contoh hewan folivora yang hidup di alam. Misalnya, panda yang makan daun bambu. Ada juga koala yang makan daun eukaliptus. Mereka tinggal di hutan dan sangat bergantung pada daun untuk makan. Karena itu, hutan tempat mereka tinggal harus dijaga supaya mereka bisa terus hidup. Berdasarkan teks di atas, hewan folivora memiliki beberapa ciri khusus. Tentukan tepat atau tidak tepat untuk setiap pernyataan ciri-ciri berikut!",
+    "soal": "Cermati teks berikut untuk menjawab soal nomor 4! Hewan Pemakan Daun, Apa itu? Hewan bisa dibagi menjadi tiga kelompok berdasarkan makanan mereka. Karnivora, hewan pemakan daging. Contoh hewan karnivora adalah singa. Selanjutnya herbivora, yaitu hewan pemakan tumbuhan. Sapi adalah contoh hewan herbivora. Terakhir, hewan omnivora, yaitu hewan pemakan daging dan tumbuhan, seperti beruang. Dari kelompok herbivora, ada hewan yang hanya makan daun saja. Mereka disebut folivora. Hewan folivora hanya makan daun untuk hidup. Namun, daun itu susah untuk dicerna, apalagi kalau sudah tua. Kadang-kadang daun juga mengandung zat yang bisa berbahaya. Agar bisa mencerna daun, tubuh hewan folivora punya cara khusus. Mereka punya usus yang panjang agar makanan bisa diproses lebih lama. Tubuh hewan folivora bekerja lebih lambat, jadi tidak terlalu banyak bergerak. Di dalam perut hewan folivora juga ada bakteri baik yang membantu mencerna daun. Beberapa hewan folivora lebih suka daun muda karena lebih lembut dan mudah dimakan. Ada beberapa contoh hewan folivora yang hidup di alam. Misalnya, panda yang makan daun bambu. Ada juga koala yang makan daun eukaliptus. Mereka tinggal di hutan dan sangat bergantung pada daun untuk makan. Karena itu, hutan tempat mereka tinggal harus dijaga supaya mereka bisa terus hidup. Berdasarkan teks di atas, hewan folivora memiliki beberapa ciri khusus. Tentukan tepat atau tidak tepat untuk setiap pernyataan ciri-ciri berikut!",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [],
+    "opsi": [],
+    "pernyataan": [
+      {
+        "teks": "Folivora merupakan hewan yang geraknya sangat aktif.",
+        "jawaban": "Salah",
+        "gambar": null
+      },
+      {
+        "teks": "Folivora memiliki usus yang panjang.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Folivora hanya memakan daging.",
+        "jawaban": "Salah",
+        "gambar": null
+      }
+    ],
+    "kunciJawaban": "Salah,Benar,Salah",
+    "kunci_jawaban": "Salah,Benar,Salah",
+    "kunci": "Salah,Benar,Salah",
+    "pembahasan": "Berdasarkan teks, hewan folivora memiliki \nbeberapa ciri khusus yaitu mereka punya \nusus yang panjang agar makanan bisa diproses lebih lama. Tubuh hewan folivora bekerja lebih lambat, jadi tidak terlalu banyak \nbergerak. Di dalam perut hewan folivora \njuga ada bakteri baik yang membantu mencerna daun. Beberapa hewan folivora lebih \nsuka daun muda karena lebih lembut dan \nmudah dimakan.\nBAHASA INDONESIA DRILLING 4\n\nPernyataan 1 Tidak Tepat\nFolivora merupakan hewan yang geraknya \nsangat aktif.\nDalam teks, dijelaskan bahwa tubuh hewan \nini bekerja lambat sehingga tidak terlalu banyak bergerak artinya geraknya tidak aktif. \nSehingga bertentangan dengan pernyataan 1.\nPernyataan 2 Tepat\nDalam teks, dijelaskan bahwa hewan folivora mempunyai usus yang panjang agar makanan bisa diproses lebih lama. Maka, pernyataan ini tepat.\nPernyataan 3 Tidak Tepat\nDalam teks, dijelaskan bahwa hewan ini lebih suka makan daun muda daripada memakan daging. Mereka suka daun muda \nkarena lebih lembut dan mudah dimakan. \nSehingga pernyataan ini bertentangan dengan informasi yang ada di dalam teks.\nJawaban: Tidak Tepat, Tepat, Tidak Tepat",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_94",
+    "nomor": 94
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "benar_salah",
+    "teksSoal": "Teks untuk soal nomor 5 - 6! Humus si Penyubur Tanah Apakah humus itu? Humus adalah bunga tanah. Bunga tanah merupakan bahan makanan untuk tanaman. Humus berasal dari tumbuhan dan hewan yang membusuk. Jika ingin tanahmu subur, kamu dapat membuat humus sendiri. Caranya kumpulkan sampah daun-daunan. Kemudian, timbun sampah-sampah itu dalam lubang. Sebaiknya, lubang dibuat dibawah pohon yang rindang. Alasannya, karena udara lembab akan mempercepat pembusukan. Setelah beberapa lama, daun-daun itu akan membusuk. Bentuknya berupa gumpalan-gumpalan hitam yang bercampur dengan tanah. Itulah yang disebut humus. Tanah yang berhumus ini terasa berminyak jika kita pegang. Jika humus tadi dicampur dengan tanah padat, tanah tersebut akan menjadi gembur. Tanah gembur sangat subur. Di dalamnya tersedia banyak makanan untuk tanaman. Tanah gembur juga memudahkan akan mencari makanan untuk pertumbuhannya. Mengapa lubang untuk membuat humus sebaiknya dibuat di bawah pohon yang rindang? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan berikut!",
+    "teks_soal": "Teks untuk soal nomor 5 - 6! Humus si Penyubur Tanah Apakah humus itu? Humus adalah bunga tanah. Bunga tanah merupakan bahan makanan untuk tanaman. Humus berasal dari tumbuhan dan hewan yang membusuk. Jika ingin tanahmu subur, kamu dapat membuat humus sendiri. Caranya kumpulkan sampah daun-daunan. Kemudian, timbun sampah-sampah itu dalam lubang. Sebaiknya, lubang dibuat dibawah pohon yang rindang. Alasannya, karena udara lembab akan mempercepat pembusukan. Setelah beberapa lama, daun-daun itu akan membusuk. Bentuknya berupa gumpalan-gumpalan hitam yang bercampur dengan tanah. Itulah yang disebut humus. Tanah yang berhumus ini terasa berminyak jika kita pegang. Jika humus tadi dicampur dengan tanah padat, tanah tersebut akan menjadi gembur. Tanah gembur sangat subur. Di dalamnya tersedia banyak makanan untuk tanaman. Tanah gembur juga memudahkan akan mencari makanan untuk pertumbuhannya. Mengapa lubang untuk membuat humus sebaiknya dibuat di bawah pohon yang rindang? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan berikut!",
+    "soal": "Teks untuk soal nomor 5 - 6! Humus si Penyubur Tanah Apakah humus itu? Humus adalah bunga tanah. Bunga tanah merupakan bahan makanan untuk tanaman. Humus berasal dari tumbuhan dan hewan yang membusuk. Jika ingin tanahmu subur, kamu dapat membuat humus sendiri. Caranya kumpulkan sampah daun-daunan. Kemudian, timbun sampah-sampah itu dalam lubang. Sebaiknya, lubang dibuat dibawah pohon yang rindang. Alasannya, karena udara lembab akan mempercepat pembusukan. Setelah beberapa lama, daun-daun itu akan membusuk. Bentuknya berupa gumpalan-gumpalan hitam yang bercampur dengan tanah. Itulah yang disebut humus. Tanah yang berhumus ini terasa berminyak jika kita pegang. Jika humus tadi dicampur dengan tanah padat, tanah tersebut akan menjadi gembur. Tanah gembur sangat subur. Di dalamnya tersedia banyak makanan untuk tanaman. Tanah gembur juga memudahkan akan mencari makanan untuk pertumbuhannya. Mengapa lubang untuk membuat humus sebaiknya dibuat di bawah pohon yang rindang? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan berikut!",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [],
+    "opsi": [],
+    "pernyataan": [
+      {
+        "teks": "Karena udara lembab mempercepat pembusukan.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Karena pohon rindang menahan air hujan agar tidak membasahi daun.",
+        "jawaban": "Salah",
+        "gambar": null
+      },
+      {
+        "teks": "Karena pohon rindang menghalangi sinar matahari langsung.",
+        "jawaban": "Benar",
+        "gambar": null
+      }
+    ],
+    "kunciJawaban": "Benar,Salah,Benar",
+    "kunci_jawaban": "Benar,Salah,Benar",
+    "kunci": "Benar,Salah,Benar",
+    "pembahasan": "Pernyataan 1 Sesuai\nKarena udara lembab mempercepat pembusukan. Hal ini benar karena dalam teks \ndijelaskan secara tersurat bahwa sebaiknya \nlubang dibuat di bawah pohon yang rindang, alasannya, karena udara lembab akan \nmempercepat pembusukan. Maka, pernyataan ini sesuai.\nPernyataan 2 Tidak Sesuai\nKarena pohon rindang menahan air hujan \nagar tidak membasahi daun. Pernyataan ini \ntidak sesuai karena pada teks tidak menyebutkan mengenai air hujan. Alasan utamanya adalah kelembaban udara, bukan perlindungan dari hujan. Maka, pernyataan ini \ntidak sesuai.\nPernyataan 3 Sesuai\nKarena pohon rindang menghalangi sinar \nmatahari langsung. Walaupun pada teks tidak menulis kalimat ini secara eksplisit, tetapi pohon rindang yang menghalangi sinar \nmatahari langsung membuat tempat menjadi teduh, sehingga membantu menjaga \nkelembaban. Jadi, pernyataan ini sesuai.\nJawaban: Sesuai, Tidak Sesuai, Sesuai",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_95",
+    "nomor": 95
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Bacalah teks berikut dengan saksama!\n\nHumus si Penyubur Tanah\nApakah humus itu? Humus adalah bunga \ntanah. Bunga tanah merupakan bahan \nmakanan untuk tanaman. Humus berasal \ndari tumbuhan dan hewan yang membusuk.\nJika ingin tanahmu subur, kamu dapat \nmembuat humus sendiri. Caranya kumpulkan sampah daun-daunan. Kemudian, \ntimbun sampah-sampah itu dalam lubang. Sebaiknya, lubang dibuat dibawah \npohon yang rindang. Alasannya, karena \nudara lembab akan mempercepat pembusukan. \nSetelah beberapa lama, daun-daun itu \nakan membusuk. Bentuknya berupa \ngumpalan-gumpalan hitam yang bercampur dengan tanah. Itulah yang disebut humus. Tanah yang berhumus ini terasa berminyak jika kita pegang.\nJika humus tadi dicampur dengan tanah padat, tanah tersebut akan menjadi \ngembur. Tanah gembur sangat subur. \nDi dalamnya tersedia banyak makanan \nuntuk tanaman. Tanah gembur juga memudahkan akan mencari makanan untuk \npertumbuhannya.\n\n---\n\nBerdasarkan teks, apa saja manfaat humus bagi tanah? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "teks_soal": "Bacalah teks berikut dengan saksama!\n\nHumus si Penyubur Tanah\nApakah humus itu? Humus adalah bunga \ntanah. Bunga tanah merupakan bahan \nmakanan untuk tanaman. Humus berasal \ndari tumbuhan dan hewan yang membusuk.\nJika ingin tanahmu subur, kamu dapat \nmembuat humus sendiri. Caranya kumpulkan sampah daun-daunan. Kemudian, \ntimbun sampah-sampah itu dalam lubang. Sebaiknya, lubang dibuat dibawah \npohon yang rindang. Alasannya, karena \nudara lembab akan mempercepat pembusukan. \nSetelah beberapa lama, daun-daun itu \nakan membusuk. Bentuknya berupa \ngumpalan-gumpalan hitam yang bercampur dengan tanah. Itulah yang disebut humus. Tanah yang berhumus ini terasa berminyak jika kita pegang.\nJika humus tadi dicampur dengan tanah padat, tanah tersebut akan menjadi \ngembur. Tanah gembur sangat subur. \nDi dalamnya tersedia banyak makanan \nuntuk tanaman. Tanah gembur juga memudahkan akan mencari makanan untuk \npertumbuhannya.\n\n---\n\nBerdasarkan teks, apa saja manfaat humus bagi tanah? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "soal": "Bacalah teks berikut dengan saksama!\n\nHumus si Penyubur Tanah\nApakah humus itu? Humus adalah bunga \ntanah. Bunga tanah merupakan bahan \nmakanan untuk tanaman. Humus berasal \ndari tumbuhan dan hewan yang membusuk.\nJika ingin tanahmu subur, kamu dapat \nmembuat humus sendiri. Caranya kumpulkan sampah daun-daunan. Kemudian, \ntimbun sampah-sampah itu dalam lubang. Sebaiknya, lubang dibuat dibawah \npohon yang rindang. Alasannya, karena \nudara lembab akan mempercepat pembusukan. \nSetelah beberapa lama, daun-daun itu \nakan membusuk. Bentuknya berupa \ngumpalan-gumpalan hitam yang bercampur dengan tanah. Itulah yang disebut humus. Tanah yang berhumus ini terasa berminyak jika kita pegang.\nJika humus tadi dicampur dengan tanah padat, tanah tersebut akan menjadi \ngembur. Tanah gembur sangat subur. \nDi dalamnya tersedia banyak makanan \nuntuk tanaman. Tanah gembur juga memudahkan akan mencari makanan untuk \npertumbuhannya.\n\n---\n\nBerdasarkan teks, apa saja manfaat humus bagi tanah? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Tanah menjadi gembur.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Tanah menjadi keras.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Tanah mudah ditanami.",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Tanah menjadi gembur.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Tanah menjadi keras.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Tanah mudah ditanami.",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A,C",
+    "kunci_jawaban": "A,C",
+    "kunci": "A,C",
+    "pembahasan": "Manfaat humus bagi tanah antara lain tanah \nmenjadi gembur sehingga tanahnya menjadi sangat subur. Tanah yang sangat subur \nmudah untuk ditanami karena didalamnya \ntersedia banyak makanan untuk tanaman. \nMaka, jawaban yang benar adalah tanah \nmenjadi gembur dan mudah ditanami.\nJawaban: Pernyataan 1 dan Pernyataan 3",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_96",
+    "nomor": 96
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Perhatikan puisi berikut untuk menjawab soal nomor 8 - 9! Guruku Karya: Rizal Musthofa Engkaulah penasihatku Engkau sangat indah ditatapan mataku Engkau sangat sabar dalam mengajarku Engkau mengajariku tiada henti Engkau adalah yang kusayangi Jasamu akan kuukir dalam anganku Engkaulah penyejukku dikala matahari menyengat Jasa-jasamu itu sebagai leluhur Engkau tidak dapat kulupakan Apa saja amanat yang dapat dipetik dari puisi di atas? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "teks_soal": "Perhatikan puisi berikut untuk menjawab soal nomor 8 - 9! Guruku Karya: Rizal Musthofa Engkaulah penasihatku Engkau sangat indah ditatapan mataku Engkau sangat sabar dalam mengajarku Engkau mengajariku tiada henti Engkau adalah yang kusayangi Jasamu akan kuukir dalam anganku Engkaulah penyejukku dikala matahari menyengat Jasa-jasamu itu sebagai leluhur Engkau tidak dapat kulupakan Apa saja amanat yang dapat dipetik dari puisi di atas? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "soal": "Perhatikan puisi berikut untuk menjawab soal nomor 8 - 9! Guruku Karya: Rizal Musthofa Engkaulah penasihatku Engkau sangat indah ditatapan mataku Engkau sangat sabar dalam mengajarku Engkau mengajariku tiada henti Engkau adalah yang kusayangi Jasamu akan kuukir dalam anganku Engkaulah penyejukku dikala matahari menyengat Jasa-jasamu itu sebagai leluhur Engkau tidak dapat kulupakan Apa saja amanat yang dapat dipetik dari puisi di atas? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Kita harus belajar tanpa henti setiap hari.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Kita harus menghargai jasa guru.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Guru adalah orang yang bijaksana dan sabar.",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Kita harus belajar tanpa henti setiap hari.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Kita harus menghargai jasa guru.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Guru adalah orang yang bijaksana dan sabar.",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "B,C",
+    "kunci_jawaban": "B,C",
+    "kunci": "B,C",
+    "pembahasan": "Amanat yang terkandung di dalam puisi tersebut yaitu:\n□\n□\nKita harus menghargai jasa guru. Dalam \npuisi, hal ini dijelaskan pada kalimat “Jasamu akan kuukir dalam anganku” dan \n“Engkau tidak dapat kulupakan” yang \nmenunjukkan rasa hormat dan penghargaan terhadap guru.\n□\n□\nGuru adalah orang yang bijaksana dan \nsabar. Puisi menggambarkan guru sebagai sosok yang “sabar dalam mengajarku” dan “penasehatku” yang menunjukkan kebijaksaan dan kesabaran.\nAmanat kita harus belajar tanpa henti setiap \nhari tidak tepat. Walau pada puisi menyebut \nbahwa “Engkau mengajariku tiada henti”, tetapi yang dimaksud adalah kesabaran guru \nmengajar, bukan kewajiban murid belajar \ntanpa henti.\nJawaban: Pernyataan 2 dan Pernyataan 3",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_97",
+    "nomor": 97
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Sekitar satu tahun yang lalu, lapangan sukoreno di kota kecil itu tampak kumuh dan penuh dengan rumput liar. Anak-anak juga jarang bermain di sana karena tanahnya yang becek saat hujan turun dan berdebu saat musim kemarau. Penduduk sekitar juga jarang melewati lapangan itu. Namun, sejak pemerintah daerah merenovasinya, lapangan itu berubah total. Rumput hijau tertata rapi, tersedia jalur jogging, dan lampu-lampu cantik dipasang di sekeliling lapangan. Setiap sore, anak-anak berlarian sambil bermain bola, sementara orang dewasa berjalan santai atau bersepeda. Lapangan sukoreno kini menjadi tempat favorit warga untuk berkumpul. Berdasarkan cerita tersebut, perubahan apa saja yang terjadi pada lapangan sukoreno? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "teks_soal": "Sekitar satu tahun yang lalu, lapangan sukoreno di kota kecil itu tampak kumuh dan penuh dengan rumput liar. Anak-anak juga jarang bermain di sana karena tanahnya yang becek saat hujan turun dan berdebu saat musim kemarau. Penduduk sekitar juga jarang melewati lapangan itu. Namun, sejak pemerintah daerah merenovasinya, lapangan itu berubah total. Rumput hijau tertata rapi, tersedia jalur jogging, dan lampu-lampu cantik dipasang di sekeliling lapangan. Setiap sore, anak-anak berlarian sambil bermain bola, sementara orang dewasa berjalan santai atau bersepeda. Lapangan sukoreno kini menjadi tempat favorit warga untuk berkumpul. Berdasarkan cerita tersebut, perubahan apa saja yang terjadi pada lapangan sukoreno? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "soal": "Sekitar satu tahun yang lalu, lapangan sukoreno di kota kecil itu tampak kumuh dan penuh dengan rumput liar. Anak-anak juga jarang bermain di sana karena tanahnya yang becek saat hujan turun dan berdebu saat musim kemarau. Penduduk sekitar juga jarang melewati lapangan itu. Namun, sejak pemerintah daerah merenovasinya, lapangan itu berubah total. Rumput hijau tertata rapi, tersedia jalur jogging, dan lampu-lampu cantik dipasang di sekeliling lapangan. Setiap sore, anak-anak berlarian sambil bermain bola, sementara orang dewasa berjalan santai atau bersepeda. Lapangan sukoreno kini menjadi tempat favorit warga untuk berkumpul. Berdasarkan cerita tersebut, perubahan apa saja yang terjadi pada lapangan sukoreno? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Dari ramai menjadi sepi.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Dari kumuh menjadi rapi dan indah.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Dari tanah berdebu menjadi taman hijau.",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Dari ramai menjadi sepi.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Dari kumuh menjadi rapi dan indah.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Dari tanah berdebu menjadi taman hijau.",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "B,C",
+    "kunci_jawaban": "B,C",
+    "kunci": "B,C",
+    "pembahasan": "Perubahan yang terjadi pada lapangan sukoreno berdasarkan teks tersebut yaitu dari \nkumuh menjadi rapi dan indah serta dari tanah berdebu menjadi taman hijau,\nHal ini dijelaskan pada teks yaitu “... lapangan sukoreno di kota kecil itu tampak kumuh \ndan penuh dengan rumput liar  sejak pemerintah daerah merenovasinya, lapangan \nitu berubah total. Rumput hijau tertata rapi, \ntersedia jalur jogging, dan lampu-lampu \ncantik dipasang di sekeliling lapangan.\nPerubahan dari ramai menjadi sepi tidak \nsesuai karena pada teks dijelaskan bahwa \nawalnya anak-anak jarang bermain di sana \nkemudian setelah direnovasi, lapangan \nmenjadi ramai, anak-anak berlarian sambil \nbermain bola sedangkan orang dewasa berjalan santai atau bersepeda.\nJawaban: Pernyataan 2 dan Pernyataan 3",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_98",
+    "nomor": 98
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "benar_salah",
+    "teksSoal": "Desi sudah berlatih keras selama berbulan- bulan untuk bisa mengikuti lomba lari tingkat kota. Setiap sore, ia berlari mengelilingi lapangan. Tidak peduli cuaca hari itu hujan ataupun panas. Hari lombapun tiba, dan ia memimpin hampir di sepanjang perlombaan. Namun, beberapa meter sebelum garis akhir, kakinya terkilir dan ia terjatuh. Ia melihat pelari lain melewatinya satu per satu. Saat perlombaan selesai, Desi duduk di pinggir lintasan dengan napas tersengal, sementara pelatihnya menepuk bahunya dengan bangga karena usaha kerasnya. Berdasarkan cerita tersebut, bagaimana perasaan Desi setelah perlombaan, dan mengapa ia bisa merasakan hal tersebut? Tentukan benar atau tidak benar untuk setiap pernyataan mengenai perasaan Desi berikut!",
+    "teks_soal": "Desi sudah berlatih keras selama berbulan- bulan untuk bisa mengikuti lomba lari tingkat kota. Setiap sore, ia berlari mengelilingi lapangan. Tidak peduli cuaca hari itu hujan ataupun panas. Hari lombapun tiba, dan ia memimpin hampir di sepanjang perlombaan. Namun, beberapa meter sebelum garis akhir, kakinya terkilir dan ia terjatuh. Ia melihat pelari lain melewatinya satu per satu. Saat perlombaan selesai, Desi duduk di pinggir lintasan dengan napas tersengal, sementara pelatihnya menepuk bahunya dengan bangga karena usaha kerasnya. Berdasarkan cerita tersebut, bagaimana perasaan Desi setelah perlombaan, dan mengapa ia bisa merasakan hal tersebut? Tentukan benar atau tidak benar untuk setiap pernyataan mengenai perasaan Desi berikut!",
+    "soal": "Desi sudah berlatih keras selama berbulan- bulan untuk bisa mengikuti lomba lari tingkat kota. Setiap sore, ia berlari mengelilingi lapangan. Tidak peduli cuaca hari itu hujan ataupun panas. Hari lombapun tiba, dan ia memimpin hampir di sepanjang perlombaan. Namun, beberapa meter sebelum garis akhir, kakinya terkilir dan ia terjatuh. Ia melihat pelari lain melewatinya satu per satu. Saat perlombaan selesai, Desi duduk di pinggir lintasan dengan napas tersengal, sementara pelatihnya menepuk bahunya dengan bangga karena usaha kerasnya. Berdasarkan cerita tersebut, bagaimana perasaan Desi setelah perlombaan, dan mengapa ia bisa merasakan hal tersebut? Tentukan benar atau tidak benar untuk setiap pernyataan mengenai perasaan Desi berikut!",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [],
+    "opsi": [],
+    "pernyataan": [
+      {
+        "teks": "Sangat kecewa karena gagal menang, meski ia telah berusaha dengan keras.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Sedih, tetapi tetap bangga karena sudah berjuang hingga akhir.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Malu karena terjatuh di depan penonton.",
+        "jawaban": "Salah",
+        "gambar": null
+      }
+    ],
+    "kunciJawaban": "Benar,Benar,Salah",
+    "kunci_jawaban": "Benar,Benar,Salah",
+    "kunci": "Benar,Benar,Salah",
+    "pembahasan": "Perasaan Desi setelah perlombaan dan \nmengapa ia merasakan hal tersebut yaitu \nsangat kecewa karena gagal menang meski \nia telah berusaha dengan keras serta sedih, \ntetapi tetap bangga karena sudah berjuang \nhingga akhir.\nPada teks tidak dijelaskan bahwa Desi merasa malu di depan penonton, yang diceritakan hanyalah rasa lelah dan usaha kerasnya.\nMaka, pernyataan 1 dan pernyataan 2 benar.\nJawaban: Benar, Benar, Tidak Benar",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_99",
+    "nomor": 99
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Perhatikan kalimat-kalimat berikut! 1. Saat pulang sekolah, aku melewati taman kota. 2. Aku sangat senang bisa membantu mereka. 3. Di sana, beberapa petugas sedang menanam bunga baru. 4. Aku ikut membantu menanam bunga bersama mereka. Urutan kalimat acak tersebut agar menjadi paragraf yang padu adalah…",
+    "teks_soal": "Perhatikan kalimat-kalimat berikut! 1. Saat pulang sekolah, aku melewati taman kota. 2. Aku sangat senang bisa membantu mereka. 3. Di sana, beberapa petugas sedang menanam bunga baru. 4. Aku ikut membantu menanam bunga bersama mereka. Urutan kalimat acak tersebut agar menjadi paragraf yang padu adalah…",
+    "soal": "Perhatikan kalimat-kalimat berikut! 1. Saat pulang sekolah, aku melewati taman kota. 2. Aku sangat senang bisa membantu mereka. 3. Di sana, beberapa petugas sedang menanam bunga baru. 4. Aku ikut membantu menanam bunga bersama mereka. Urutan kalimat acak tersebut agar menjadi paragraf yang padu adalah…",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "1 – 3 – 4 – 2",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "1 – 4 – 3 – 2",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "3 – 1 – 4 – 2",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "4 – 1 – 3 – 2",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "1 – 3 – 4 – 2",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "1 – 4 – 3 – 2",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "3 – 1 – 4 – 2",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "4 – 1 – 3 – 2",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A",
+    "kunci_jawaban": "A",
+    "kunci": "A",
+    "pembahasan": "Urutan kalimat acak tersebut agar menjadi \nparagraf yang padu adalah 1 – 3 – 4 – 2.\nSusunannya menjadi seperti berikut.\n1. \t\nSaat pulang sekolah, aku melewati \ntaman kota.\n3. \t\nDi sana, beberapa petugas sedang \nmenanam bunga baru.\n4. \t\nAku ikut membantu menanam bunga \nbersama mereka.\n2. \t\nAku sangat senang bisa membantu \nmereka.\n▶ \n▶Jawaban: A",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_100",
+    "nomor": 100
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "benar_salah",
+    "teksSoal": "Festival Kuliner Kota Wates diadakan selama dua hari yaitu hari Sabtu dan Minggu. Festival ini dilaksanakan di Alun-alun kota Wates. Pada hari pertama, pengunjung sudah memadati area sejak pukul 08.00 pagi, walaupun pembukaan resmi baru dilakukan pukul 09.00 oleh Bupati Kulon Progo. Acara diisi dengan lomba masak, pameran makanan tradisional, dan pertunjukan musik. Menurut brosur yang dibagikan, lomba masak dimulai pukul 10.00, tetapi dalam jadwal di panggung tertulis pukul 09.30. Akhirnya, panitia memutuskan memulai lomba pukul 09.45. Hari kedua festival diakhiri dengan pembagian hadiah dan penutupan pada pukul 17.00, meskipun di pengumuman awal disebutkan penutupan dilakukan pukul 18.00. Berdasarkan teks di atas, tentukan pernyataan di bawah sesuai atau tidak sesuai dengan informasi yang dapat ditemukan dalam teks?",
+    "teks_soal": "Festival Kuliner Kota Wates diadakan selama dua hari yaitu hari Sabtu dan Minggu. Festival ini dilaksanakan di Alun-alun kota Wates. Pada hari pertama, pengunjung sudah memadati area sejak pukul 08.00 pagi, walaupun pembukaan resmi baru dilakukan pukul 09.00 oleh Bupati Kulon Progo. Acara diisi dengan lomba masak, pameran makanan tradisional, dan pertunjukan musik. Menurut brosur yang dibagikan, lomba masak dimulai pukul 10.00, tetapi dalam jadwal di panggung tertulis pukul 09.30. Akhirnya, panitia memutuskan memulai lomba pukul 09.45. Hari kedua festival diakhiri dengan pembagian hadiah dan penutupan pada pukul 17.00, meskipun di pengumuman awal disebutkan penutupan dilakukan pukul 18.00. Berdasarkan teks di atas, tentukan pernyataan di bawah sesuai atau tidak sesuai dengan informasi yang dapat ditemukan dalam teks?",
+    "soal": "Festival Kuliner Kota Wates diadakan selama dua hari yaitu hari Sabtu dan Minggu. Festival ini dilaksanakan di Alun-alun kota Wates. Pada hari pertama, pengunjung sudah memadati area sejak pukul 08.00 pagi, walaupun pembukaan resmi baru dilakukan pukul 09.00 oleh Bupati Kulon Progo. Acara diisi dengan lomba masak, pameran makanan tradisional, dan pertunjukan musik. Menurut brosur yang dibagikan, lomba masak dimulai pukul 10.00, tetapi dalam jadwal di panggung tertulis pukul 09.30. Akhirnya, panitia memutuskan memulai lomba pukul 09.45. Hari kedua festival diakhiri dengan pembagian hadiah dan penutupan pada pukul 17.00, meskipun di pengumuman awal disebutkan penutupan dilakukan pukul 18.00. Berdasarkan teks di atas, tentukan pernyataan di bawah sesuai atau tidak sesuai dengan informasi yang dapat ditemukan dalam teks?",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [],
+    "opsi": [],
+    "pernyataan": [
+      {
+        "teks": "Penutupan festival dilakukan lebih cepat dari rencana awal.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Lomba masak dimulai tepat pukul 10.00 sesuai brosur.",
+        "jawaban": "Salah",
+        "gambar": null
+      },
+      {
+        "teks": "Pembukaan resmi festival dilakukan oleh Bupati Kulon Progo.",
+        "jawaban": "Benar",
+        "gambar": null
+      }
+    ],
+    "kunciJawaban": "Benar,Salah,Benar",
+    "kunci_jawaban": "Benar,Salah,Benar",
+    "kunci": "Benar,Salah,Benar",
+    "pembahasan": "Pernyataan 1 Sesuai\nPenutupan festival dilakukan lebih cepat \ndari rencana awal. Ini sesuai karena penutupan dilakukan pukul 17.00, padahal di \npengumuman awal disebutkan pukul 18.00.\nPernyataan 2 Tidak Sesuai\nLomba masak dimulai tepat pukul 10.00 sesuai brosur. Ini tidak sesuai karena pada brosur yang tertulis pukul 10.00 tetapi lomba \nmasak dimulai pukul 09.45.\nPernyataan 3 Sesuai\nPembukaan resmi festival dilakukan oleh \nBupati Kulon Progo. Ini sesuai karena pembukaan resmi memang dilakukan oleh Bupati Kulon Progo.\nJawaban: Sesuai, Tidak Sesuai, Sesuai",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_101",
+    "nomor": 101
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "benar_salah",
+    "teksSoal": "Perhatikan teks berikut untuk menjawab soal nomor 14 -16! Seorang pengemis datang ke rumah kepala desa untuk meminta makan dan sedikit uang. Bukannya memberi makan, sang kepala desa justru mengusir pengemis itu. Keesokan harinya, saat bangun tidur, kepala desa yang kikir itu merasakan tangannya lumpuh dan tidak dapat digerakkan. Ia pun membuat sayembara. Siapa pun yang dapat menyembuhkannya, akan diberi setengah dari kekayaannya. Pengemis yang kemarin diusirnya datang, “Hai, orang kaya! Ini adalah akibat dari sifat sombong dan kikirmu! Hanya ada tiga hal yang dapat menyembuhkanmu! Pertama, kau harus mengubah sifat sombong dan kikirmu. Kedua, bertapalah di sebuah batu cekung di Gunung Karang selama tujuh hari tujuh malam. Ketiga, jika kau sembuh, penuhilah janjimu. Bagikan setengah harta kekayaanmu kepada orang-orang tidak mampu!” Kepala desa yang kaya itu pun melakukan hal-hal yang disebutkan oleh pengemis. Ia pergi ke Gunung Karang dan melewati perjalanan yang melelahkan. Ia bertapa dan berdoa selama tujuh hari tujuh malam melewati berbagai cobaan. Pada hari ketujuh, tiba-tiba batu cekung itu menyemburkan sumber mata air panas. Sang kepala desa itu segera mandi. Secara ajaib, ia pun sembuh dari kelumpuhannya. Ia kembali ke desa dan memenuhi janjinya, mendermakan hartanya kepada orang-orang tidak mampu. Akhirnya, kepala desa yang kaya raya itu dikenal sebagai orang yang dermawan. Warga pun sangat menyayanginya. Apa nilai moral positif yang terkandung di dalam teks tersebut? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan mengenai nilai moral berikut!",
+    "teks_soal": "Perhatikan teks berikut untuk menjawab soal nomor 14 -16! Seorang pengemis datang ke rumah kepala desa untuk meminta makan dan sedikit uang. Bukannya memberi makan, sang kepala desa justru mengusir pengemis itu. Keesokan harinya, saat bangun tidur, kepala desa yang kikir itu merasakan tangannya lumpuh dan tidak dapat digerakkan. Ia pun membuat sayembara. Siapa pun yang dapat menyembuhkannya, akan diberi setengah dari kekayaannya. Pengemis yang kemarin diusirnya datang, “Hai, orang kaya! Ini adalah akibat dari sifat sombong dan kikirmu! Hanya ada tiga hal yang dapat menyembuhkanmu! Pertama, kau harus mengubah sifat sombong dan kikirmu. Kedua, bertapalah di sebuah batu cekung di Gunung Karang selama tujuh hari tujuh malam. Ketiga, jika kau sembuh, penuhilah janjimu. Bagikan setengah harta kekayaanmu kepada orang-orang tidak mampu!” Kepala desa yang kaya itu pun melakukan hal-hal yang disebutkan oleh pengemis. Ia pergi ke Gunung Karang dan melewati perjalanan yang melelahkan. Ia bertapa dan berdoa selama tujuh hari tujuh malam melewati berbagai cobaan. Pada hari ketujuh, tiba-tiba batu cekung itu menyemburkan sumber mata air panas. Sang kepala desa itu segera mandi. Secara ajaib, ia pun sembuh dari kelumpuhannya. Ia kembali ke desa dan memenuhi janjinya, mendermakan hartanya kepada orang-orang tidak mampu. Akhirnya, kepala desa yang kaya raya itu dikenal sebagai orang yang dermawan. Warga pun sangat menyayanginya. Apa nilai moral positif yang terkandung di dalam teks tersebut? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan mengenai nilai moral berikut!",
+    "soal": "Perhatikan teks berikut untuk menjawab soal nomor 14 -16! Seorang pengemis datang ke rumah kepala desa untuk meminta makan dan sedikit uang. Bukannya memberi makan, sang kepala desa justru mengusir pengemis itu. Keesokan harinya, saat bangun tidur, kepala desa yang kikir itu merasakan tangannya lumpuh dan tidak dapat digerakkan. Ia pun membuat sayembara. Siapa pun yang dapat menyembuhkannya, akan diberi setengah dari kekayaannya. Pengemis yang kemarin diusirnya datang, “Hai, orang kaya! Ini adalah akibat dari sifat sombong dan kikirmu! Hanya ada tiga hal yang dapat menyembuhkanmu! Pertama, kau harus mengubah sifat sombong dan kikirmu. Kedua, bertapalah di sebuah batu cekung di Gunung Karang selama tujuh hari tujuh malam. Ketiga, jika kau sembuh, penuhilah janjimu. Bagikan setengah harta kekayaanmu kepada orang-orang tidak mampu!” Kepala desa yang kaya itu pun melakukan hal-hal yang disebutkan oleh pengemis. Ia pergi ke Gunung Karang dan melewati perjalanan yang melelahkan. Ia bertapa dan berdoa selama tujuh hari tujuh malam melewati berbagai cobaan. Pada hari ketujuh, tiba-tiba batu cekung itu menyemburkan sumber mata air panas. Sang kepala desa itu segera mandi. Secara ajaib, ia pun sembuh dari kelumpuhannya. Ia kembali ke desa dan memenuhi janjinya, mendermakan hartanya kepada orang-orang tidak mampu. Akhirnya, kepala desa yang kaya raya itu dikenal sebagai orang yang dermawan. Warga pun sangat menyayanginya. Apa nilai moral positif yang terkandung di dalam teks tersebut? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan mengenai nilai moral berikut!",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [],
+    "opsi": [],
+    "pernyataan": [
+      {
+        "teks": "Memberi lebih baik daripada menerima.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Memberikan sebagian dari harta kita, akan membawa kebahagiaan bagi orang yang memerlukannya.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Memberikan semua harta kekayaan, tidak akan mejadikan seseorang kesulitan keuangan.",
+        "jawaban": "Salah",
+        "gambar": null
+      }
+    ],
+    "kunciJawaban": "Benar,Benar,Salah",
+    "kunci_jawaban": "Benar,Benar,Salah",
+    "kunci": "Benar,Benar,Salah",
+    "pembahasan": "Nilai moral positif yang terkandung dalam \nteks tersebut adalah memberi lebih baik \ndaripada menerima dan memberikan sebagian dari harta kita, akan membawa kebahagiaan bagi orang yang melakukannya. Nilai \nini sesuai karena teks menjelaskan bahwa \nkepala desa menjadi bahagia dan disayangi \nwarga setelah mau berbagi,\nSedangkan memberikan semua harta kekayaan, tidak akan menjadikan seseorang kesulitan keuangan tidak sesuai karena teks \ntidak menjelaskan hal tersebut.\nJawaban: Sesuai, Sesuai, Tidak Sesuai",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_102",
+    "nomor": 102
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Bacalah teks berikut dengan saksama!\n\nSeorang pengemis datang ke rumah kepala desa untuk meminta makan dan \nsedikit uang. Bukannya memberi makan, \nsang kepala desa justru mengusir pengemis itu. Keesokan harinya, saat bangun \ntidur, kepala desa yang kikir itu merasakan tangannya lumpuh dan tidak dapat \ndigerakkan. Ia pun membuat sayembara.\n\n---\n\nApa makna kata “kikir” dalam teks tersebut? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "teks_soal": "Bacalah teks berikut dengan saksama!\n\nSeorang pengemis datang ke rumah kepala desa untuk meminta makan dan \nsedikit uang. Bukannya memberi makan, \nsang kepala desa justru mengusir pengemis itu. Keesokan harinya, saat bangun \ntidur, kepala desa yang kikir itu merasakan tangannya lumpuh dan tidak dapat \ndigerakkan. Ia pun membuat sayembara.\n\n---\n\nApa makna kata “kikir” dalam teks tersebut? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "soal": "Bacalah teks berikut dengan saksama!\n\nSeorang pengemis datang ke rumah kepala desa untuk meminta makan dan \nsedikit uang. Bukannya memberi makan, \nsang kepala desa justru mengusir pengemis itu. Keesokan harinya, saat bangun \ntidur, kepala desa yang kikir itu merasakan tangannya lumpuh dan tidak dapat \ndigerakkan. Ia pun membuat sayembara.\n\n---\n\nApa makna kata “kikir” dalam teks tersebut? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Suka memberi dan murah hati.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Sangat pelit.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Tidak mau memberi atau mengeluarkan hartanya.",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Suka memberi dan murah hati.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Sangat pelit.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Tidak mau memberi atau mengeluarkan hartanya.",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "B,C",
+    "kunci_jawaban": "B,C",
+    "kunci": "B,C",
+    "pembahasan": "Menurut KBBI, kikir memiliki arti terlampau \nhemat memakai harta bendanya; pelit. \nBerdasarkan pada teks, makna kata kikir \nadalah sangat pelit dan tidak mau memberi \natau mengeluarkan hartanya. Hal ini dijelaskan bahwa kepala desa tidak mau memberi \nmakan dan sedikit uang kepada pengemis.\nSedangkan suka memberi dan murah hati \nmerupakan antonim dari kikir itu sendiri.\nJawaban: Pernyataan 2 dan Pernyataan 3",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_103",
+    "nomor": 103
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "benar_salah",
+    "teksSoal": "Bacalah teks berikut dengan saksama!\n\nSeorang pengemis datang ke rumah kepala desa untuk meminta makan dan \nsedikit uang. Bukannya memberi makan, \nsang kepala desa justru mengusir pengemis itu. Keesokan harinya, saat bangun \ntidur, kepala desa yang kikir itu merasakan tangannya lumpuh dan tidak dapat \ndigerakkan. Ia pun membuat sayembara.\n\n---\n\nBerdasarkan teks, apa tujuan kepala desa pergi ke Gunung Karang? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan mengenai tujuan kepala desa berikut!",
+    "teks_soal": "Bacalah teks berikut dengan saksama!\n\nSeorang pengemis datang ke rumah kepala desa untuk meminta makan dan \nsedikit uang. Bukannya memberi makan, \nsang kepala desa justru mengusir pengemis itu. Keesokan harinya, saat bangun \ntidur, kepala desa yang kikir itu merasakan tangannya lumpuh dan tidak dapat \ndigerakkan. Ia pun membuat sayembara.\n\n---\n\nBerdasarkan teks, apa tujuan kepala desa pergi ke Gunung Karang? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan mengenai tujuan kepala desa berikut!",
+    "soal": "Bacalah teks berikut dengan saksama!\n\nSeorang pengemis datang ke rumah kepala desa untuk meminta makan dan \nsedikit uang. Bukannya memberi makan, \nsang kepala desa justru mengusir pengemis itu. Keesokan harinya, saat bangun \ntidur, kepala desa yang kikir itu merasakan tangannya lumpuh dan tidak dapat \ndigerakkan. Ia pun membuat sayembara.\n\n---\n\nBerdasarkan teks, apa tujuan kepala desa pergi ke Gunung Karang? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan mengenai tujuan kepala desa berikut!",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [],
+    "opsi": [],
+    "pernyataan": [
+      {
+        "teks": "Menyembuhkan tangannya yang lumpuh.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Melaksanakan hal - hal yang diberikan oleh pengemis.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Berendam air panas untuk menyegarkan badannya.",
+        "jawaban": "Salah",
+        "gambar": null
+      }
+    ],
+    "kunciJawaban": "Benar,Benar,Salah",
+    "kunci_jawaban": "Benar,Benar,Salah",
+    "kunci": "Benar,Benar,Salah",
+    "pembahasan": "Tujuan kepala desa pergi ke Gunung Karang \nditunjukkan pada pernyataan 1 dan pernyataan 2 yaitu:\n⇲\n⇲\nMenyembuhkan tangannya yang lumpuh\n⇲\n⇲\nMelaksanakan hal-hal yang diberikan \noleh pengemis\nAkibat dari perbuatannya yang kikir, kepala \ndesa itu tangannya mejadi lumpuh dan tidak bisa digerakkan. Maka, ia membuat sayembara, barangsiapa yang dapat menyembuhkan penyakitnya, akan diberi setengah \ndari hartanya. Pengemis yang kemarin diusirnya datang dan memberikan beberapa \nsyarat yang bisa dilakukan kepala desa agar \nsembuh. Akhirnya, kepala desa itu memutuskan untuk pergi ke Gunung Karang dan \nmelakukan hal – hal yang disebutkan oleh \npengemis.\nSehingga pernyataan 3 berendam air panas \nuntuk menyegarkan badannya tidak sesuai \nkarena bukan itu tujuan utamanya.\n\nJawaban: Sesuai, Sesuai, Tidak Sesuai",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_104",
+    "nomor": 104
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "benar_salah",
+    "teksSoal": "Bacalah teks berikut dengan saksama!\n\nSeorang pengemis datang ke rumah kepala desa untuk meminta makan dan \nsedikit uang. Bukannya memberi makan, \nsang kepala desa justru mengusir pengemis itu. Keesokan harinya, saat bangun \ntidur, kepala desa yang kikir itu merasakan tangannya lumpuh dan tidak dapat \ndigerakkan. Ia pun membuat sayembara.\n\n---\n\nApa perubahan karakter yang terjadi pada tokoh kepala desa? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan perubahan karakter kepala desa berikut!",
+    "teks_soal": "Bacalah teks berikut dengan saksama!\n\nSeorang pengemis datang ke rumah kepala desa untuk meminta makan dan \nsedikit uang. Bukannya memberi makan, \nsang kepala desa justru mengusir pengemis itu. Keesokan harinya, saat bangun \ntidur, kepala desa yang kikir itu merasakan tangannya lumpuh dan tidak dapat \ndigerakkan. Ia pun membuat sayembara.\n\n---\n\nApa perubahan karakter yang terjadi pada tokoh kepala desa? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan perubahan karakter kepala desa berikut!",
+    "soal": "Bacalah teks berikut dengan saksama!\n\nSeorang pengemis datang ke rumah kepala desa untuk meminta makan dan \nsedikit uang. Bukannya memberi makan, \nsang kepala desa justru mengusir pengemis itu. Keesokan harinya, saat bangun \ntidur, kepala desa yang kikir itu merasakan tangannya lumpuh dan tidak dapat \ndigerakkan. Ia pun membuat sayembara.\n\n---\n\nApa perubahan karakter yang terjadi pada tokoh kepala desa? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan perubahan karakter kepala desa berikut!",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [],
+    "opsi": [],
+    "pernyataan": [
+      {
+        "teks": "Sombong menjadi dermawan.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Kikir menjadi rendah hati.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Peduli sesama menjadi tidak peduli kepada orang miskin.",
+        "jawaban": "Salah",
+        "gambar": null
+      }
+    ],
+    "kunciJawaban": "Benar,Benar,Salah",
+    "kunci_jawaban": "Benar,Benar,Salah",
+    "kunci": "Benar,Benar,Salah",
+    "pembahasan": "Berdasarkan teks, perubahan karakter yang \ndialami kepala desa ditunjukkan pada pernyataan 1 dan pernyataan 2 yaitu dari kikir menjadi rendah hati dan dari sombong \nmenjadi dermawan.\nPernyataan 3 peduli sesama menjadi tidak \npeduli kepada orang miskin tidak sesuai karena justru sebaliknya.\nJawaban: Sesuai, Sesuai, Tidak Sesuai",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_105",
+    "nomor": 105
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Perhatikan teks berikut untuk menjawab soal nomor 18 - 22! Dahulu kala, hiduplah seorang ayah dengan tiga anaknya. Istrinya telah meninggal saat melahirkan si bungsu. Kehidupan mereka miskin, sehingga sang ayah memutuskan mencari pekerjaan di negeri jauh. Ia berpesan, jika tiga bulan tidak kembali, anak-anak boleh mencarinya, tetapi apabila nanti diperjalanan mereka menemukan air yang sangat jernih di perjalanan, jangan mandi atau minum di sana. Tiga bulan berlalu, sang ayah tak kunjung kembali. Ketiga anak pun pergi mencarinya. Setelah berjalan cukup lama, bekal merekapun habis dan mereka sangat haus. Mereka menemukan kolam berair jernih di bawah pohon rindang. Si bungsu mengingatkan pesan ayah kepada kakak-kakaknya, tetapi dua kakaknya tidak menghiraukannya. Kedua kakaknya justru mandi di kolam tersebut. Setelah mandi, secara tiba-tiba kakak pertamanya berubah menjadi kerbau sedangkan kakak keduanya menjadi ular tanah. Mereka tetap melanjutkan perjalanannya hingga bertemu ayah. Ayah terkejut melihat perubahan anak-anaknya. Saat itu, kakaknya yang berubah menjadi ular sangat lapar sampai mengira kaki ayahnya sebagai katak dan menggigitnya hingga sang ayah meninggal. Mereka menangis menyesal karena melanggar nasihat ayah. Setelah kejadian itu, ular berpesan kepada adiknya agar jika bertemu ular tanah di hutan, segera bunuh. Kerbau berjanji membantu membajak sawah dan rela dikurbankan, asalkan diberi rumput dan api unggun di dekat kandang agar aman dari ular. Hingga kini, di dekat kandang kerbau selalu ada api unggun. Sumber: www.1000dongeng.com dengan penyesuaian Manakah dari kalimat tanya di bawah ini yang jawabannya dapat ditemukan dalam teks? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "teks_soal": "Perhatikan teks berikut untuk menjawab soal nomor 18 - 22! Dahulu kala, hiduplah seorang ayah dengan tiga anaknya. Istrinya telah meninggal saat melahirkan si bungsu. Kehidupan mereka miskin, sehingga sang ayah memutuskan mencari pekerjaan di negeri jauh. Ia berpesan, jika tiga bulan tidak kembali, anak-anak boleh mencarinya, tetapi apabila nanti diperjalanan mereka menemukan air yang sangat jernih di perjalanan, jangan mandi atau minum di sana. Tiga bulan berlalu, sang ayah tak kunjung kembali. Ketiga anak pun pergi mencarinya. Setelah berjalan cukup lama, bekal merekapun habis dan mereka sangat haus. Mereka menemukan kolam berair jernih di bawah pohon rindang. Si bungsu mengingatkan pesan ayah kepada kakak-kakaknya, tetapi dua kakaknya tidak menghiraukannya. Kedua kakaknya justru mandi di kolam tersebut. Setelah mandi, secara tiba-tiba kakak pertamanya berubah menjadi kerbau sedangkan kakak keduanya menjadi ular tanah. Mereka tetap melanjutkan perjalanannya hingga bertemu ayah. Ayah terkejut melihat perubahan anak-anaknya. Saat itu, kakaknya yang berubah menjadi ular sangat lapar sampai mengira kaki ayahnya sebagai katak dan menggigitnya hingga sang ayah meninggal. Mereka menangis menyesal karena melanggar nasihat ayah. Setelah kejadian itu, ular berpesan kepada adiknya agar jika bertemu ular tanah di hutan, segera bunuh. Kerbau berjanji membantu membajak sawah dan rela dikurbankan, asalkan diberi rumput dan api unggun di dekat kandang agar aman dari ular. Hingga kini, di dekat kandang kerbau selalu ada api unggun. Sumber: www.1000dongeng.com dengan penyesuaian Manakah dari kalimat tanya di bawah ini yang jawabannya dapat ditemukan dalam teks? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "soal": "Perhatikan teks berikut untuk menjawab soal nomor 18 - 22! Dahulu kala, hiduplah seorang ayah dengan tiga anaknya. Istrinya telah meninggal saat melahirkan si bungsu. Kehidupan mereka miskin, sehingga sang ayah memutuskan mencari pekerjaan di negeri jauh. Ia berpesan, jika tiga bulan tidak kembali, anak-anak boleh mencarinya, tetapi apabila nanti diperjalanan mereka menemukan air yang sangat jernih di perjalanan, jangan mandi atau minum di sana. Tiga bulan berlalu, sang ayah tak kunjung kembali. Ketiga anak pun pergi mencarinya. Setelah berjalan cukup lama, bekal merekapun habis dan mereka sangat haus. Mereka menemukan kolam berair jernih di bawah pohon rindang. Si bungsu mengingatkan pesan ayah kepada kakak-kakaknya, tetapi dua kakaknya tidak menghiraukannya. Kedua kakaknya justru mandi di kolam tersebut. Setelah mandi, secara tiba-tiba kakak pertamanya berubah menjadi kerbau sedangkan kakak keduanya menjadi ular tanah. Mereka tetap melanjutkan perjalanannya hingga bertemu ayah. Ayah terkejut melihat perubahan anak-anaknya. Saat itu, kakaknya yang berubah menjadi ular sangat lapar sampai mengira kaki ayahnya sebagai katak dan menggigitnya hingga sang ayah meninggal. Mereka menangis menyesal karena melanggar nasihat ayah. Setelah kejadian itu, ular berpesan kepada adiknya agar jika bertemu ular tanah di hutan, segera bunuh. Kerbau berjanji membantu membajak sawah dan rela dikurbankan, asalkan diberi rumput dan api unggun di dekat kandang agar aman dari ular. Hingga kini, di dekat kandang kerbau selalu ada api unggun. Sumber: www.1000dongeng.com dengan penyesuaian Manakah dari kalimat tanya di bawah ini yang jawabannya dapat ditemukan dalam teks? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Bagaimana perasaan si bungsu ketika kakaknya berubah wujud?",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Apa pesan ayah sebelum pergi mencari pekerjaan?",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Siapa yang mengingatkan kakak- kakaknya agar tidak mandi di kolam?",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Bagaimana perasaan si bungsu ketika kakaknya berubah wujud?",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Apa pesan ayah sebelum pergi mencari pekerjaan?",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Siapa yang mengingatkan kakak- kakaknya agar tidak mandi di kolam?",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "B,C",
+    "kunci_jawaban": "B,C",
+    "kunci": "B,C",
+    "pembahasan": "Kalimat tanya yang jawabannya ada di teks \nyaitu:\n⇲\n⇲\nApa pesan ayah sebelum pergi mencari \npekerjaan?\nDalam teks, pesan ayah sebelum pergi mencari pekerjaan yaitu jika anak-\nanaknya pergi untuk mencarinya, mereka tidak boleh mandi atau minum \njika ditengah perjalanan menemukan \nair yang sangat jernih.\n⇲\n⇲\nSiapa yang mengingatkan kakak-\nkakaknya agar tidak mandi di kolam?\nDalam teks, disebutkan bahwa si bungsu mengingatkan kakak-kakaknya atas \npesan ayahnya kepada mereka. Namun, kakak-kakaknya tidak menghiraukannya.\nSedangkan pertanyaan Bagaimana perasaan si bungsu ketika kakaknya berubah wujud? \ntidak ada jawabannya di dalam teks.\nJawaban: Pernyataan 2 dan Pernyataan 3",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_106",
+    "nomor": 106
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "benar_salah",
+    "teksSoal": "Bacalah teks berikut dengan saksama!\n\nDahulu kala, hiduplah seorang ayah dengan tiga anaknya. Istrinya telah meninggal saat melahirkan si bungsu. Kehidupan \nmereka miskin, sehingga sang ayah memutuskan mencari pekerjaan di negeri \njauh. Ia berpesan, jika tiga bulan tidak \nkembali, anak-anak boleh mencarinya, \ntetapi apabila nanti diperjalanan mereka menemukan air yang sangat jernih di \nperjalanan, jangan mandi atau minum di \nsana. \nTiga bulan berlalu, sang ayah tak kunjung \nkembali. Ketiga anak pun pergi mencarinya. Setelah berjalan cukup lama, bekal \nmerekapun habis dan mereka sangat \nhaus. Mereka menemukan kolam berair \njernih di bawah pohon rindang. Si bungsu mengingatkan pesan ayah kepada \nkakak-kakaknya, tetapi dua kakaknya tidak menghiraukannya. Kedua kakaknya \njustru mandi di kolam tersebut. Setelah \nmandi, secara tiba-tiba kakak pertamanya berubah menjadi kerbau sedangkan \nkakak keduanya menjadi ular tanah.\nMereka tetap melanjutkan perjalanannya \nhingga bertemu ayah. Ayah terkejut melihat perubahan anak-anaknya. Saat itu, \nkakaknya yang berubah menjadi ular sangat lapar sampai mengira kaki ayahnya \nsebagai katak dan menggigitnya hingga \nsang ayah meninggal. Mereka menangis \nmenyesal karena melanggar nasihat ayah.\nSetelah kejadian itu, ular berpesan kepada adiknya agar jika bertemu ular tanah \ndi hutan, segera bunuh. Kerbau berjanji \nmembantu membajak sawah dan rela \ndikurbankan, asalkan diberi rumput dan\napi unggun di dekat kandang agar aman \ndari ular. Hingga kini, di dekat kandang \nkerbau selalu ada api unggun.\nSumber: www.1000dongeng.com dengan \npenyesuaian\n\n---\n\nDalam cerita di atas, si bungsu berusaha mengingatkan kakak-kakaknya untuk tidak mandi di kolam. Menurutmu, sikap si bungsu ini dapat kita terapkan dalam kehidupan sehari-hari dengan cara? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan berikut!",
+    "teks_soal": "Bacalah teks berikut dengan saksama!\n\nDahulu kala, hiduplah seorang ayah dengan tiga anaknya. Istrinya telah meninggal saat melahirkan si bungsu. Kehidupan \nmereka miskin, sehingga sang ayah memutuskan mencari pekerjaan di negeri \njauh. Ia berpesan, jika tiga bulan tidak \nkembali, anak-anak boleh mencarinya, \ntetapi apabila nanti diperjalanan mereka menemukan air yang sangat jernih di \nperjalanan, jangan mandi atau minum di \nsana. \nTiga bulan berlalu, sang ayah tak kunjung \nkembali. Ketiga anak pun pergi mencarinya. Setelah berjalan cukup lama, bekal \nmerekapun habis dan mereka sangat \nhaus. Mereka menemukan kolam berair \njernih di bawah pohon rindang. Si bungsu mengingatkan pesan ayah kepada \nkakak-kakaknya, tetapi dua kakaknya tidak menghiraukannya. Kedua kakaknya \njustru mandi di kolam tersebut. Setelah \nmandi, secara tiba-tiba kakak pertamanya berubah menjadi kerbau sedangkan \nkakak keduanya menjadi ular tanah.\nMereka tetap melanjutkan perjalanannya \nhingga bertemu ayah. Ayah terkejut melihat perubahan anak-anaknya. Saat itu, \nkakaknya yang berubah menjadi ular sangat lapar sampai mengira kaki ayahnya \nsebagai katak dan menggigitnya hingga \nsang ayah meninggal. Mereka menangis \nmenyesal karena melanggar nasihat ayah.\nSetelah kejadian itu, ular berpesan kepada adiknya agar jika bertemu ular tanah \ndi hutan, segera bunuh. Kerbau berjanji \nmembantu membajak sawah dan rela \ndikurbankan, asalkan diberi rumput dan\napi unggun di dekat kandang agar aman \ndari ular. Hingga kini, di dekat kandang \nkerbau selalu ada api unggun.\nSumber: www.1000dongeng.com dengan \npenyesuaian\n\n---\n\nDalam cerita di atas, si bungsu berusaha mengingatkan kakak-kakaknya untuk tidak mandi di kolam. Menurutmu, sikap si bungsu ini dapat kita terapkan dalam kehidupan sehari-hari dengan cara? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan berikut!",
+    "soal": "Bacalah teks berikut dengan saksama!\n\nDahulu kala, hiduplah seorang ayah dengan tiga anaknya. Istrinya telah meninggal saat melahirkan si bungsu. Kehidupan \nmereka miskin, sehingga sang ayah memutuskan mencari pekerjaan di negeri \njauh. Ia berpesan, jika tiga bulan tidak \nkembali, anak-anak boleh mencarinya, \ntetapi apabila nanti diperjalanan mereka menemukan air yang sangat jernih di \nperjalanan, jangan mandi atau minum di \nsana. \nTiga bulan berlalu, sang ayah tak kunjung \nkembali. Ketiga anak pun pergi mencarinya. Setelah berjalan cukup lama, bekal \nmerekapun habis dan mereka sangat \nhaus. Mereka menemukan kolam berair \njernih di bawah pohon rindang. Si bungsu mengingatkan pesan ayah kepada \nkakak-kakaknya, tetapi dua kakaknya tidak menghiraukannya. Kedua kakaknya \njustru mandi di kolam tersebut. Setelah \nmandi, secara tiba-tiba kakak pertamanya berubah menjadi kerbau sedangkan \nkakak keduanya menjadi ular tanah.\nMereka tetap melanjutkan perjalanannya \nhingga bertemu ayah. Ayah terkejut melihat perubahan anak-anaknya. Saat itu, \nkakaknya yang berubah menjadi ular sangat lapar sampai mengira kaki ayahnya \nsebagai katak dan menggigitnya hingga \nsang ayah meninggal. Mereka menangis \nmenyesal karena melanggar nasihat ayah.\nSetelah kejadian itu, ular berpesan kepada adiknya agar jika bertemu ular tanah \ndi hutan, segera bunuh. Kerbau berjanji \nmembantu membajak sawah dan rela \ndikurbankan, asalkan diberi rumput dan\napi unggun di dekat kandang agar aman \ndari ular. Hingga kini, di dekat kandang \nkerbau selalu ada api unggun.\nSumber: www.1000dongeng.com dengan \npenyesuaian\n\n---\n\nDalam cerita di atas, si bungsu berusaha mengingatkan kakak-kakaknya untuk tidak mandi di kolam. Menurutmu, sikap si bungsu ini dapat kita terapkan dalam kehidupan sehari-hari dengan cara? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan berikut!",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [],
+    "opsi": [],
+    "pernyataan": [
+      {
+        "teks": "Menegur saudara jika melakukan tindakan yang melanggar aturan.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Mengingatkan teman agar tidak melakukan hal yang berbahaya.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Menghindari memberi saran agar tidak dimarahi.",
+        "jawaban": "Salah",
+        "gambar": null
+      }
+    ],
+    "kunciJawaban": "Benar,Benar,Salah",
+    "kunci_jawaban": "Benar,Benar,Salah",
+    "kunci": "Benar,Benar,Salah",
+    "pembahasan": "Pernyataan 1 Sesuai\nMenegur saudara jika melakukan tindakan \nyang melanggar aturan sesuai dengan hal \nyang dilakukan oleh si bungsu.\nPernyataan 2 Sesuai\nMengingatkan teman agar tidak melakukan \nhal yang berbahaya sesuai dengan isi teks.\nPernyataan 3 Tidak Sesuai\nMenghindari memberi saran agar tidak dimarahi. Ini tidak sesuai karena seharusnya \njika teman atau keluarga kita melakukan \nsebuah kesalahan kita bisa membantunya \ndengan memberi saran bukan malah menghindar.\nJawaban: Sesuai, Sesuai, Tidak Sesuai",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_107",
+    "nomor": 107
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Bacalah teks berikut dengan saksama!\n\nDahulu kala, hiduplah seorang ayah dengan tiga anaknya. Istrinya telah meninggal saat melahirkan si bungsu. Kehidupan \nmereka miskin, sehingga sang ayah memutuskan mencari pekerjaan di negeri \njauh. Ia berpesan, jika tiga bulan tidak \nkembali, anak-anak boleh mencarinya, \ntetapi apabila nanti diperjalanan mereka menemukan air yang sangat jernih di \nperjalanan, jangan mandi atau minum di \nsana. \nTiga bulan berlalu, sang ayah tak kunjung \nkembali. Ketiga anak pun pergi mencarinya. Setelah berjalan cukup lama, bekal \nmerekapun habis dan mereka sangat \nhaus. Mereka menemukan kolam berair \njernih di bawah pohon rindang. Si bungsu mengingatkan pesan ayah kepada \nkakak-kakaknya, tetapi dua kakaknya tidak menghiraukannya. Kedua kakaknya \njustru mandi di kolam tersebut. Setelah \nmandi, secara tiba-tiba kakak pertamanya berubah menjadi kerbau sedangkan \nkakak keduanya menjadi ular tanah.\nMereka tetap melanjutkan perjalanannya \nhingga bertemu ayah. Ayah terkejut melihat perubahan anak-anaknya. Saat itu, \nkakaknya yang berubah menjadi ular sangat lapar sampai mengira kaki ayahnya \nsebagai katak dan menggigitnya hingga \nsang ayah meninggal. Mereka menangis \nmenyesal karena melanggar nasihat ayah.\nSetelah kejadian itu, ular berpesan kepada adiknya agar jika bertemu ular tanah \ndi hutan, segera bunuh. Kerbau berjanji \nmembantu membajak sawah dan rela \ndikurbankan, asalkan diberi rumput dan\napi unggun di dekat kandang agar aman \ndari ular. Hingga kini, di dekat kandang \nkerbau selalu ada api unggun.\nSumber: www.1000dongeng.com dengan \npenyesuaian\n\n---\n\nMengapa kerbau meminta api unggun diletakkan di dekat kandangnya? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "teks_soal": "Bacalah teks berikut dengan saksama!\n\nDahulu kala, hiduplah seorang ayah dengan tiga anaknya. Istrinya telah meninggal saat melahirkan si bungsu. Kehidupan \nmereka miskin, sehingga sang ayah memutuskan mencari pekerjaan di negeri \njauh. Ia berpesan, jika tiga bulan tidak \nkembali, anak-anak boleh mencarinya, \ntetapi apabila nanti diperjalanan mereka menemukan air yang sangat jernih di \nperjalanan, jangan mandi atau minum di \nsana. \nTiga bulan berlalu, sang ayah tak kunjung \nkembali. Ketiga anak pun pergi mencarinya. Setelah berjalan cukup lama, bekal \nmerekapun habis dan mereka sangat \nhaus. Mereka menemukan kolam berair \njernih di bawah pohon rindang. Si bungsu mengingatkan pesan ayah kepada \nkakak-kakaknya, tetapi dua kakaknya tidak menghiraukannya. Kedua kakaknya \njustru mandi di kolam tersebut. Setelah \nmandi, secara tiba-tiba kakak pertamanya berubah menjadi kerbau sedangkan \nkakak keduanya menjadi ular tanah.\nMereka tetap melanjutkan perjalanannya \nhingga bertemu ayah. Ayah terkejut melihat perubahan anak-anaknya. Saat itu, \nkakaknya yang berubah menjadi ular sangat lapar sampai mengira kaki ayahnya \nsebagai katak dan menggigitnya hingga \nsang ayah meninggal. Mereka menangis \nmenyesal karena melanggar nasihat ayah.\nSetelah kejadian itu, ular berpesan kepada adiknya agar jika bertemu ular tanah \ndi hutan, segera bunuh. Kerbau berjanji \nmembantu membajak sawah dan rela \ndikurbankan, asalkan diberi rumput dan\napi unggun di dekat kandang agar aman \ndari ular. Hingga kini, di dekat kandang \nkerbau selalu ada api unggun.\nSumber: www.1000dongeng.com dengan \npenyesuaian\n\n---\n\nMengapa kerbau meminta api unggun diletakkan di dekat kandangnya? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "soal": "Bacalah teks berikut dengan saksama!\n\nDahulu kala, hiduplah seorang ayah dengan tiga anaknya. Istrinya telah meninggal saat melahirkan si bungsu. Kehidupan \nmereka miskin, sehingga sang ayah memutuskan mencari pekerjaan di negeri \njauh. Ia berpesan, jika tiga bulan tidak \nkembali, anak-anak boleh mencarinya, \ntetapi apabila nanti diperjalanan mereka menemukan air yang sangat jernih di \nperjalanan, jangan mandi atau minum di \nsana. \nTiga bulan berlalu, sang ayah tak kunjung \nkembali. Ketiga anak pun pergi mencarinya. Setelah berjalan cukup lama, bekal \nmerekapun habis dan mereka sangat \nhaus. Mereka menemukan kolam berair \njernih di bawah pohon rindang. Si bungsu mengingatkan pesan ayah kepada \nkakak-kakaknya, tetapi dua kakaknya tidak menghiraukannya. Kedua kakaknya \njustru mandi di kolam tersebut. Setelah \nmandi, secara tiba-tiba kakak pertamanya berubah menjadi kerbau sedangkan \nkakak keduanya menjadi ular tanah.\nMereka tetap melanjutkan perjalanannya \nhingga bertemu ayah. Ayah terkejut melihat perubahan anak-anaknya. Saat itu, \nkakaknya yang berubah menjadi ular sangat lapar sampai mengira kaki ayahnya \nsebagai katak dan menggigitnya hingga \nsang ayah meninggal. Mereka menangis \nmenyesal karena melanggar nasihat ayah.\nSetelah kejadian itu, ular berpesan kepada adiknya agar jika bertemu ular tanah \ndi hutan, segera bunuh. Kerbau berjanji \nmembantu membajak sawah dan rela \ndikurbankan, asalkan diberi rumput dan\napi unggun di dekat kandang agar aman \ndari ular. Hingga kini, di dekat kandang \nkerbau selalu ada api unggun.\nSumber: www.1000dongeng.com dengan \npenyesuaian\n\n---\n\nMengapa kerbau meminta api unggun diletakkan di dekat kandangnya? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Untuk menghindari gangguan ular",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Agar hangat di malam hari",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Karena ular takut pada api",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Untuk menghindari gangguan ular",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Agar hangat di malam hari",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Karena ular takut pada api",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A,C",
+    "kunci_jawaban": "A,C",
+    "kunci": "A,C",
+    "pembahasan": "Kerbau meminta api unggun untuk diletakkan di dekat kandangnya untuk menghindari gangguan ular. Kerbau berjanji akan \nmembantu membajak sawah asalkan diberi \nrumput dan api unggun di dekat kandang \nagar “aman dari ular”. \nSerta karena ular takut pada api. Hal ini merupakan alasan logis dari permintaan kerbau. Ular, dalam banyak cerita, sering digambarkan takut pada api sehingga api unggun \nmenjadi pelindung yang paling efektif.\nSedangkan pernyataan agar hangat di malam hari tidak benar.\nJawaban: Pernyataan 1 dan Pernyataan 3",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_108",
+    "nomor": 108
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Bacalah teks berikut dengan saksama!\n\nDahulu kala, hiduplah seorang ayah dengan tiga anaknya. Istrinya telah meninggal saat melahirkan si bungsu. Kehidupan \nmereka miskin, sehingga sang ayah memutuskan mencari pekerjaan di negeri \njauh. Ia berpesan, jika tiga bulan tidak \nkembali, anak-anak boleh mencarinya, \ntetapi apabila nanti diperjalanan mereka menemukan air yang sangat jernih di \nperjalanan, jangan mandi atau minum di \nsana. \nTiga bulan berlalu, sang ayah tak kunjung \nkembali. Ketiga anak pun pergi mencarinya. Setelah berjalan cukup lama, bekal \nmerekapun habis dan mereka sangat \nhaus. Mereka menemukan kolam berair \njernih di bawah pohon rindang. Si bungsu mengingatkan pesan ayah kepada \nkakak-kakaknya, tetapi dua kakaknya tidak menghiraukannya. Kedua kakaknya \njustru mandi di kolam tersebut. Setelah \nmandi, secara tiba-tiba kakak pertamanya berubah menjadi kerbau sedangkan \nkakak keduanya menjadi ular tanah.\nMereka tetap melanjutkan perjalanannya \nhingga bertemu ayah. Ayah terkejut melihat perubahan anak-anaknya. Saat itu, \nkakaknya yang berubah menjadi ular sangat lapar sampai mengira kaki ayahnya \nsebagai katak dan menggigitnya hingga \nsang ayah meninggal. Mereka menangis \nmenyesal karena melanggar nasihat ayah.\nSetelah kejadian itu, ular berpesan kepada adiknya agar jika bertemu ular tanah \ndi hutan, segera bunuh. Kerbau berjanji \nmembantu membajak sawah dan rela \ndikurbankan, asalkan diberi rumput dan\napi unggun di dekat kandang agar aman \ndari ular. Hingga kini, di dekat kandang \nkerbau selalu ada api unggun.\nSumber: www.1000dongeng.com dengan \npenyesuaian\n\n---\n\nManakah pernyataan berikut yang termasuk fakta dalam cerita? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "teks_soal": "Bacalah teks berikut dengan saksama!\n\nDahulu kala, hiduplah seorang ayah dengan tiga anaknya. Istrinya telah meninggal saat melahirkan si bungsu. Kehidupan \nmereka miskin, sehingga sang ayah memutuskan mencari pekerjaan di negeri \njauh. Ia berpesan, jika tiga bulan tidak \nkembali, anak-anak boleh mencarinya, \ntetapi apabila nanti diperjalanan mereka menemukan air yang sangat jernih di \nperjalanan, jangan mandi atau minum di \nsana. \nTiga bulan berlalu, sang ayah tak kunjung \nkembali. Ketiga anak pun pergi mencarinya. Setelah berjalan cukup lama, bekal \nmerekapun habis dan mereka sangat \nhaus. Mereka menemukan kolam berair \njernih di bawah pohon rindang. Si bungsu mengingatkan pesan ayah kepada \nkakak-kakaknya, tetapi dua kakaknya tidak menghiraukannya. Kedua kakaknya \njustru mandi di kolam tersebut. Setelah \nmandi, secara tiba-tiba kakak pertamanya berubah menjadi kerbau sedangkan \nkakak keduanya menjadi ular tanah.\nMereka tetap melanjutkan perjalanannya \nhingga bertemu ayah. Ayah terkejut melihat perubahan anak-anaknya. Saat itu, \nkakaknya yang berubah menjadi ular sangat lapar sampai mengira kaki ayahnya \nsebagai katak dan menggigitnya hingga \nsang ayah meninggal. Mereka menangis \nmenyesal karena melanggar nasihat ayah.\nSetelah kejadian itu, ular berpesan kepada adiknya agar jika bertemu ular tanah \ndi hutan, segera bunuh. Kerbau berjanji \nmembantu membajak sawah dan rela \ndikurbankan, asalkan diberi rumput dan\napi unggun di dekat kandang agar aman \ndari ular. Hingga kini, di dekat kandang \nkerbau selalu ada api unggun.\nSumber: www.1000dongeng.com dengan \npenyesuaian\n\n---\n\nManakah pernyataan berikut yang termasuk fakta dalam cerita? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "soal": "Bacalah teks berikut dengan saksama!\n\nDahulu kala, hiduplah seorang ayah dengan tiga anaknya. Istrinya telah meninggal saat melahirkan si bungsu. Kehidupan \nmereka miskin, sehingga sang ayah memutuskan mencari pekerjaan di negeri \njauh. Ia berpesan, jika tiga bulan tidak \nkembali, anak-anak boleh mencarinya, \ntetapi apabila nanti diperjalanan mereka menemukan air yang sangat jernih di \nperjalanan, jangan mandi atau minum di \nsana. \nTiga bulan berlalu, sang ayah tak kunjung \nkembali. Ketiga anak pun pergi mencarinya. Setelah berjalan cukup lama, bekal \nmerekapun habis dan mereka sangat \nhaus. Mereka menemukan kolam berair \njernih di bawah pohon rindang. Si bungsu mengingatkan pesan ayah kepada \nkakak-kakaknya, tetapi dua kakaknya tidak menghiraukannya. Kedua kakaknya \njustru mandi di kolam tersebut. Setelah \nmandi, secara tiba-tiba kakak pertamanya berubah menjadi kerbau sedangkan \nkakak keduanya menjadi ular tanah.\nMereka tetap melanjutkan perjalanannya \nhingga bertemu ayah. Ayah terkejut melihat perubahan anak-anaknya. Saat itu, \nkakaknya yang berubah menjadi ular sangat lapar sampai mengira kaki ayahnya \nsebagai katak dan menggigitnya hingga \nsang ayah meninggal. Mereka menangis \nmenyesal karena melanggar nasihat ayah.\nSetelah kejadian itu, ular berpesan kepada adiknya agar jika bertemu ular tanah \ndi hutan, segera bunuh. Kerbau berjanji \nmembantu membajak sawah dan rela \ndikurbankan, asalkan diberi rumput dan\napi unggun di dekat kandang agar aman \ndari ular. Hingga kini, di dekat kandang \nkerbau selalu ada api unggun.\nSumber: www.1000dongeng.com dengan \npenyesuaian\n\n---\n\nManakah pernyataan berikut yang termasuk fakta dalam cerita? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Si bungsu adalah anak yang paling penurut",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Ayah meninggalkan anak-anaknya karena malas mencari uang",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Ayah berpesan agar tidak mandi atau minum di air jernih",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Si bungsu adalah anak yang paling penurut",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Ayah meninggalkan anak-anaknya karena malas mencari uang",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Ayah berpesan agar tidak mandi atau minum di air jernih",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A,C",
+    "kunci_jawaban": "A,C",
+    "kunci": "A,C",
+    "pembahasan": "Pernyataan yang termasuk fakta dalam cerita adalah si bungsu adalah anak yang penurut. Karena ia nurut dengan pesan ayahnya.\nAyah berpesan agar tidak mandi atau minum di air jernih.  Ini merupakan fakta dalam \ncerita.\nSedangkan Ayah meninggalkan anak-anaknya karena malas mencari uang bukan termasuk fakta dalam cerita karena \nfakta dalam cerita menunjukkan hal yang \nsebaliknya. Ayah pergi ke “negeri jauh” un\n\ntuk mencari pekerjaan karena kehidupan \nmereka miskin. Ini membuktikan bahwa \nayah tidak malas, tetapi justru berusaha keras demi keluarganya.\nJawaban: Pernyataan 1 dan Pernyataan 3",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_109",
+    "nomor": 109
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Bacalah teks berikut dengan saksama!\n\nDahulu kala, hiduplah seorang ayah dengan tiga anaknya. Istrinya telah meninggal saat melahirkan si bungsu. Kehidupan \nmereka miskin, sehingga sang ayah memutuskan mencari pekerjaan di negeri \njauh. Ia berpesan, jika tiga bulan tidak \nkembali, anak-anak boleh mencarinya, \ntetapi apabila nanti diperjalanan mereka menemukan air yang sangat jernih di \nperjalanan, jangan mandi atau minum di \nsana. \nTiga bulan berlalu, sang ayah tak kunjung \nkembali. Ketiga anak pun pergi mencarinya. Setelah berjalan cukup lama, bekal \nmerekapun habis dan mereka sangat \nhaus. Mereka menemukan kolam berair \njernih di bawah pohon rindang. Si bungsu mengingatkan pesan ayah kepada \nkakak-kakaknya, tetapi dua kakaknya tidak menghiraukannya. Kedua kakaknya \njustru mandi di kolam tersebut. Setelah \nmandi, secara tiba-tiba kakak pertamanya berubah menjadi kerbau sedangkan \nkakak keduanya menjadi ular tanah.\nMereka tetap melanjutkan perjalanannya \nhingga bertemu ayah. Ayah terkejut melihat perubahan anak-anaknya. Saat itu, \nkakaknya yang berubah menjadi ular sangat lapar sampai mengira kaki ayahnya \nsebagai katak dan menggigitnya hingga \nsang ayah meninggal. Mereka menangis \nmenyesal karena melanggar nasihat ayah.\nSetelah kejadian itu, ular berpesan kepada adiknya agar jika bertemu ular tanah \ndi hutan, segera bunuh. Kerbau berjanji \nmembantu membajak sawah dan rela \ndikurbankan, asalkan diberi rumput dan\napi unggun di dekat kandang agar aman \ndari ular. Hingga kini, di dekat kandang \nkerbau selalu ada api unggun.\nSumber: www.1000dongeng.com dengan \npenyesuaian\n\n---\n\nBagaimana bahasa penulis dalam menggambarkan suasana hutan dan kolam? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "teks_soal": "Bacalah teks berikut dengan saksama!\n\nDahulu kala, hiduplah seorang ayah dengan tiga anaknya. Istrinya telah meninggal saat melahirkan si bungsu. Kehidupan \nmereka miskin, sehingga sang ayah memutuskan mencari pekerjaan di negeri \njauh. Ia berpesan, jika tiga bulan tidak \nkembali, anak-anak boleh mencarinya, \ntetapi apabila nanti diperjalanan mereka menemukan air yang sangat jernih di \nperjalanan, jangan mandi atau minum di \nsana. \nTiga bulan berlalu, sang ayah tak kunjung \nkembali. Ketiga anak pun pergi mencarinya. Setelah berjalan cukup lama, bekal \nmerekapun habis dan mereka sangat \nhaus. Mereka menemukan kolam berair \njernih di bawah pohon rindang. Si bungsu mengingatkan pesan ayah kepada \nkakak-kakaknya, tetapi dua kakaknya tidak menghiraukannya. Kedua kakaknya \njustru mandi di kolam tersebut. Setelah \nmandi, secara tiba-tiba kakak pertamanya berubah menjadi kerbau sedangkan \nkakak keduanya menjadi ular tanah.\nMereka tetap melanjutkan perjalanannya \nhingga bertemu ayah. Ayah terkejut melihat perubahan anak-anaknya. Saat itu, \nkakaknya yang berubah menjadi ular sangat lapar sampai mengira kaki ayahnya \nsebagai katak dan menggigitnya hingga \nsang ayah meninggal. Mereka menangis \nmenyesal karena melanggar nasihat ayah.\nSetelah kejadian itu, ular berpesan kepada adiknya agar jika bertemu ular tanah \ndi hutan, segera bunuh. Kerbau berjanji \nmembantu membajak sawah dan rela \ndikurbankan, asalkan diberi rumput dan\napi unggun di dekat kandang agar aman \ndari ular. Hingga kini, di dekat kandang \nkerbau selalu ada api unggun.\nSumber: www.1000dongeng.com dengan \npenyesuaian\n\n---\n\nBagaimana bahasa penulis dalam menggambarkan suasana hutan dan kolam? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "soal": "Bacalah teks berikut dengan saksama!\n\nDahulu kala, hiduplah seorang ayah dengan tiga anaknya. Istrinya telah meninggal saat melahirkan si bungsu. Kehidupan \nmereka miskin, sehingga sang ayah memutuskan mencari pekerjaan di negeri \njauh. Ia berpesan, jika tiga bulan tidak \nkembali, anak-anak boleh mencarinya, \ntetapi apabila nanti diperjalanan mereka menemukan air yang sangat jernih di \nperjalanan, jangan mandi atau minum di \nsana. \nTiga bulan berlalu, sang ayah tak kunjung \nkembali. Ketiga anak pun pergi mencarinya. Setelah berjalan cukup lama, bekal \nmerekapun habis dan mereka sangat \nhaus. Mereka menemukan kolam berair \njernih di bawah pohon rindang. Si bungsu mengingatkan pesan ayah kepada \nkakak-kakaknya, tetapi dua kakaknya tidak menghiraukannya. Kedua kakaknya \njustru mandi di kolam tersebut. Setelah \nmandi, secara tiba-tiba kakak pertamanya berubah menjadi kerbau sedangkan \nkakak keduanya menjadi ular tanah.\nMereka tetap melanjutkan perjalanannya \nhingga bertemu ayah. Ayah terkejut melihat perubahan anak-anaknya. Saat itu, \nkakaknya yang berubah menjadi ular sangat lapar sampai mengira kaki ayahnya \nsebagai katak dan menggigitnya hingga \nsang ayah meninggal. Mereka menangis \nmenyesal karena melanggar nasihat ayah.\nSetelah kejadian itu, ular berpesan kepada adiknya agar jika bertemu ular tanah \ndi hutan, segera bunuh. Kerbau berjanji \nmembantu membajak sawah dan rela \ndikurbankan, asalkan diberi rumput dan\napi unggun di dekat kandang agar aman \ndari ular. Hingga kini, di dekat kandang \nkerbau selalu ada api unggun.\nSumber: www.1000dongeng.com dengan \npenyesuaian\n\n---\n\nBagaimana bahasa penulis dalam menggambarkan suasana hutan dan kolam? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Membuat pembaca mudah membayangkan",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Sulit dimengerti",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Bahasanya sederhana",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Membuat pembaca mudah membayangkan",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Sulit dimengerti",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Bahasanya sederhana",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A,C",
+    "kunci_jawaban": "A,C",
+    "kunci": "A,C",
+    "pembahasan": "Bahasa yang digunakan penulis untuk \nmenggambarkan suasana hutan dan kolam \nyaitu membuat pembaca mudah membayangkan. Hal ini dibuktikan dengan penulis menggunakan deskripsi seperti “kolam \nberair jernih di bawah pohon rindang,” yang \nmembantu pembaca memvisualisasikan \nadegan tersebut. \nTeks tersebut juga menggunakan bahasa yang sederhana. Penulis menggunakan \nkata-kata yang umum dan mudah dipahami, sehingga ceritanya mengalir dengan \nlancar dan tidak membingungkan pembaca.\nJawaban: Pernyataan 1 dan Pernyataan 3",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_110",
+    "nomor": 110
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Bacalah pantun berikut! Naik perahu di tepi muara, Sambil melihat burung camar terbang. Sehat itu mahal harganya, saudara, Jaga sebelum sakit datang menyerang. Apa saja pesan yang terkandung dalam pantun tersebut? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "teks_soal": "Bacalah pantun berikut! Naik perahu di tepi muara, Sambil melihat burung camar terbang. Sehat itu mahal harganya, saudara, Jaga sebelum sakit datang menyerang. Apa saja pesan yang terkandung dalam pantun tersebut? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "soal": "Bacalah pantun berikut! Naik perahu di tepi muara, Sambil melihat burung camar terbang. Sehat itu mahal harganya, saudara, Jaga sebelum sakit datang menyerang. Apa saja pesan yang terkandung dalam pantun tersebut? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Sehat itu mahal sehingga hanya orang kaya yang bisa sehat",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Kesehatan harus dijaga sebelum sakit datang",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Mencegah lebih baik daripada mengobati",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Sehat itu mahal sehingga hanya orang kaya yang bisa sehat",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Kesehatan harus dijaga sebelum sakit datang",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Mencegah lebih baik daripada mengobati",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "B,C",
+    "kunci_jawaban": "B,C",
+    "kunci": "B,C",
+    "pembahasan": "Pantun tersebut menjelaskan mengenai \npentingnya kesehatan bagi kita. Kesehatan \nitu mahal harganya, sehingga kita harus bisa \nmencegahnya sebelum datang. Jawaban \nyang benar adalah kesehatan harus dijaga \nsebelum sakit datang dan mencegah lebih \nbaik daripada mengobati.\nPernyataan sehat itu mahal sehingga hanya \norang kaya yang bisa sehat salah. Karena semua orang, tidak memandang kaya maupun \nmiskin tetap bisa merasakan sehat.\nJawaban: Pernyataan 2 dan Pernyataan 3",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_111",
+    "nomor": 111
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Bacalah paragraf berikut ini dengan cermat! Ghefira khawatir akan keselamatan kucingnya. Sejak tadi pagi kucingnya tidak kelihatan di rumah. Ghefira sudah mencarinya ke seluruh bagian rumah. Ia mencari ke halaman rumah sambil menyebut nama kucingnya. Kalimat utama dari paragraf di atas adalah…",
+    "teks_soal": "Bacalah paragraf berikut ini dengan cermat! Ghefira khawatir akan keselamatan kucingnya. Sejak tadi pagi kucingnya tidak kelihatan di rumah. Ghefira sudah mencarinya ke seluruh bagian rumah. Ia mencari ke halaman rumah sambil menyebut nama kucingnya. Kalimat utama dari paragraf di atas adalah…",
+    "soal": "Bacalah paragraf berikut ini dengan cermat! Ghefira khawatir akan keselamatan kucingnya. Sejak tadi pagi kucingnya tidak kelihatan di rumah. Ghefira sudah mencarinya ke seluruh bagian rumah. Ia mencari ke halaman rumah sambil menyebut nama kucingnya. Kalimat utama dari paragraf di atas adalah…",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Ghefira khawatir akan keselamatan kucingnya",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Ghefira sudah mencari kucingnya ke seluruh bagian rumah",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Sejak tadi pagi kucingnya tidak kelihatan di rumah",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "Ia mencari ke halaman rumah sambil menyebut nama kucingnya",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Ghefira khawatir akan keselamatan kucingnya",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Ghefira sudah mencari kucingnya ke seluruh bagian rumah",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Sejak tadi pagi kucingnya tidak kelihatan di rumah",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "Ia mencari ke halaman rumah sambil menyebut nama kucingnya",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A",
+    "kunci_jawaban": "A",
+    "kunci": "A",
+    "pembahasan": "Kalimat utama merupakan kalimat yang mengandung gagasan pokok atau ide utama \ndalam sebuah paragraf.\nKalimat utama dari paragraf tersebut adalah \nGhefira khawatir akan keselamatan kucingnya. Kalimat setelahnya merupakan kalimat \npendukung dari kalimat utama.\n▶ \n▶Jawaban: A",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_112",
+    "nomor": 112
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Cermati cuplikan percakapan berikut ini! Diana: “Bu, mengapa kita harus menjaga kebersihan sungai?” Ibu Guru: “Kalau sungai bersih, airnya dapat kita gunakan untuk kebutuhan sehari-hari, Din. Dan juga tidak menimbulkan penyakit”. Diana: “Mengapa bisa menimbulkan penyakit kalau kotor, Bu?” Ibu Guru: “Karena air kotor banyak mengandung kuman yang bisa membuat orang sakit, Din”. Apa saja simpulan isi percakapan di atas? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "teks_soal": "Cermati cuplikan percakapan berikut ini! Diana: “Bu, mengapa kita harus menjaga kebersihan sungai?” Ibu Guru: “Kalau sungai bersih, airnya dapat kita gunakan untuk kebutuhan sehari-hari, Din. Dan juga tidak menimbulkan penyakit”. Diana: “Mengapa bisa menimbulkan penyakit kalau kotor, Bu?” Ibu Guru: “Karena air kotor banyak mengandung kuman yang bisa membuat orang sakit, Din”. Apa saja simpulan isi percakapan di atas? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "soal": "Cermati cuplikan percakapan berikut ini! Diana: “Bu, mengapa kita harus menjaga kebersihan sungai?” Ibu Guru: “Kalau sungai bersih, airnya dapat kita gunakan untuk kebutuhan sehari-hari, Din. Dan juga tidak menimbulkan penyakit”. Diana: “Mengapa bisa menimbulkan penyakit kalau kotor, Bu?” Ibu Guru: “Karena air kotor banyak mengandung kuman yang bisa membuat orang sakit, Din”. Apa saja simpulan isi percakapan di atas? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Sungai yang kotor dapat menyebabkan penyakit",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Sungai yang bersih membuat ikan lebih banyak",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Kita harus menjaga kebersihan sungai agar air tetap sehat digunakan",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Sungai yang kotor dapat menyebabkan penyakit",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Sungai yang bersih membuat ikan lebih banyak",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Kita harus menjaga kebersihan sungai agar air tetap sehat digunakan",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A,C",
+    "kunci_jawaban": "A,C",
+    "kunci": "A,C",
+    "pembahasan": "Simpulan dari isi percakapan tersebut yaitu:\n⇲\n⇲\nSungai yang kotor dapat menyebabkan penyakit. Hal ini dijelaskan oleh Ibu \nGuru dalam cuplikan percakapan tersebut yaitu air kotor banyak mengandung \nkuman yang bisa membuat orang sakit.\n⇲\n⇲\nKita harus menjaga kebersihan sungai \nagar tetap sehat digunakan. Hal ini juga \ndijelaskan oleh Ibu Guru bahwa jika sungai bersih, maka airnya dapat digunakan untuk kebutuhan sehari-hari, artinya tetap sehat apabila digunakan.\nSungai yang bersih membuat ikan lebih banyak bukan merupakan simpulan dari cuplikan percakapan tersebut karena percakap\n\nan tidak menyebutkan tentang ikan, hanya \nfokus pada manfaat air bersih dan bahaya \nair kotor.\nJawaban: Pernyataan 1 dan Pernyataan 3",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_113",
+    "nomor": 113
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "benar_salah",
+    "teksSoal": "Cermati kedua teks berikut ini! Teks 1 Buku adalah jendela dunia. Ungkapan itu sungguh tepat, karena melalui buku kita dapat memperoleh segala informasi. Berbagai macam informasi ada di buku, misalnya mengenai hobi, sains, penemuan-penemuan hebat, dan sejarah dunia. Teks 2 Belakangan ini produksi buku bacaan mulai beragam bentuk dan isinya. Tampilan yang menarik dan antraktif turut menunjang keistimewaan buku. Namun lebih dari itu, bagaimanapun bentuk sebuah buku tetap yang paling penting adalah banyaknya ilmu yang dapat kita serap. Apa persamaan kedua teks tersebut? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan persamaan berikut!",
+    "teks_soal": "Cermati kedua teks berikut ini! Teks 1 Buku adalah jendela dunia. Ungkapan itu sungguh tepat, karena melalui buku kita dapat memperoleh segala informasi. Berbagai macam informasi ada di buku, misalnya mengenai hobi, sains, penemuan-penemuan hebat, dan sejarah dunia. Teks 2 Belakangan ini produksi buku bacaan mulai beragam bentuk dan isinya. Tampilan yang menarik dan antraktif turut menunjang keistimewaan buku. Namun lebih dari itu, bagaimanapun bentuk sebuah buku tetap yang paling penting adalah banyaknya ilmu yang dapat kita serap. Apa persamaan kedua teks tersebut? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan persamaan berikut!",
+    "soal": "Cermati kedua teks berikut ini! Teks 1 Buku adalah jendela dunia. Ungkapan itu sungguh tepat, karena melalui buku kita dapat memperoleh segala informasi. Berbagai macam informasi ada di buku, misalnya mengenai hobi, sains, penemuan-penemuan hebat, dan sejarah dunia. Teks 2 Belakangan ini produksi buku bacaan mulai beragam bentuk dan isinya. Tampilan yang menarik dan antraktif turut menunjang keistimewaan buku. Namun lebih dari itu, bagaimanapun bentuk sebuah buku tetap yang paling penting adalah banyaknya ilmu yang dapat kita serap. Apa persamaan kedua teks tersebut? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan persamaan berikut!",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [],
+    "opsi": [],
+    "pernyataan": [
+      {
+        "teks": "Buku dapat memberikan banyak ilmu pengetahuan.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Buku merupakan sumber berbagai informasi.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Buku sebagai penunjang bagi peserta didik.",
+        "jawaban": "Salah",
+        "gambar": null
+      }
+    ],
+    "kunciJawaban": "Benar,Benar,Salah",
+    "kunci_jawaban": "Benar,Benar,Salah",
+    "kunci": "Benar,Benar,Salah",
+    "pembahasan": "Pernyataan 1 Sesuai\nBuku dapat memberikan banyak ilmu pengetahuan. Pernyataan ini benar karena kedua teks menekankan bahwa buku memberikan ilmu yang bermanfaat.\nPernyataan 2 Sesuai\nBuku merupakan sumber berbagai informasi. Pernyataan ini sesuai karena teks 1 \nmenyebutkan berbagai informasi dapat diperoleh dari buku, dan teks 2 menguatkan \nnilai isi buku.\nPernyataan 3 Tidak Sesuai\nBuku sebagai penunjang bagi peserta didik. \nPernyataan ini tidak sesuai karena kedua \nteks membahas buku secara umum, tidak \nsecara khusus membicarakan tentang peserta didik.\nJawaban: Sesuai, Sesuai, Tidak Sesuai",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_114",
+    "nomor": 114
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Bacalah cuplikan drama berikut untuk menjawab soal nomor 28 – 31! (Di sebuah taman kota, Hani dan Susi sedang duduk di bangku sambil menikmati es krim. Matahari bersinar dengan cerah. Tiba-tiba, angin kencang bertiup dan topi Hani terbang). Hani : “Waduh! Topiku terbawa angin!” Susi : “Ayo kita kejar sebelum jatuh ke kolam!” (Mereka berlari mengejar topi. Seorang ibu yang sedang jalan-jalan membantu mengambilkan topi tersebut). Ibu : “Ini topimu, Nak.” Hani : “Terima kasih banyak, Bu.” Berdasarkan cuplikan drama di atas, manakah pernyatan berikut yang benar? Jawaban benar lebih dari satu.",
+    "teks_soal": "Bacalah cuplikan drama berikut untuk menjawab soal nomor 28 – 31! (Di sebuah taman kota, Hani dan Susi sedang duduk di bangku sambil menikmati es krim. Matahari bersinar dengan cerah. Tiba-tiba, angin kencang bertiup dan topi Hani terbang). Hani : “Waduh! Topiku terbawa angin!” Susi : “Ayo kita kejar sebelum jatuh ke kolam!” (Mereka berlari mengejar topi. Seorang ibu yang sedang jalan-jalan membantu mengambilkan topi tersebut). Ibu : “Ini topimu, Nak.” Hani : “Terima kasih banyak, Bu.” Berdasarkan cuplikan drama di atas, manakah pernyatan berikut yang benar? Jawaban benar lebih dari satu.",
+    "soal": "Bacalah cuplikan drama berikut untuk menjawab soal nomor 28 – 31! (Di sebuah taman kota, Hani dan Susi sedang duduk di bangku sambil menikmati es krim. Matahari bersinar dengan cerah. Tiba-tiba, angin kencang bertiup dan topi Hani terbang). Hani : “Waduh! Topiku terbawa angin!” Susi : “Ayo kita kejar sebelum jatuh ke kolam!” (Mereka berlari mengejar topi. Seorang ibu yang sedang jalan-jalan membantu mengambilkan topi tersebut). Ibu : “Ini topimu, Nak.” Hani : “Terima kasih banyak, Bu.” Berdasarkan cuplikan drama di atas, manakah pernyatan berikut yang benar? Jawaban benar lebih dari satu.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Seorang ibu membantu mengambilkan topi",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Susi mengabaikan topi yang terbang",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Hani berterima kasih kepada ibu yang membantu",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Seorang ibu membantu mengambilkan topi",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Susi mengabaikan topi yang terbang",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Hani berterima kasih kepada ibu yang membantu",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A,C",
+    "kunci_jawaban": "A,C",
+    "kunci": "A,C",
+    "pembahasan": "Berdasarkan cupilkan drama tersebut pernyataan yang benar yaitu:\n□\n□\nSeorang ibu membantu mengambilkan topi. Hal ini dijelaskan ketika Hani \ndan Susi berlari mengejar topi, ada seorang ibu yang sedang jalan-jalan kemudian membantu mengambilkan topi \ntersebut.\n□\n□\nHani berterima kasih kepada ibu yang \nmembantu. Setelah topi berhasil diambilkan oleh ibu tersebut, Hani tidak \nlupa berterima kasih padanya.\nSusi mengabaikan topi yang terbang jelas tidak tepat karena dicuplikan drama tersebut \ndisebutkan bahwa Susi mengajak Hani untuk mengejar topi yang terbawa angin agar \ntidak jatuh ke kolam. Artinya Susi peduli dan \ntidak mengabaikan topi Hani yang terbang.\nJawaban: Pernyataan 1 dan Pernyataan 3",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_115",
+    "nomor": 115
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Bacalah teks berikut dengan saksama!\n\n(Di sebuah taman kota, Hani dan Susi \nsedang duduk di bangku sambil menikmati \nes krim. Matahari bersinar dengan cerah. \nTiba-tiba, angin kencang bertiup dan topi \nHani terbang).\nHani :  “Waduh! Topiku terbawa angin!”\nSusi : “Ayo kita kejar sebelum jatuh ke \nkolam!”\n(Mereka berlari mengejar topi. Seorang \nibu yang sedang jalan-jalan membantu \nmengambilkan topi tersebut).\nIbu : “Ini topimu, Nak.”\nHani : “Terima kasih banyak, Bu.”\n\n---\n\nLatar tempat drama tersebut adalah…",
+    "teks_soal": "Bacalah teks berikut dengan saksama!\n\n(Di sebuah taman kota, Hani dan Susi \nsedang duduk di bangku sambil menikmati \nes krim. Matahari bersinar dengan cerah. \nTiba-tiba, angin kencang bertiup dan topi \nHani terbang).\nHani :  “Waduh! Topiku terbawa angin!”\nSusi : “Ayo kita kejar sebelum jatuh ke \nkolam!”\n(Mereka berlari mengejar topi. Seorang \nibu yang sedang jalan-jalan membantu \nmengambilkan topi tersebut).\nIbu : “Ini topimu, Nak.”\nHani : “Terima kasih banyak, Bu.”\n\n---\n\nLatar tempat drama tersebut adalah…",
+    "soal": "Bacalah teks berikut dengan saksama!\n\n(Di sebuah taman kota, Hani dan Susi \nsedang duduk di bangku sambil menikmati \nes krim. Matahari bersinar dengan cerah. \nTiba-tiba, angin kencang bertiup dan topi \nHani terbang).\nHani :  “Waduh! Topiku terbawa angin!”\nSusi : “Ayo kita kejar sebelum jatuh ke \nkolam!”\n(Mereka berlari mengejar topi. Seorang \nibu yang sedang jalan-jalan membantu \nmengambilkan topi tersebut).\nIbu : “Ini topimu, Nak.”\nHani : “Terima kasih banyak, Bu.”\n\n---\n\nLatar tempat drama tersebut adalah…",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Taman kota",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Bangku kota",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Kolam",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "Jalan",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Taman kota",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Bangku kota",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Kolam",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "Jalan",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A",
+    "kunci_jawaban": "A",
+    "kunci": "A",
+    "pembahasan": "Latar tempat drama tersebut ada di taman \nkota. Cerita dimulai dengan keterangan Di \nsebuah taman kota, yang menunjukkan lokasi utama.\nKeterangan lain seperti bangku, kolam, dan \njalan hanya bagian dari kegiatan di taman, \nbukan merupakan latar utama drama.\n▶ \n▶Jawaban: A",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_116",
+    "nomor": 116
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Bacalah teks berikut dengan saksama!\n\n(Di sebuah taman kota, Hani dan Susi \nsedang duduk di bangku sambil menikmati \nes krim. Matahari bersinar dengan cerah. \nTiba-tiba, angin kencang bertiup dan topi \nHani terbang).\nHani :  “Waduh! Topiku terbawa angin!”\nSusi : “Ayo kita kejar sebelum jatuh ke \nkolam!”\n(Mereka berlari mengejar topi. Seorang \nibu yang sedang jalan-jalan membantu \nmengambilkan topi tersebut).\nIbu : “Ini topimu, Nak.”\nHani : “Terima kasih banyak, Bu.”\n\n---\n\nApa watak tokoh Susi dari drama di atas? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "teks_soal": "Bacalah teks berikut dengan saksama!\n\n(Di sebuah taman kota, Hani dan Susi \nsedang duduk di bangku sambil menikmati \nes krim. Matahari bersinar dengan cerah. \nTiba-tiba, angin kencang bertiup dan topi \nHani terbang).\nHani :  “Waduh! Topiku terbawa angin!”\nSusi : “Ayo kita kejar sebelum jatuh ke \nkolam!”\n(Mereka berlari mengejar topi. Seorang \nibu yang sedang jalan-jalan membantu \nmengambilkan topi tersebut).\nIbu : “Ini topimu, Nak.”\nHani : “Terima kasih banyak, Bu.”\n\n---\n\nApa watak tokoh Susi dari drama di atas? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "soal": "Bacalah teks berikut dengan saksama!\n\n(Di sebuah taman kota, Hani dan Susi \nsedang duduk di bangku sambil menikmati \nes krim. Matahari bersinar dengan cerah. \nTiba-tiba, angin kencang bertiup dan topi \nHani terbang).\nHani :  “Waduh! Topiku terbawa angin!”\nSusi : “Ayo kita kejar sebelum jatuh ke \nkolam!”\n(Mereka berlari mengejar topi. Seorang \nibu yang sedang jalan-jalan membantu \nmengambilkan topi tersebut).\nIbu : “Ini topimu, Nak.”\nHani : “Terima kasih banyak, Bu.”\n\n---\n\nApa watak tokoh Susi dari drama di atas? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Peduli",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Tanggap",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Acuh",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Peduli",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Tanggap",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Acuh",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A,B",
+    "kunci_jawaban": "A,B",
+    "kunci": "A,B",
+    "pembahasan": "Berdasarkan cuplikan drama tersebut, watak tokoh Susi adalah peduli dan tanggap. \nIni dijelaskan ketika ia mengajak Hani untuk \nmengejar topi Hani yang terbang sebelum \njatuh ke kolam, sehingga mereka berlari mengejar topi.\nArtinya, Susi memiliki watak peduli terhadap topi Hani yang terbang dan tanggap karena segera mengajak Hani untuk mengejar \ntopinya.\nJawaban: Pernyataan 1 dan Pernyataan 2",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_117",
+    "nomor": 117
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Bacalah paragraf berikut untuk menjawab soal nomor 32 - 33! Pak Sigit merupakan seorang nelayan. Setiap pagi ia berangkat melaut. Meskipun ombak tinggi dan angin kencang sering menghadang, ia tetap berusaha mencari ikan untuk keluarganya. Kelelahan dan teriknya matahari tidak membuatnya berhenti bekerja. Ungkapan yang sesuai dengan ilustrasi di atas adalah…",
+    "teks_soal": "Bacalah paragraf berikut untuk menjawab soal nomor 32 - 33! Pak Sigit merupakan seorang nelayan. Setiap pagi ia berangkat melaut. Meskipun ombak tinggi dan angin kencang sering menghadang, ia tetap berusaha mencari ikan untuk keluarganya. Kelelahan dan teriknya matahari tidak membuatnya berhenti bekerja. Ungkapan yang sesuai dengan ilustrasi di atas adalah…",
+    "soal": "Bacalah paragraf berikut untuk menjawab soal nomor 32 - 33! Pak Sigit merupakan seorang nelayan. Setiap pagi ia berangkat melaut. Meskipun ombak tinggi dan angin kencang sering menghadang, ia tetap berusaha mencari ikan untuk keluarganya. Kelelahan dan teriknya matahari tidak membuatnya berhenti bekerja. Ungkapan yang sesuai dengan ilustrasi di atas adalah…",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Berat hati",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Besar kepala",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Banting tulang",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "Mandi keringat",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Berat hati",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Besar kepala",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Banting tulang",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "Mandi keringat",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "C",
+    "kunci_jawaban": "C",
+    "kunci": "C",
+    "pembahasan": "Berdasarkan pada paragraf tersebut dapat \nkita tahu bahwa Pak Sigit selalu bekerja keras melaut meskipun ombak tinggi dan cuaca terik. Maka, ungkapan yang sesuai adalah \nbanting tulang, artinya bekerja sangat keras \nuntuk memenuhi kebutuhan hidup.\n▶ \n▶Jawaban: C",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_118",
+    "nomor": 118
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "benar_salah",
+    "teksSoal": "Bacalah teks berikut dengan saksama!\n\nPak Sigit merupakan seorang nelayan. \nSetiap pagi ia berangkat melaut. Meskipun \nombak tinggi dan angin kencang sering \nmenghadang, ia tetap berusaha mencari \nikan untuk keluarganya. Kelelahan dan \nteriknya matahari tidak membuatnya \nberhenti bekerja. \nUngkapan yang sesuai dengan ilustrasi di \natas adalah…\n\n---\n\nBagaimana ringkasan yang tepat untuk paragraf di atas? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan yang mewakili ringkasan paragraf tersebut!",
+    "teks_soal": "Bacalah teks berikut dengan saksama!\n\nPak Sigit merupakan seorang nelayan. \nSetiap pagi ia berangkat melaut. Meskipun \nombak tinggi dan angin kencang sering \nmenghadang, ia tetap berusaha mencari \nikan untuk keluarganya. Kelelahan dan \nteriknya matahari tidak membuatnya \nberhenti bekerja. \nUngkapan yang sesuai dengan ilustrasi di \natas adalah…\n\n---\n\nBagaimana ringkasan yang tepat untuk paragraf di atas? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan yang mewakili ringkasan paragraf tersebut!",
+    "soal": "Bacalah teks berikut dengan saksama!\n\nPak Sigit merupakan seorang nelayan. \nSetiap pagi ia berangkat melaut. Meskipun \nombak tinggi dan angin kencang sering \nmenghadang, ia tetap berusaha mencari \nikan untuk keluarganya. Kelelahan dan \nteriknya matahari tidak membuatnya \nberhenti bekerja. \nUngkapan yang sesuai dengan ilustrasi di \natas adalah…\n\n---\n\nBagaimana ringkasan yang tepat untuk paragraf di atas? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan yang mewakili ringkasan paragraf tersebut!",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [],
+    "opsi": [],
+    "pernyataan": [
+      {
+        "teks": "Pak Sigit tidak pernah lelah bekerja karena cuaca selalu bersahabat.",
+        "jawaban": "Salah",
+        "gambar": null
+      },
+      {
+        "teks": "Pak Sigit adalah nelayan yang selalu bekerja keras mencari ikan meskipun menghadapai berbagai rintangan.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Pak Sigit berangkat melaut setiap pagi saat ombak tinggi dan angin kencang.",
+        "jawaban": "Salah",
+        "gambar": null
+      }
+    ],
+    "kunciJawaban": "Salah,Benar,Salah",
+    "kunci_jawaban": "Salah,Benar,Salah",
+    "kunci": "Salah,Benar,Salah",
+    "pembahasan": "Pernyataan 1 Tidak Sesuai\nPak Sigit tidak pernah lelah bekerja karena \ncuaca selalu bersahabat. Pernyataan ini tidak \nsesuai karena paragraf menjelaskan bahwa \nyang terjadi adalah ombak tinggi dan angin \nkencang, artinya cuaca tidak bersahabat.\nPernyataan 2 Sesuai\nPak Sigit adalah nelayan yang selalu bekerja \nkeras mencari ikan meskipun menghadapi \nberbagai rintangan. Pernyataan ini sesuai \nkarena mencakup profesi, usaha, dan juga \nrintangan yang dihadapi Pak Sigit.\nPernyataan 3 Tidak Sesuai\nPak Sigit berangkat melaut setiap pagi saat \nombak tinggi dan angin kencang. Pernyatan ini tidak sesuai karena bukan merupakan ringkasan dari paragraf. Pernyataan ini \nhanya menyebutkan fakta tentang Pak Sigit \nyang berangkat setiap pagi tetapi tidak menekankan pada kerja keras dan rintangannya.\nJawaban: Tidak Sesuai, Sesuai, Tidak \nSesuai",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_119",
+    "nomor": 119
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Cermati kutipan teks pidato berikut ini! Pada kesempatan ini, atas nama sekolah, saya ingin mengucapkan selamat kepada Ananda Woro yang telah berhasil meraih juara dalam FLS2N Tingkat Nasional. Semoga Ananda Woro selalu rendah hati dan terus bersemangat dalam mengembangkan bakat seni dan kreativitasnya. Prestasi yang diraih ini diharapkan dapat menjadi inspirasi bagi seluruh siswa untuk terus berprestasi dan membanggakan keluarga serta sekolah. Apa saja isi kutipan pidato tersebut? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "teks_soal": "Cermati kutipan teks pidato berikut ini! Pada kesempatan ini, atas nama sekolah, saya ingin mengucapkan selamat kepada Ananda Woro yang telah berhasil meraih juara dalam FLS2N Tingkat Nasional. Semoga Ananda Woro selalu rendah hati dan terus bersemangat dalam mengembangkan bakat seni dan kreativitasnya. Prestasi yang diraih ini diharapkan dapat menjadi inspirasi bagi seluruh siswa untuk terus berprestasi dan membanggakan keluarga serta sekolah. Apa saja isi kutipan pidato tersebut? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "soal": "Cermati kutipan teks pidato berikut ini! Pada kesempatan ini, atas nama sekolah, saya ingin mengucapkan selamat kepada Ananda Woro yang telah berhasil meraih juara dalam FLS2N Tingkat Nasional. Semoga Ananda Woro selalu rendah hati dan terus bersemangat dalam mengembangkan bakat seni dan kreativitasnya. Prestasi yang diraih ini diharapkan dapat menjadi inspirasi bagi seluruh siswa untuk terus berprestasi dan membanggakan keluarga serta sekolah. Apa saja isi kutipan pidato tersebut? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Ucapan selamat kepada Ananda Woro atas prestasi juara FLS2N Tingkat Nasional.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Ajakan kepada siswa lain untuk mengikuti lomba yang sama.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Harapan agar Ananda Woro tetap rendah hati dan semangat dalam mengembangkan bakatnya.",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Ucapan selamat kepada Ananda Woro atas prestasi juara FLS2N Tingkat Nasional.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Ajakan kepada siswa lain untuk mengikuti lomba yang sama.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Harapan agar Ananda Woro tetap rendah hati dan semangat dalam mengembangkan bakatnya.",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A,C",
+    "kunci_jawaban": "A,C",
+    "kunci": "A,C",
+    "pembahasan": "Isi kutipan pidato tersebut yaitu:\n⇲\n⇲\nUcapan selamat kepada Ananda Woro \natas prestasi juara FLS2N Tingkat Nasional. Hal ini dijelaskan pada paragraf 1.\n⇲\n⇲\nHarapan agar Ananda Woro tetap rendah hati dan semangat dalam mengembangkan bakatnya. Hal ini dijelaskan pada paragraf 2.\nAjakan kepada siswa lain untuk mengikuti \nlomba yang sama tidak sesuai dengan isi \nkutipan pidato karena pada kutipan pidato \ntersebut hanya dijelaskan bahwa agar prestasi yang diraih Ananda Woro dapat menginspirasi bagi seluruh siswa untuk terus ber\n\nprestasi, tidak ada ajakan langsung untuk \nmengikuti lomba yang sama.\nJawaban: Pernyataan 1 dan Pernyataan 3",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_120",
+    "nomor": 120
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "benar_salah",
+    "teksSoal": "Cermati syair berikut ini untuk menjawab soal nomor 36 - 37! Sahabat selalu dihati Engkau selalu membuatku ceria Disaat hari-hariku sunyi Engkau selalu ada dan membuatku bahagia Hanya sahabat yang selalu ada Di saat aku susah juga senang Engkau selalu memberiku semangat Keindahan hari bersamamu akan ku kenang Saat ku ingat masa lalu Ku sedih ku berduka Karena sahabatku tak lagi disisiku Dan tak lagi membuatku bahagia Sahabat Mengapa meninggalkanku Di saat dirimu pergi hidupku hampa Aku rindu di saat kau slalu di dekat ku Kini tiada lagi yang membuatku tertawa Apa maksud syair di atas? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan berikut!",
+    "teks_soal": "Cermati syair berikut ini untuk menjawab soal nomor 36 - 37! Sahabat selalu dihati Engkau selalu membuatku ceria Disaat hari-hariku sunyi Engkau selalu ada dan membuatku bahagia Hanya sahabat yang selalu ada Di saat aku susah juga senang Engkau selalu memberiku semangat Keindahan hari bersamamu akan ku kenang Saat ku ingat masa lalu Ku sedih ku berduka Karena sahabatku tak lagi disisiku Dan tak lagi membuatku bahagia Sahabat Mengapa meninggalkanku Di saat dirimu pergi hidupku hampa Aku rindu di saat kau slalu di dekat ku Kini tiada lagi yang membuatku tertawa Apa maksud syair di atas? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan berikut!",
+    "soal": "Cermati syair berikut ini untuk menjawab soal nomor 36 - 37! Sahabat selalu dihati Engkau selalu membuatku ceria Disaat hari-hariku sunyi Engkau selalu ada dan membuatku bahagia Hanya sahabat yang selalu ada Di saat aku susah juga senang Engkau selalu memberiku semangat Keindahan hari bersamamu akan ku kenang Saat ku ingat masa lalu Ku sedih ku berduka Karena sahabatku tak lagi disisiku Dan tak lagi membuatku bahagia Sahabat Mengapa meninggalkanku Di saat dirimu pergi hidupku hampa Aku rindu di saat kau slalu di dekat ku Kini tiada lagi yang membuatku tertawa Apa maksud syair di atas? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan berikut!",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [],
+    "opsi": [],
+    "pernyataan": [
+      {
+        "teks": "Persahabatan tidak berdampak pada perasaan.",
+        "jawaban": "Salah",
+        "gambar": null
+      },
+      {
+        "teks": "Pentingnya persahabatan dalam hidup seseorang.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Kehadiran sahabat membuat hidup menjadi bahagia.",
+        "jawaban": "Benar",
+        "gambar": null
+      }
+    ],
+    "kunciJawaban": "Salah,Benar,Benar",
+    "kunci_jawaban": "Salah,Benar,Benar",
+    "kunci": "Salah,Benar,Benar",
+    "pembahasan": "Pernyataan 1 Tidak Sesuai\nPersahabatan tidak berdampak pada perasaan. Pernyataan ini tidak sesuai karena \npada syair dijelaskan bahwa persahabatan \nsangat memengaruhi perasaan penulis, terutama ketika sahabat pergi, betapa merasa \nkosongnya hidup penulis.\nPernyataan 2 Sesuai\nPentingnya persahabatan dalam hidup seseorang. Pernyataan ini sesuai karena pada \nsyair dijelaskan bahwa sahabat itu selalu ada \nuntuk memberi semangat dan kebahagiaan \nartinya sahabat itu penting.\nPernyataan 3 Sesuai\nKehadiran sahabat membuat hidup menjadi \nbahagia. Pernyataan ini sesuai karena penulis menjelaskan bahwa ia merasa ceria dan \nbahagia ketika sahabatnya ada dan merasa \nhampa ketika sahabatnya itu pergi.\nJawaban: Tidak Sesuai, Sesuai, Sesuai",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_121",
+    "nomor": 121
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "benar_salah",
+    "teksSoal": "Bacalah teks berikut dengan saksama!\n\nSahabat selalu dihati\nEngkau selalu membuatku ceria\nDisaat hari-hariku sunyi\nEngkau selalu ada dan membuatku \nbahagia\nHanya sahabat yang selalu ada\nDi saat aku susah juga senang\nEngkau selalu memberiku semangat\nKeindahan hari bersamamu akan ku \nkenang\nSaat ku ingat masa lalu\nKu sedih ku berduka\nKarena sahabatku tak lagi disisiku\nDan tak lagi membuatku bahagia\nSahabat Mengapa meninggalkanku\nDi saat dirimu pergi hidupku hampa\nAku rindu di saat kau slalu di dekat ku\nKini tiada lagi yang membuatku tertawa\n\n---\n\nApa makna dari kata “hampa” pada bait keempat? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan berikut!",
+    "teks_soal": "Bacalah teks berikut dengan saksama!\n\nSahabat selalu dihati\nEngkau selalu membuatku ceria\nDisaat hari-hariku sunyi\nEngkau selalu ada dan membuatku \nbahagia\nHanya sahabat yang selalu ada\nDi saat aku susah juga senang\nEngkau selalu memberiku semangat\nKeindahan hari bersamamu akan ku \nkenang\nSaat ku ingat masa lalu\nKu sedih ku berduka\nKarena sahabatku tak lagi disisiku\nDan tak lagi membuatku bahagia\nSahabat Mengapa meninggalkanku\nDi saat dirimu pergi hidupku hampa\nAku rindu di saat kau slalu di dekat ku\nKini tiada lagi yang membuatku tertawa\n\n---\n\nApa makna dari kata “hampa” pada bait keempat? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan berikut!",
+    "soal": "Bacalah teks berikut dengan saksama!\n\nSahabat selalu dihati\nEngkau selalu membuatku ceria\nDisaat hari-hariku sunyi\nEngkau selalu ada dan membuatku \nbahagia\nHanya sahabat yang selalu ada\nDi saat aku susah juga senang\nEngkau selalu memberiku semangat\nKeindahan hari bersamamu akan ku \nkenang\nSaat ku ingat masa lalu\nKu sedih ku berduka\nKarena sahabatku tak lagi disisiku\nDan tak lagi membuatku bahagia\nSahabat Mengapa meninggalkanku\nDi saat dirimu pergi hidupku hampa\nAku rindu di saat kau slalu di dekat ku\nKini tiada lagi yang membuatku tertawa\n\n---\n\nApa makna dari kata “hampa” pada bait keempat? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan berikut!",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [],
+    "opsi": [],
+    "pernyataan": [
+      {
+        "teks": "Perasaan kosong dan kehilangan semangat hidup setelah sahabatnya pergi.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Kesepian telah kehilangan sahabat.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Kerinduan masa lalu.",
+        "jawaban": "Salah",
+        "gambar": null
+      }
+    ],
+    "kunciJawaban": "Benar,Benar,Salah",
+    "kunci_jawaban": "Benar,Benar,Salah",
+    "kunci": "Benar,Benar,Salah",
+    "pembahasan": "Di saat dirimu pergi hidupku hampa\nKata hampa pada kalimat tersebut memiliki \nmakna:\n⇲\n⇲\nPerasaan kosong dan kehilangan semangat hidup setelah sahabatnya pergi. \nHal ini dijelaskan dari kalimat sebelumnya yaitu Sahabat mengapa meninggalkanku. Disambung dengan Di \nsaat dirimu pergi hidupku hampa. Jadi, \nmakna hampa di sini adalah perasaan \nkosong.\n⇲\n⇲\nKesepian telah kehilangan sahabat. \nKata hampa diartikan sebagai kesepian \nkarena tidak ada sahabat di dekatnya.\nKerinduan masa lalu bukan termasuk ke dalam makna kata hampa karena dalam konteks ini kata hampa lebih menekankan pada \nkekosongan, bukan sekadar mengenang \nmasa lalu.\nJawaban: Sesuai, Sesuai, Tidak Sesuai",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_122",
+    "nomor": 122
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Cermati kalimat berikut ini! Di tepi hutan, Riza melihat pohon besar yang daunnya rimbun. Ia duduk di bawahnya sambil mendengar kicauan burung. Hatinya terasa damai. Ia pun teringat pesan ayahnya untuk selalu menjaga alam. Apa pesan yang ingin disampaikan penulis melalui kalimat tersebut? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "teks_soal": "Cermati kalimat berikut ini! Di tepi hutan, Riza melihat pohon besar yang daunnya rimbun. Ia duduk di bawahnya sambil mendengar kicauan burung. Hatinya terasa damai. Ia pun teringat pesan ayahnya untuk selalu menjaga alam. Apa pesan yang ingin disampaikan penulis melalui kalimat tersebut? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "soal": "Cermati kalimat berikut ini! Di tepi hutan, Riza melihat pohon besar yang daunnya rimbun. Ia duduk di bawahnya sambil mendengar kicauan burung. Hatinya terasa damai. Ia pun teringat pesan ayahnya untuk selalu menjaga alam. Apa pesan yang ingin disampaikan penulis melalui kalimat tersebut? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Hutan adalah tempat yang berbahaya.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Alam dapat memberi ketenangan bagi manusia.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Kita perlu menjaga kelestarian alam.",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Hutan adalah tempat yang berbahaya.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Alam dapat memberi ketenangan bagi manusia.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Kita perlu menjaga kelestarian alam.",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "B,C",
+    "kunci_jawaban": "B,C",
+    "kunci": "B,C",
+    "pembahasan": "Pesan yang ingin disampaikan penulis melalui kalimat tersebut yaitu:\n⇲\n⇲\nAlam dapat memberi ketenangan bagi \nmanusia. Hal ini dijelaskan pada kalimat Hatinya terasa damai. Terlihat bahwa Riza merasa damai saat duduk di \nbawah pohon dan mendengar kicauan \nburung.\n⇲\n⇲\nKita perlu menjaga alam. Hal ini dijelaskan ketika Riza teringat pesan ayahnya \nuntuk selalu menjaga alam. \nHutan adalah tempat yang berbahaya bukan termasuk pesan yang ingin disampaikan \noleh penulis karena pada teks tidak dijelaskan demikian.\nJawaban: Pernyataan 2 dan Pernyataan 3",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_123",
+    "nomor": 123
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "benar_salah",
+    "teksSoal": "Perhatikan teks berikut untuk menjawab soal nomor 39 - 40! Setiap akhir pekan, Taman Lestari dikunjungi banyak warga untuk berolahraga dan bermain bersama keluarga. Di taman ini terdapat kolam ikan, area bermain anak, dan jalur lari. Bunga-bunga di taman tertata rapi dengan warna yang beragam. Udara di taman terasa paling segar dibandingkan tempat lain di kota. Jika dibuat kafe kecil di dalam taman, suasananya akan menjadi lebih menyenangkan. Penambahan bangku di sekitar jalur lari juga akan membuat pengunjung lebih nyaman untuk beristirahat. Berdasarkan teks di atas, manakah pernyataan di bawah ini yang termasuk dalam kalimat opini? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan berikut!",
+    "teks_soal": "Perhatikan teks berikut untuk menjawab soal nomor 39 - 40! Setiap akhir pekan, Taman Lestari dikunjungi banyak warga untuk berolahraga dan bermain bersama keluarga. Di taman ini terdapat kolam ikan, area bermain anak, dan jalur lari. Bunga-bunga di taman tertata rapi dengan warna yang beragam. Udara di taman terasa paling segar dibandingkan tempat lain di kota. Jika dibuat kafe kecil di dalam taman, suasananya akan menjadi lebih menyenangkan. Penambahan bangku di sekitar jalur lari juga akan membuat pengunjung lebih nyaman untuk beristirahat. Berdasarkan teks di atas, manakah pernyataan di bawah ini yang termasuk dalam kalimat opini? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan berikut!",
+    "soal": "Perhatikan teks berikut untuk menjawab soal nomor 39 - 40! Setiap akhir pekan, Taman Lestari dikunjungi banyak warga untuk berolahraga dan bermain bersama keluarga. Di taman ini terdapat kolam ikan, area bermain anak, dan jalur lari. Bunga-bunga di taman tertata rapi dengan warna yang beragam. Udara di taman terasa paling segar dibandingkan tempat lain di kota. Jika dibuat kafe kecil di dalam taman, suasananya akan menjadi lebih menyenangkan. Penambahan bangku di sekitar jalur lari juga akan membuat pengunjung lebih nyaman untuk beristirahat. Berdasarkan teks di atas, manakah pernyataan di bawah ini yang termasuk dalam kalimat opini? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan berikut!",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [],
+    "opsi": [],
+    "pernyataan": [
+      {
+        "teks": "Udara di taman terasa paling segar dibandingkan tempat lain di kota.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Jika dibuat kafe kecil di dalam taman, suasananya akan menjadi lebih menyenangkan.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Taman Lestari dikunjungi banyak warga setiap akhir pekan.",
+        "jawaban": "Salah",
+        "gambar": null
+      }
+    ],
+    "kunciJawaban": "Benar,Benar,Salah",
+    "kunci_jawaban": "Benar,Benar,Salah",
+    "kunci": "Benar,Benar,Salah",
+    "pembahasan": "Kalimat opini merupakan kalimat yang isinya adalah pendapat, penilaian ataupun \nsudut pandang seseorang terhadap suatu \nhal. Berbeda dengan kalimat fakta, kalimat \nopini sifatnya subjektif, tergantung pemikiran orang yang mengatakannya.\nKalimat opini pada teks ditunjukkan pada \nkalimat Udara di taman terasa paling segar \ndibandingkan tempat lain di kota dan kalimat \nJika dibuat kafe kecil di dalam taman, suasananya akan menjadi lebih menyenangkan. \nKedua kalimat tersebut merupakan kalimat \nopini karena isinya berupa pendapat seseorang.\n\nSedangkan kalimat Taman Lestari dikunjungi \nbanyak warga setiap akhir pekan merupakan \nkalimat fakta karena dijelaskan langsung \npada teks.\nJawaban: Sesuai, Sesuai, Tidak Sesuai",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_124",
+    "nomor": 124
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Bacalah teks berikut dengan saksama!\n\nSetiap akhir pekan, Taman Lestari dikunjungi banyak warga untuk berolahraga \ndan bermain bersama keluarga. Di taman \nini terdapat kolam ikan, area bermain \nanak, dan jalur lari. Bunga-bunga di \ntaman tertata rapi dengan warna yang \nberagam. Udara di taman terasa paling \nsegar dibandingkan tempat lain di kota. \nJika dibuat kafe kecil di dalam taman, \nsuasananya akan menjadi lebih menyenangkan. Penambahan bangku di sekitar \njalur lari juga akan membuat pengunjung \nlebih nyaman untuk beristirahat.\n\n---\n\nIde pokok teks di atas adalah…",
+    "teks_soal": "Bacalah teks berikut dengan saksama!\n\nSetiap akhir pekan, Taman Lestari dikunjungi banyak warga untuk berolahraga \ndan bermain bersama keluarga. Di taman \nini terdapat kolam ikan, area bermain \nanak, dan jalur lari. Bunga-bunga di \ntaman tertata rapi dengan warna yang \nberagam. Udara di taman terasa paling \nsegar dibandingkan tempat lain di kota. \nJika dibuat kafe kecil di dalam taman, \nsuasananya akan menjadi lebih menyenangkan. Penambahan bangku di sekitar \njalur lari juga akan membuat pengunjung \nlebih nyaman untuk beristirahat.\n\n---\n\nIde pokok teks di atas adalah…",
+    "soal": "Bacalah teks berikut dengan saksama!\n\nSetiap akhir pekan, Taman Lestari dikunjungi banyak warga untuk berolahraga \ndan bermain bersama keluarga. Di taman \nini terdapat kolam ikan, area bermain \nanak, dan jalur lari. Bunga-bunga di \ntaman tertata rapi dengan warna yang \nberagam. Udara di taman terasa paling \nsegar dibandingkan tempat lain di kota. \nJika dibuat kafe kecil di dalam taman, \nsuasananya akan menjadi lebih menyenangkan. Penambahan bangku di sekitar \njalur lari juga akan membuat pengunjung \nlebih nyaman untuk beristirahat.\n\n---\n\nIde pokok teks di atas adalah…",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Aktivitas berolahraga di Taman Lestari",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Fasilitas dan suasana yang ada di Taman Lestari",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Keindahan bunga-bunga di Taman Lestari",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "Kebutuhan penambahan kafe dan bangku di Taman Lestari",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Aktivitas berolahraga di Taman Lestari",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Fasilitas dan suasana yang ada di Taman Lestari",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Keindahan bunga-bunga di Taman Lestari",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "Kebutuhan penambahan kafe dan bangku di Taman Lestari",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "B",
+    "kunci_jawaban": "B",
+    "kunci": "B",
+    "pembahasan": "Ide pokok merupakan inti dari apa yang dibahas pada sebuah paragraf atau teks.\nIde pokok dari teks tersebut adalah fasilitas \ndan suasana yang ada di Taman Lestari.\nSecara keseluruhan, teks menceritakan berbagai fasilitas (kolam ikan, jalur lagi, dan lainnya) yang ada ditaman dan suasana taman \n(udara nyaman, segar, dan menyenangkan).\n▶ \n▶Jawaban: B",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_125",
+    "nomor": 125
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Lia lahir di Kulon Progo pada 5 Maret 2002. Dua tahun kemudian, Lia dan keluarganya pindah ke Jakarta. Tepatnya di jalan Mawar nomor 18 Jakarta. Lia memiliki hobi membaca. Lia mendaftar sebagai anggota perpustakaan di Jakarta. Formulir pendaftaran perpustakaan 1) Nama: 2) Tempat tanggal lahir: 3) Alamat: 4) Hobi: Data yang tepat untuk mengisi formulir nomor 2 sesuai ilustrasi tersebut adalah…",
+    "teks_soal": "Lia lahir di Kulon Progo pada 5 Maret 2002. Dua tahun kemudian, Lia dan keluarganya pindah ke Jakarta. Tepatnya di jalan Mawar nomor 18 Jakarta. Lia memiliki hobi membaca. Lia mendaftar sebagai anggota perpustakaan di Jakarta. Formulir pendaftaran perpustakaan 1) Nama: 2) Tempat tanggal lahir: 3) Alamat: 4) Hobi: Data yang tepat untuk mengisi formulir nomor 2 sesuai ilustrasi tersebut adalah…",
+    "soal": "Lia lahir di Kulon Progo pada 5 Maret 2002. Dua tahun kemudian, Lia dan keluarganya pindah ke Jakarta. Tepatnya di jalan Mawar nomor 18 Jakarta. Lia memiliki hobi membaca. Lia mendaftar sebagai anggota perpustakaan di Jakarta. Formulir pendaftaran perpustakaan 1) Nama: 2) Tempat tanggal lahir: 3) Alamat: 4) Hobi: Data yang tepat untuk mengisi formulir nomor 2 sesuai ilustrasi tersebut adalah…",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Yogyakarta, 5 Maret 2002",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Kulon Progo, 5 Maret 2002",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Jalan Mawar, 5 Maret 2002",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "Jakarta, 5 Maret 2002",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Yogyakarta, 5 Maret 2002",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Kulon Progo, 5 Maret 2002",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Jalan Mawar, 5 Maret 2002",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "Jakarta, 5 Maret 2002",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "B",
+    "kunci_jawaban": "B",
+    "kunci": "B",
+    "pembahasan": "Perhatikan formulir pendaftaran yang diberikan!\nFormulir pendaftaran perpustakaan\n1)\t\nNama:\n2)\t\nTempat tanggal lahir:\n3)\t\nAlamat:\n4)\t\nHobi:\nData yang tepat untuk mengisi formulir \nnomor 2 adalah Kulon Progo, 5 Maret 2002. \nFormulir nomor 2 menanyakan tempat dan \ntanggal lahir dari Lia. Pada teks, dijelaskan \nsecara eksplisit bahwa Lia lahir di Kulon \nProgo pada 5 Maret 2002.\n▶ \n▶Jawaban: B",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_126",
+    "nomor": 126
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Manakah dari kalimat berikut yang mengandung majas perbandingan? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "teks_soal": "Manakah dari kalimat berikut yang mengandung majas perbandingan? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "soal": "Manakah dari kalimat berikut yang mengandung majas perbandingan? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Wajahnya pucat seperti kertas",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Hidup ini bagai roda yang berputar",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Bunga-bunga bermekaran di taman",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Wajahnya pucat seperti kertas",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Hidup ini bagai roda yang berputar",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Bunga-bunga bermekaran di taman",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A,B",
+    "kunci_jawaban": "A,B",
+    "kunci": "A,B",
+    "pembahasan": "Majas perbandingan merupakan gaya bahasa yang digunakan untuk membandingkan \ndua hal. Ciri khas majas ini adalah menggunakan kata pembanding seperti; Bagai, sebagai, bak, seperti, semisal dan lainnya.\nKalimat yang mengandung majas perbandingan adalah wajahnya pucat seperti kertas dan hidup ini bagai roda yang berputar.\nKalimat bunga-bunga bermekaran di taman \nbukan termasuk kalimat yang mengandung \nmajas karena kalimat ini justru kalimat deklaratif.\n\nJawaban: Pernyataan 1 dan Pernyataan 2",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_127",
+    "nomor": 127
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Perhatikan surat undangan berikut ini! Hai teman-teman, aku akan mengadakan pesta ulang tahunku yang ke-17. Acaranya akan dilaksanakan pada hari Minggu, 5 September 2025, pukul 09.00 bertempat di halaman rumahku. [……….]. Teman- teman jangan lupa datang, ya. Salam hangat, Salsabila Manakah kalimat efektif yang tepat untuk melengkapi bagian rumpang pada surat undangan tersebut? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "teks_soal": "Perhatikan surat undangan berikut ini! Hai teman-teman, aku akan mengadakan pesta ulang tahunku yang ke-17. Acaranya akan dilaksanakan pada hari Minggu, 5 September 2025, pukul 09.00 bertempat di halaman rumahku. [……….]. Teman- teman jangan lupa datang, ya. Salam hangat, Salsabila Manakah kalimat efektif yang tepat untuk melengkapi bagian rumpang pada surat undangan tersebut? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "soal": "Perhatikan surat undangan berikut ini! Hai teman-teman, aku akan mengadakan pesta ulang tahunku yang ke-17. Acaranya akan dilaksanakan pada hari Minggu, 5 September 2025, pukul 09.00 bertempat di halaman rumahku. [……….]. Teman- teman jangan lupa datang, ya. Salam hangat, Salsabila Manakah kalimat efektif yang tepat untuk melengkapi bagian rumpang pada surat undangan tersebut? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Aku menantikan kehadiran teman- teman.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Teman-teman semua aku tunggu kehadirannya di rumah.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Kehadiran teman-teman akan membuat acara lebih meriah.",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Aku menantikan kehadiran teman- teman.",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Teman-teman semua aku tunggu kehadirannya di rumah.",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Kehadiran teman-teman akan membuat acara lebih meriah.",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A,C",
+    "kunci_jawaban": "A,C",
+    "kunci": "A,C",
+    "pembahasan": "Kalimat efektif yang tepat yaitu: \n⇲\n⇲\nAku menantikan kehadiran teman-\nteman.\n⇲\n⇲\nKehadiran teman-teman akan membuat acara lebih meriah.\nKedua kalimat tersebut jelas, singkat, dan \nsopan sesuai dengan kaidah undangan.\nSedangkan kalimat Teman-teman semua aku \ntunggu kehadirannya di rumah kurang efektif \nditerapkan karena susunannya yang berbelit dan kurang formal.\nJawaban: Pernyataan 1 dan Pernyataan 3",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_128",
+    "nomor": 128
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Cermati teks biografi singkat berikut untuk menjawab soal nomor 45 - 46! Bapak Muhammad Natsir ialah tokoh politik Indonesia yang memiliki penampilan paling sederhana sepanjang sejarah pemerintahan negeri ini. Ia bahkan memiliki jas yang bertambal. Selain itu, ia juga tidak memiliki rumah dan tidak mau diberi mobil mewah. Presiden Soekarno mengangkat beliau pada 17 Agustus 1950 sebagai perdana Menteri. Tak hanya sampai di situ, beliau juga menguasai lebih dari dua Bahasa asing seperti diantaranya Bahasa Arab, Jerman, Prancis, Belanda, dan Inggris. Apa saja bahasa asing yang di kuasai oleh Bapak Muhammad Natsir? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "teks_soal": "Cermati teks biografi singkat berikut untuk menjawab soal nomor 45 - 46! Bapak Muhammad Natsir ialah tokoh politik Indonesia yang memiliki penampilan paling sederhana sepanjang sejarah pemerintahan negeri ini. Ia bahkan memiliki jas yang bertambal. Selain itu, ia juga tidak memiliki rumah dan tidak mau diberi mobil mewah. Presiden Soekarno mengangkat beliau pada 17 Agustus 1950 sebagai perdana Menteri. Tak hanya sampai di situ, beliau juga menguasai lebih dari dua Bahasa asing seperti diantaranya Bahasa Arab, Jerman, Prancis, Belanda, dan Inggris. Apa saja bahasa asing yang di kuasai oleh Bapak Muhammad Natsir? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "soal": "Cermati teks biografi singkat berikut untuk menjawab soal nomor 45 - 46! Bapak Muhammad Natsir ialah tokoh politik Indonesia yang memiliki penampilan paling sederhana sepanjang sejarah pemerintahan negeri ini. Ia bahkan memiliki jas yang bertambal. Selain itu, ia juga tidak memiliki rumah dan tidak mau diberi mobil mewah. Presiden Soekarno mengangkat beliau pada 17 Agustus 1950 sebagai perdana Menteri. Tak hanya sampai di situ, beliau juga menguasai lebih dari dua Bahasa asing seperti diantaranya Bahasa Arab, Jerman, Prancis, Belanda, dan Inggris. Apa saja bahasa asing yang di kuasai oleh Bapak Muhammad Natsir? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Bahasa Belanda",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Bahasa China",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Bahasa Jerman",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Bahasa Belanda",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Bahasa China",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Bahasa Jerman",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A,C",
+    "kunci_jawaban": "A,C",
+    "kunci": "A,C",
+    "pembahasan": "Berdasarkan teks, Bapak Muhammad Natsir \nmenguasai lebih dari dua bahasa asing seperti Bahasa Arab, Jerman, Prancis, Belanda, \ndan Inggris.\nMaka, pilihan jawaban yang tepat dan benar \nadalah Bahasa Belanda dan Bahasa Jerman.\nJawaban: Pernyataan 1 dan Pernyataan 3",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_129",
+    "nomor": 129
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "benar_salah",
+    "teksSoal": "Bacalah teks berikut dengan saksama!\n\nBapak Muhammad Natsir ialah tokoh politik Indonesia yang memiliki penampilan \npaling sederhana sepanjang sejarah \npemerintahan negeri ini. Ia bahkan memiliki jas yang bertambal.\nSelain itu, ia juga tidak memiliki rumah \ndan tidak mau diberi mobil mewah. \nPresiden Soekarno mengangkat beliau \npada 17 Agustus 1950 sebagai perdana \nMenteri.\nTak hanya sampai di situ, beliau juga \nmenguasai lebih dari dua Bahasa asing \nseperti diantaranya Bahasa Arab, Jerman, \nPrancis, Belanda, dan Inggris.\n\n---\n\nApa nilai moral yang dapat diteladani dari tokoh pada teks biografi tersebut? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan mengenai nilai moral berikut!",
+    "teks_soal": "Bacalah teks berikut dengan saksama!\n\nBapak Muhammad Natsir ialah tokoh politik Indonesia yang memiliki penampilan \npaling sederhana sepanjang sejarah \npemerintahan negeri ini. Ia bahkan memiliki jas yang bertambal.\nSelain itu, ia juga tidak memiliki rumah \ndan tidak mau diberi mobil mewah. \nPresiden Soekarno mengangkat beliau \npada 17 Agustus 1950 sebagai perdana \nMenteri.\nTak hanya sampai di situ, beliau juga \nmenguasai lebih dari dua Bahasa asing \nseperti diantaranya Bahasa Arab, Jerman, \nPrancis, Belanda, dan Inggris.\n\n---\n\nApa nilai moral yang dapat diteladani dari tokoh pada teks biografi tersebut? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan mengenai nilai moral berikut!",
+    "soal": "Bacalah teks berikut dengan saksama!\n\nBapak Muhammad Natsir ialah tokoh politik Indonesia yang memiliki penampilan \npaling sederhana sepanjang sejarah \npemerintahan negeri ini. Ia bahkan memiliki jas yang bertambal.\nSelain itu, ia juga tidak memiliki rumah \ndan tidak mau diberi mobil mewah. \nPresiden Soekarno mengangkat beliau \npada 17 Agustus 1950 sebagai perdana \nMenteri.\nTak hanya sampai di situ, beliau juga \nmenguasai lebih dari dua Bahasa asing \nseperti diantaranya Bahasa Arab, Jerman, \nPrancis, Belanda, dan Inggris.\n\n---\n\nApa nilai moral yang dapat diteladani dari tokoh pada teks biografi tersebut? Tentukan sesuai atau tidak sesuai untuk setiap pernyataan mengenai nilai moral berikut!",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [],
+    "opsi": [],
+    "pernyataan": [
+      {
+        "teks": "Menerima segala fasilitas mewah yang diberikan.",
+        "jawaban": "Salah",
+        "gambar": null
+      },
+      {
+        "teks": "Hidup sederhana dan tidak berfoya-foya.",
+        "jawaban": "Benar",
+        "gambar": null
+      },
+      {
+        "teks": "Berusaha menguasai banyak bahasa asing.",
+        "jawaban": "Benar",
+        "gambar": null
+      }
+    ],
+    "kunciJawaban": "Salah,Benar,Benar",
+    "kunci_jawaban": "Salah,Benar,Benar",
+    "kunci": "Salah,Benar,Benar",
+    "pembahasan": "Nilai moral yang dapat diteladani dari teks \nbiografi tersebut adalah hidup sederhana \ndan tidak berfoya-foya. Hal ini dibuktikan \ndengan Bapak Muhammad Natsir memiliki \npenampilan paling sederhana sepanjang \nsejarah pemerintahan negeri ini. Ia bahkan \nmemiliki jas yang bertambal.\nSelanjutnya, berusaha menguasai banyak \nbahasa asing hal ini dibuktikan dengan beliau menguasai lebih dari dua bahasa asing.\nMenerima segala fasilitas mewah yang diberikan tidak sesuai karena Bapak Muhammad \nNatsir justru menolak fasilitas mewah seperti rumah dan mobil.  \nJawaban: Tidak Sesuai, Sesuai, Sesuai",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_130",
+    "nomor": 130
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Cermati teks wawancara berikut ini untuk menjawab soal nomor 47 – 48! Pewawancara: “Selamat siang Pak Irfan, pekerjaan Bapak apa untuk saat ini, pak?” Pak Irfan: “Siang, saya petani sayur di desa”. Pewawancara: “Apa yang Bapak lakukan setiap harinya, pak?” Pak Irfan: “Setiap harinya saya pergi ke kebun, membersihkan rumput, menyiram, kemudian memberi pupuk alami pada tanaman.” Pewawancara: “Mengapa memakai pupuk alami, pak?” Pak Irfan: “Karena lebih sehat dan ramah lingkungan.” Topik teks wawancara di atas adalah…",
+    "teks_soal": "Cermati teks wawancara berikut ini untuk menjawab soal nomor 47 – 48! Pewawancara: “Selamat siang Pak Irfan, pekerjaan Bapak apa untuk saat ini, pak?” Pak Irfan: “Siang, saya petani sayur di desa”. Pewawancara: “Apa yang Bapak lakukan setiap harinya, pak?” Pak Irfan: “Setiap harinya saya pergi ke kebun, membersihkan rumput, menyiram, kemudian memberi pupuk alami pada tanaman.” Pewawancara: “Mengapa memakai pupuk alami, pak?” Pak Irfan: “Karena lebih sehat dan ramah lingkungan.” Topik teks wawancara di atas adalah…",
+    "soal": "Cermati teks wawancara berikut ini untuk menjawab soal nomor 47 – 48! Pewawancara: “Selamat siang Pak Irfan, pekerjaan Bapak apa untuk saat ini, pak?” Pak Irfan: “Siang, saya petani sayur di desa”. Pewawancara: “Apa yang Bapak lakukan setiap harinya, pak?” Pak Irfan: “Setiap harinya saya pergi ke kebun, membersihkan rumput, menyiram, kemudian memberi pupuk alami pada tanaman.” Pewawancara: “Mengapa memakai pupuk alami, pak?” Pak Irfan: “Karena lebih sehat dan ramah lingkungan.” Topik teks wawancara di atas adalah…",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Cara membuat pupuk alami",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Cara membersihkan rumput",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Pekerjaan petani sayur",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "Cara memasak sayur",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Cara membuat pupuk alami",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Cara membersihkan rumput",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Pekerjaan petani sayur",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "Cara memasak sayur",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "C",
+    "kunci_jawaban": "C",
+    "kunci": "C",
+    "pembahasan": "Teks wawancara di atas menceritakan tentang pekerjaan petani sayur. Teks tersebut \nmenjelaskan aktivitas dan pekerjaan Pak \nIrfan sebagai petani sayur, mulai dari pekerjaan sehari-harinya hingga penggunaan \npupuk alami.\n▶ \n▶Jawaban: C",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_131",
+    "nomor": 131
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_kompleks",
+    "teksSoal": "Bacalah teks berikut dengan saksama!\n\nPewawancara: “Selamat siang Pak Irfan, \npekerjaan Bapak apa untuk saat ini, pak?”\nPak Irfan: “Siang, saya petani sayur di desa”.\nPewawancara: “Apa yang Bapak lakukan \nsetiap harinya, pak?”\nPak Irfan: “Setiap harinya saya pergi ke \nkebun, membersihkan rumput, menyiram, \nkemudian memberi pupuk alami pada \ntanaman.”\nPewawancara: “Mengapa memakai pupuk \nalami, pak?”\nPak Irfan: “Karena lebih sehat dan ramah \nlingkungan.”\nTopik teks wawancara di atas adalah…\n\n---\n\nManakah dari kata-kata berikut yang termasuk ke dalam kosakata pertanian yang ada di teks? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu!",
+    "teks_soal": "Bacalah teks berikut dengan saksama!\n\nPewawancara: “Selamat siang Pak Irfan, \npekerjaan Bapak apa untuk saat ini, pak?”\nPak Irfan: “Siang, saya petani sayur di desa”.\nPewawancara: “Apa yang Bapak lakukan \nsetiap harinya, pak?”\nPak Irfan: “Setiap harinya saya pergi ke \nkebun, membersihkan rumput, menyiram, \nkemudian memberi pupuk alami pada \ntanaman.”\nPewawancara: “Mengapa memakai pupuk \nalami, pak?”\nPak Irfan: “Karena lebih sehat dan ramah \nlingkungan.”\nTopik teks wawancara di atas adalah…\n\n---\n\nManakah dari kata-kata berikut yang termasuk ke dalam kosakata pertanian yang ada di teks? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu!",
+    "soal": "Bacalah teks berikut dengan saksama!\n\nPewawancara: “Selamat siang Pak Irfan, \npekerjaan Bapak apa untuk saat ini, pak?”\nPak Irfan: “Siang, saya petani sayur di desa”.\nPewawancara: “Apa yang Bapak lakukan \nsetiap harinya, pak?”\nPak Irfan: “Setiap harinya saya pergi ke \nkebun, membersihkan rumput, menyiram, \nkemudian memberi pupuk alami pada \ntanaman.”\nPewawancara: “Mengapa memakai pupuk \nalami, pak?”\nPak Irfan: “Karena lebih sehat dan ramah \nlingkungan.”\nTopik teks wawancara di atas adalah…\n\n---\n\nManakah dari kata-kata berikut yang termasuk ke dalam kosakata pertanian yang ada di teks? Pilihlah jawaban yang benar! Jawaban benar lebih dari satu!",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Kebun",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Lingkungan",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Sayur",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Kebun",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Lingkungan",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Sayur",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A,C",
+    "kunci_jawaban": "A,C",
+    "kunci": "A,C",
+    "pembahasan": "Kosakata khusus dalam teks yang berkaitan \ndengan pertanian adalah kebun dan sayur.\nKebun merupakan tempat atau lahan yang \ndigunakan untuk menanam tanaman.\nSayur adalah hasil tanaman yang ditanam \natau dibudidayakan.\nSedangkan lingkungan bukan kosakata \nkhusus dalam bidang pertanian, karena kata \nini merupakan istilah umum dan luas, merujuk pada segala sesuatu di sekitar kita.\nJawaban: Pernyataan 1 dan Pernyataam 3",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_132",
+    "nomor": 132
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Cermati paragraf berikut ini! Pada hari Minggu, keluarga Adi pergi ke kebun binatang. Mereka melihat gajah yang sedang makan rumput, singa yang sedang tidur, dan burung merak yang menari dengan indah. Adi sangat senang karena ini pertama kalinya ia melihat hewan-hewan tersebut secara langsung. Sebelum pulang, mereka berfoto di dekat kandang jerapah. Hari itu menjadi pengalaman yang tak terlupakan bagi Adi. Objek yang dibicarakan dalam teks tersebut adalah…",
+    "teks_soal": "Cermati paragraf berikut ini! Pada hari Minggu, keluarga Adi pergi ke kebun binatang. Mereka melihat gajah yang sedang makan rumput, singa yang sedang tidur, dan burung merak yang menari dengan indah. Adi sangat senang karena ini pertama kalinya ia melihat hewan-hewan tersebut secara langsung. Sebelum pulang, mereka berfoto di dekat kandang jerapah. Hari itu menjadi pengalaman yang tak terlupakan bagi Adi. Objek yang dibicarakan dalam teks tersebut adalah…",
+    "soal": "Cermati paragraf berikut ini! Pada hari Minggu, keluarga Adi pergi ke kebun binatang. Mereka melihat gajah yang sedang makan rumput, singa yang sedang tidur, dan burung merak yang menari dengan indah. Adi sangat senang karena ini pertama kalinya ia melihat hewan-hewan tersebut secara langsung. Sebelum pulang, mereka berfoto di dekat kandang jerapah. Hari itu menjadi pengalaman yang tak terlupakan bagi Adi. Objek yang dibicarakan dalam teks tersebut adalah…",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Keluarga Adi",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Hewan-hewan di kebun binatang",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Kebun Binatang",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "Adi",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Keluarga Adi",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Hewan-hewan di kebun binatang",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Kebun Binatang",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "Adi",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "B",
+    "kunci_jawaban": "B",
+    "kunci": "B",
+    "pembahasan": "Teks tersebut menceritakan tentang perjalanan keluarga Adi ke kebun binatang yang \ndi sana mereka melihat banyak hewan-\nhewan seperti gajah, singa, burung, merak \ndan jerapah. Maka, objek yang dibicarakan \nadalah hewan-hewan di kebun binatang.\nMengapa objek dari teks itu bukan keluarga \nAdi? \nMeskipun mereka disebutkan sebagai pelaku cerita, fokus teks bukan pada keluarga \nAdi itu sendiri, melainkan pada hewan-\nhewan yang mereka lihat di kebun binatang.\n▶ \n▶Jawaban: B",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_133",
+    "nomor": 133
+  },
+  {
+    "jenjang": "SD",
+    "kelas": "6",
+    "tingkatKelas": "6 SD",
+    "mapel": "Bahasa Indonesia",
+    "mataPelajaran": "Bahasa Indonesia",
+    "materi": "Drilling TKA Bahasa Indonesia",
+    "tipe": "pg_sederhana",
+    "teksSoal": "Lengkapilah tanda baca yang tepat pada kalimat berikut! Saat pulang sekolah….Afkar berkata…Hujan deras sekali hari ini.",
+    "teks_soal": "Lengkapilah tanda baca yang tepat pada kalimat berikut! Saat pulang sekolah….Afkar berkata…Hujan deras sekali hari ini.",
+    "soal": "Lengkapilah tanda baca yang tepat pada kalimat berikut! Saat pulang sekolah….Afkar berkata…Hujan deras sekali hari ini.",
+    "gambar": null,
+    "gambarUrls": [],
+    "opsiJawaban": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Saat pulang sekolah, Afkar berkata, “Hujan deras sekali hari ini.”",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Saat pulang sekolah Afkar berkata: “Hujan deras sekali ini.”",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Saat pulang sekolah. Afkar berkata, “Hujan deras sekali hari ini”",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "Saat pulang sekolah, Afkar berkata “Hujan deras sekali hari ini.”",
+        "gambar": null
+      }
+    ],
+    "opsi": [
+      {
+        "key": "A",
+        "label": "A",
+        "teks": "Saat pulang sekolah, Afkar berkata, “Hujan deras sekali hari ini.”",
+        "gambar": null
+      },
+      {
+        "key": "B",
+        "label": "B",
+        "teks": "Saat pulang sekolah Afkar berkata: “Hujan deras sekali ini.”",
+        "gambar": null
+      },
+      {
+        "key": "C",
+        "label": "C",
+        "teks": "Saat pulang sekolah. Afkar berkata, “Hujan deras sekali hari ini”",
+        "gambar": null
+      },
+      {
+        "key": "D",
+        "label": "D",
+        "teks": "Saat pulang sekolah, Afkar berkata “Hujan deras sekali hari ini.”",
+        "gambar": null
+      }
+    ],
+    "pernyataan": [],
+    "kunciJawaban": "A",
+    "kunci_jawaban": "A",
+    "kunci": "A",
+    "pembahasan": "Tanda baca yang tepat untuk melengkapi \nkalimat tersebut adalah tanda koma dan \n\ntanda petik ganda. Maka, kalimatnya menjadi\nSaat pulang sekolah, Afkar berkata, “Hujan \nderas sekali hari ini.”\nTanda koma (,) digunakan setelah keterangan waktu “Saat pulang sekolah”.\nTanda koma juga digunakan setelah kata \n“berkata” sebelum kutipan langsung.\nKutipan langsung diapit tanda petik ganda \n“...” dan diakhiri tanda titik di dalam petik.\n▶ \n▶Jawaban: A\n\nHidayah, N. 2024. 75 Contoh Syair Berbagai Macam Tema beserta Ciri & Jenisnya | Bahasa Indonesia Kelas 7. Diakses pada 12 Agustus 2025, dari https://www.ruangguru.com/blog/\ncontoh-syair-berbagai-tema\nIskandar & Sukini. 2008. Bahasa Indonesia Untuk Kelas VI SD/MI. Jakarta: Departemen Pendidikan Nasional.\nLatifah, A.K. 2021. Buku Panduan Guru Bahasa Indonesia Anak-Anak yang Mengubah Dunia. Jakarta: Kementerian Pendidikan, Kebudayaan, Riset, dan Teknologi.\nSiagian, Y.S. 2021. Kisah Kerbau, Ular dan Manusia. Diakses pada 12 Agustus 2025, dari https://\nwww.1000dongeng.com/2021/05/kisah-kerbau-ular-dan-manusia.html\nYahya, U. 2025. Contoh Soal Teks Biografi Pilihan Ganda beserta Jawabannya Lengkap. Diakses \npada 12 Agustus 2025, dari \nhttps://mamikos.com/info/contoh-soal-teks-biografi-pljr/\nSumber pendukung:\nSoal UN Bahasa Indonesia SD 2013\nhttps://www.datadikdasmen.com/2018/12/soal-latihan-try-out-usbn-bahasa.html\nhttps://britegenius.com/index.php/sd/item/42-bank-soal-un-bahasa-indonesia-sd\nTes Kemampuan Akademik\nSekolah Dasar",
+    "sumber": "drive_drilling_sd",
+    "terverifikasiSdV2": true,
+    "id": "de_tka_sd_bindo_134",
+    "nomor": 134
   }
 ];

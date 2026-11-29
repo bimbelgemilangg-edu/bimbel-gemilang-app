@@ -392,15 +392,87 @@ export function getDaftarUnitJalurUjian(jenjang = 'SMP') {
         polaFokus: 'Subtes Murni TKA Bahasa Indonesia SD — Paket 5 (Pemantapan)',
         durasiMenit: 25,
         jumlahSoal: 15,
+        passingGrade: 75,
+        xpReward: 260,
+        icon: 'BookOpen',
+        posisiAlign: 'left',
+        deskripsi: 'Latihan real TKA Bahasa Indonesia SD Paket 5 (15 soal murni Literasi, 25 menit) menuju nilai terbaik!',
+      },
+      {
+        id: 'jalur-ai-sd-u11',
+        unitNomor: 11,
+        judul: 'Pos 11: Try Out TKA Matematika — Paket 6 (TPM Provinsi)',
+        subjudul: '15 Soal Subtes Matematika SD Standar TPM Provinsi (Pecahan, Himpunan & Ruang)',
+        tipe: 'unit',
+        mapel: 'TKA Matematika SD',
+        subtesKode: 'MTK',
+        kategoriSubtes: 'Matematika',
+        polaFokus: 'Subtes Murni TKA Matematika SD — Paket 6 (TPM Provinsi)',
+        durasiMenit: 25,
+        jumlahSoal: 15,
         passingGrade: 80,
         xpReward: 280,
+        icon: 'Sparkles',
+        posisiAlign: 'right',
+        deskripsi: 'Latihan real TKA Matematika SD Paket 6 dari bank soal TPM Provinsi terpilih (15 soal murni Matematika)!',
+      },
+      {
+        id: 'jalur-ai-sd-u12',
+        unitNomor: 12,
+        judul: 'Pos 12: Try Out TKA Bahasa Indonesia — Paket 6 (Drilling HOTS)',
+        subjudul: '15 Soal Subtes Bahasa Indonesia SD Drilling Pemantapan (Sastra, Pidato & EYD)',
+        tipe: 'unit',
+        mapel: 'TKA Bahasa Indonesia SD',
+        subtesKode: 'BINDO',
+        kategoriSubtes: 'Bahasa Indonesia',
+        polaFokus: 'Subtes Murni TKA Bahasa Indonesia SD — Paket 6 (Drilling)',
+        durasiMenit: 25,
+        jumlahSoal: 15,
+        passingGrade: 80,
+        xpReward: 300,
+        icon: 'Award',
+        posisiAlign: 'left',
+        deskripsi: 'Latihan real TKA Bahasa Indonesia SD Paket 6 berstandar Drilling Nasional (15 soal murni Literasi)!',
+      },
+      {
+        id: 'jalur-ai-sd-u13',
+        unitNomor: 13,
+        judul: 'Pos 13: Try Out TKA Matematika — Paket 7 (Gladi Akhir)',
+        subjudul: '15 Soal Subtes Matematika SD Gladi Bersih Akhir Lintas Elemen',
+        tipe: 'unit',
+        mapel: 'TKA Matematika SD',
+        subtesKode: 'MTK',
+        kategoriSubtes: 'Matematika',
+        polaFokus: 'Subtes Murni TKA Matematika SD — Paket 7 (Gladi Akhir)',
+        durasiMenit: 25,
+        jumlahSoal: 15,
+        passingGrade: 80,
+        xpReward: 320,
+        icon: 'Award',
+        posisiAlign: 'right',
+        deskripsi: 'Gladi akhir TKA Matematika SD Paket 7 (15 soal murni Numerasi tingkat lanjut) sebelum tryout akbar!',
+      },
+      {
+        id: 'jalur-ai-sd-u14',
+        unitNomor: 14,
+        judul: 'Pos 14: Try Out TKA Bahasa Indonesia — Paket 7 (Gladi Akhir)',
+        subjudul: '15 Soal Subtes Bahasa Indonesia SD Gladi Bersih Evaluasi Kritis & Kaidah',
+        tipe: 'unit',
+        mapel: 'TKA Bahasa Indonesia SD',
+        subtesKode: 'BINDO',
+        kategoriSubtes: 'Bahasa Indonesia',
+        polaFokus: 'Subtes Murni TKA Bahasa Indonesia SD — Paket 7 (Gladi Akhir)',
+        durasiMenit: 25,
+        jumlahSoal: 15,
+        passingGrade: 85,
+        xpReward: 350,
         icon: 'Trophy',
         posisiAlign: 'left',
-        deskripsi: 'Tantangan puncak real TKA Bahasa Indonesia SD Paket 5 (15 soal murni Literasi, 25 menit) menuju nilai terbaik!',
+        deskripsi: 'Puncak pendakian TKA Bahasa Indonesia SD Paket 7 (15 soal murni Literasi) menuju SMP Favorit!',
       },
       {
         id: 'jalur-ai-sd-review',
-        unitNomor: 11,
+        unitNomor: 15,
         judul: 'Radar Diagnosa TKA SD & Evaluasi Kesiapan',
         subjudul: 'Breakdown Penguasaan Numerasi vs Literasi Kelas 6',
         tipe: 'review',
@@ -753,13 +825,49 @@ export function getDaftarUnitJalurUjian(jenjang = 'SMP') {
       jumlahSoal: 15,
       passingGrade: 80,
       xpReward: 280,
+      icon: 'BookOpen',
+      posisiAlign: 'left',
+      deskripsi: 'Latihan real TKA Bahasa Indonesia SMP Paket 5 (15 soal murni Literasi HOTS, 25 menit).',
+    },
+    {
+      id: 'jalur-ai-smp-u11',
+      unitNomor: 11,
+      judul: 'Pos 11: Try Out TKA Matematika — Paket 6 (Gladi Akhir)',
+      subjudul: '15 Soal Subtes Matematika SMP Gladi Bersih Akhir Lintas Elemen',
+      tipe: 'unit',
+      mapel: 'TKA Matematika',
+      subtesKode: 'MTK',
+      kategoriSubtes: 'Matematika',
+      polaFokus: 'Subtes Murni TKA Matematika SMP — Paket 6 (Gladi Akhir)',
+      durasiMenit: 25,
+      jumlahSoal: 15,
+      passingGrade: 80,
+      xpReward: 300,
+      icon: 'Award',
+      posisiAlign: 'right',
+      deskripsi: 'Gladi puncak TKA Matematika SMP Paket 6 (15 soal murni Numerasi tingkat lanjut) menuju SMA unggulan!',
+    },
+    {
+      id: 'jalur-ai-smp-u12',
+      unitNomor: 12,
+      judul: 'Pos 12: Try Out TKA Bahasa Indonesia — Paket 6 (Gladi Akhir)',
+      subjudul: '15 Soal Subtes Bahasa Indonesia SMP Gladi Evaluasi Kritis & Kebahasaan',
+      tipe: 'unit',
+      mapel: 'TKA Bahasa Indonesia',
+      subtesKode: 'BINDO',
+      kategoriSubtes: 'Bahasa Indonesia',
+      polaFokus: 'Subtes Murni TKA Bahasa Indonesia SMP — Paket 6 (Gladi Akhir)',
+      durasiMenit: 25,
+      jumlahSoal: 15,
+      passingGrade: 85,
+      xpReward: 340,
       icon: 'Trophy',
       posisiAlign: 'left',
-      deskripsi: 'Tantangan puncak real TKA Bahasa Indonesia SMP Paket 5 (15 soal murni Literasi HOTS, 25 menit) menuju SMA unggulan!',
+      deskripsi: 'Puncak pendakian TKA Bahasa Indonesia SMP Paket 6 (15 soal murni Literasi HOTS) menuju SMA unggulan!',
     },
     {
       id: 'jalur-ai-smp-review',
-      unitNomor: 11,
+      unitNomor: 13,
       judul: 'Radar Diagnosa TKA SMP & Evaluasi Kelulusan',
       subjudul: 'Breakdown Penguasaan Matematika vs Bahasa Indonesia',
       tipe: 'review',
@@ -859,8 +967,12 @@ export function getSoalPresetUnitRoadmap(jenjang = 'SMP', unitNomor = 1, targetJ
     if (unitNomor === 6) return indo.slice(30, 30 + targetJumlah); // Pos 6: BINDO Paket 3 (15 Soal)
     if (unitNomor === 7) return mtk.slice(45, 45 + targetJumlah);  // Pos 7: MTK Paket 4 HOTS (15 Soal)
     if (unitNomor === 8) return indo.slice(45, 45 + targetJumlah); // Pos 8: BINDO Paket 4 HOTS (15 Soal)
-    if (unitNomor === 9) return mtk.slice(60, 60 + targetJumlah);  // Pos 9: MTK Paket 5 Pemantapan (15 Soal)
+    if (unitNomor === 9) return mtk.slice(60, 60 + targetJumlah);   // Pos 9: MTK Paket 5 Pemantapan (15 Soal)
     if (unitNomor === 10) return indo.slice(60, 60 + targetJumlah); // Pos 10: BINDO Paket 5 Pemantapan (15 Soal)
+    if (unitNomor === 11) return mtk.slice(75, 75 + targetJumlah);  // Pos 11: MTK Paket 6 TPM Provinsi (15 Soal)
+    if (unitNomor === 12) return indo.slice(75, 75 + targetJumlah); // Pos 12: BINDO Paket 6 Drilling (15 Soal)
+    if (unitNomor === 13) return mtk.slice(90, 90 + targetJumlah);  // Pos 13: MTK Paket 7 Gladi Akhir (15 Soal)
+    if (unitNomor === 14) return indo.slice(90, 90 + targetJumlah); // Pos 14: BINDO Paket 7 Gladi Akhir (15 Soal)
     return mtk.slice(0, targetJumlah);
   }
 
@@ -907,6 +1019,8 @@ export function getSoalPresetUnitRoadmap(jenjang = 'SMP', unitNomor = 1, targetJ
   if (unitNomor === 8) return indoSmpB.slice(15, 15 + targetJumlah);     // Pos 8: BINDO Paket 4 HOTS (15 Soal)
   if (unitNomor === 9) return mtkSmpA.slice(15, 15 + targetJumlah);      // Pos 9: MTK Paket 5 Pemantapan (15 Soal)
   if (unitNomor === 10) return indoSmpB.slice(30, 30 + targetJumlah);    // Pos 10: BINDO Paket 5 Pemantapan (15 Soal)
+  if (unitNomor === 11) return mtkSmpA.slice(30, 30 + targetJumlah);     // Pos 11: MTK Paket 6 Gladi Akhir (15 Soal)
+  if (unitNomor === 12) return indoSmpB.slice(45, 45 + targetJumlah);    // Pos 12: BINDO Paket 6 Gladi Akhir (15 Soal)
 
   return mtkSmpB.slice(0, targetJumlah);
 }
@@ -960,11 +1074,11 @@ export async function pastikanPaketUnitTersedia(db, unit, jenjang = 'SMP') {
       return Array.isArray(ops) && ops.length >= 4 && Boolean(kunciStr);
     };
 
-    // Gunakan cache Firestore HANYA jika presetVersion >= 7 (dan sdBankVersion >= 2 untuk SD), durasi valid, dan seluruh soal lulus validasi
+    // Gunakan cache Firestore HANYA jika presetVersion >= 8 (dan sdBankVersion >= 2 untuk SD), durasi valid, dan seluruh soal lulus validasi
     if (snap.exists()) {
       const dataAda = snap.data();
       const daftarAda = Array.isArray(dataAda.daftarSoal) ? dataAda.daftarSoal : [];
-      const versiValid = Number(dataAda.presetVersion || 0) >= 7;
+      const versiValid = Number(dataAda.presetVersion || 0) >= 8;
       const sdVersionValid = !isSdMode || Number(dataAda.sdBankVersion || 0) >= 2;
       const durasiValid = Number(dataAda.durasiTotalMenit || dataAda.durasiMenit || 0) > 0;
       const semuaSoalValid = daftarAda.length === unit.jumlahSoal && daftarAda.length > 0 && daftarAda.every(isSoalValid);
@@ -994,7 +1108,7 @@ export async function pastikanPaketUnitTersedia(db, unit, jenjang = 'SMP') {
       modeTimer: 'total',
       durasiMenit: durasiFinal,
       durasiTotalMenit: durasiFinal,
-      presetVersion: 7,
+      presetVersion: 8,
       ...(isSdMode ? { sdBankVersion: 2 } : {}),
       status: 'aktif',
       otomatis: false,
