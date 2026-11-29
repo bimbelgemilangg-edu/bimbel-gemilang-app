@@ -441,9 +441,47 @@ export default function JalurUjianAiPage() {
     return hitungProgresiJalur(daftarUnit, sesiList);
   }, [daftarUnit, sesiList]);
 
+  const isAkunUjiCoba = useMemo(() => {
+    const sid = String(studentId || profil?.studentId || '').toUpperCase();
+    return sid.startsWith('TRL-');
+  }, [studentId, profil?.studentId]);
+
   const kuotaPendakian = useMemo(() => {
+    if (isAkunUjiCoba) {
+      return {
+        terpakai: 0,
+        maksimal: 99,
+        sisa: 99,
+        terkunciMingguIni: false,
+        sisaHariReset: 0,
+        labelReset: 'Bebas Kuota (Akun Uji Coba)',
+      };
+    }
     return hitungKuotaPendakianMingguIni(sesiList, daftarUnit);
-  }, [sesiList, daftarUnit]);
+  }, [sesiList, daftarUnit, isAkunUjiCoba]);
+
+  const [sedangResetUjiCoba, setSedangResetUjiCoba] = useState(false);
+  const handleResetUjiCobaPendakian = useCallback(async () => {
+    if (!isAkunUjiCoba || sedangResetUjiCoba) return;
+    setSedangResetUjiCoba(true);
+    try {
+      const unitIdSet = new Set((daftarUnit || []).map((u) => u.id));
+      const sesiTerkait = (sesiList || []).filter((s) => (
+        Boolean(s.jalurUjianAi) || unitIdSet.has(s.paketId) || unitIdSet.has(s.unitId) || unitIdSet.has(s.tryoutId)
+      ));
+      await Promise.all(
+        sesiTerkait.map((s) => (s.id ? deleteDoc(doc(db, 'tryout_sesi', s.id)).catch(() => null) : Promise.resolve()))
+      );
+      setSesiList((prev) => prev.filter((s) => !sesiTerkait.some((r) => r.id === s.id)));
+      setUnitTerpilih(null);
+      setPesanError('');
+    } catch (err) {
+      console.error('Gagal reset uji coba pendakian:', err);
+      setPesanError('Gagal mereset progres uji coba. Coba muat ulang halaman.');
+    } finally {
+      setSedangResetUjiCoba(false);
+    }
+  }, [isAkunUjiCoba, sedangResetUjiCoba, daftarUnit, sesiList]);
 
   // 3b. Muat posisi Pos pendakian teman sejenjang (bubble foto teman di Peta Gunung)
   useEffect(() => {
@@ -1961,17 +1999,59 @@ export default function JalurUjianAiPage() {
       {/* TAB 2: PETA GUNUNG PENDAKIAN (DENGAN BUBBLE TEMAN & KUOTA MINGGUAN)  */}
       {/* ==================================================================== */}
       {tabTampilan === 'ekspedisi_jalur' && (
-        <PetaGunungPendakian
-          unitList={unitList}
-          persentaseSelesai={persentaseSelesai}
-          kuotaPendakian={kuotaPendakian}
-          temanPerPos={temanPendakian.perPos}
-          temanList={temanPendakian.temanList}
-          profilSaya={profil}
-          isSmp={isSmp}
-          isSd={isSd}
-          onKlikUnit={handleKlikUnit}
-        />
+        <>
+          {isAkunUjiCoba && (
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              flexWrap: 'wrap',
+              padding: '10px 14px',
+              marginBottom: 12,
+              borderRadius: 12,
+              background: 'linear-gradient(90deg, #eff6ff, #f0fdf4)',
+              border: '1px solid #bfdbfe',
+            }}>
+              <div style={{ fontSize: 12.5, color: '#1e3a8a', fontWeight: 600 }}>
+                🧪 <strong>Mode Uji Coba ({studentId || profil?.studentId}):</strong> Kuota mingguan dibuka bebas agar bisa tes semua Pos kapan saja.
+              </div>
+              <button
+                type="button"
+                disabled={sedangResetUjiCoba}
+                onClick={handleResetUjiCobaPendakian}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '7px 13px',
+                  borderRadius: 8,
+                  border: '1px solid #1d4ed8',
+                  background: '#2563eb',
+                  color: '#ffffff',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: sedangResetUjiCoba ? 'wait' : 'pointer',
+                  opacity: sedangResetUjiCoba ? 0.65 : 1,
+                }}
+              >
+                <RotateCcw size={14} />
+                <span>{sedangResetUjiCoba ? 'Mereset...' : 'Reset Uji Coba ke Pos 1'}</span>
+              </button>
+            </div>
+          )}
+          <PetaGunungPendakian
+            unitList={unitList}
+            persentaseSelesai={persentaseSelesai}
+            kuotaPendakian={kuotaPendakian}
+            temanPerPos={temanPendakian.perPos}
+            temanList={temanPendakian.temanList}
+            profilSaya={profil}
+            isSmp={isSmp}
+            isSd={isSd}
+            onKlikUnit={handleKlikUnit}
+          />
+        </>
       )}
 
       {/* ==================================================================== */}
