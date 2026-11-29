@@ -15,7 +15,7 @@
 
 import { SUBTES_RESMI_UTBK_2026, SOAL_PRESET_UTBK } from './utbk2026KatkielData.js';
 import { SESI_RESMI_TKA_2026 } from './tka2026DiyData.js';
-import { SOAL_TKA_2026_SD_MTK } from './tka2026SdData.js';
+import { SOAL_TKA_2026_SD_MTK, SOAL_TKA_2026_SD_BINDO } from './tka2026SdData.js';
 
 // Daftar Nama Bulan Bahasa Indonesia
 const BULAN_IND = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -212,6 +212,14 @@ function susunEventRutinSmp() {
       badgeKategori: 'TKA SMP',
       token: 'TKASMP-5',
     },
+    // FEBRUARI 2027: TKA SMP
+    {
+      tglIso: '2027-02-13',
+      judul: 'Simulasi Akbar TKA SMP 2027 — Seri Februari',
+      subjudul: 'Gladi akbar pemantapan Numerasi & Literasi Membaca menjelang ujian sekolah',
+      badgeKategori: 'TKA SMP',
+      token: 'TKASMP-6',
+    },
   ];
 
   return masterJadwalPerBulan.map((item) => {
@@ -278,6 +286,8 @@ function susunEventRutinSd() {
       subjudul: 'Simulasi resmi Tes Kemampuan Akademik SD menuju SMP Favorit (Literasi & Numerasi)',
       badgeKategori: 'TKA SD',
       token: 'TKASD-1',
+      offsetMtk: 0,
+      offsetBind: 0,
     },
     {
       tglIso: '2026-11-28',
@@ -285,26 +295,70 @@ function susunEventRutinSd() {
       subjudul: 'Latihan penguasaan konsep pecahan, bilangan bulat, dan pemahaman bacaan',
       badgeKategori: 'TKA SD',
       token: 'TKASD-2',
+      offsetMtk: 18,
+      offsetBind: 20,
     },
     {
       tglIso: '2026-12-12',
       judul: 'Tryout Akbar TKA SD — Seri Desember 2026',
-      subjudul: 'Simulasi evaluasi akhir semester menuju SMP Unggulan impian',
+      subjudul: 'Simulasi evaluasi akhir semester menuju SMP Unggulan impian (60 Soal Resmi)',
       badgeKategori: 'TKA SD',
       token: 'TKASD-3',
+      offsetMtk: 30,
+      offsetBind: 30,
+    },
+    {
+      tglIso: '2027-01-16',
+      judul: 'Tryout Bulanan TKA SD — Seri Januari 2027',
+      subjudul: 'Pemantapan numerasi geometri/data dan literasi inferensial kelas 6 SD',
+      badgeKategori: 'TKA SD',
+      token: 'TKASD-4',
+      offsetMtk: 45,
+      offsetBind: 45,
+    },
+    {
+      tglIso: '2027-02-13',
+      judul: 'Tryout Bulanan TKA SD — Seri Februari 2027',
+      subjudul: 'Gladi bersih akbar TKA SD: 30 Soal Numerasi + 30 Soal Literasi Bahasa Indonesia',
+      badgeKategori: 'TKA SD',
+      token: 'TKASD-5',
+      offsetMtk: 54,
+      offsetBind: 60,
     },
   ];
 
+  const mtkPool = Array.isArray(SOAL_TKA_2026_SD_MTK) ? SOAL_TKA_2026_SD_MTK : [];
+  const bindoPool = Array.isArray(SOAL_TKA_2026_SD_BINDO) ? SOAL_TKA_2026_SD_BINDO : [];
+
+  const ambilRotasi = (arr, start, jumlah) => {
+    if (arr.length === 0) return [];
+    const out = [];
+    for (let i = 0; i < Math.min(jumlah, arr.length); i++) {
+      out.push(arr[(start + i) % arr.length]);
+    }
+    return out;
+  };
+
   return masterJadwalPerBulan.map((item) => {
     const id = `event_tka_sd_${item.tglIso.replace(/-/g, '_')}`;
-    const soalListSd = Array.isArray(SOAL_TKA_2026_SD_MTK) ? SOAL_TKA_2026_SD_MTK : [];
+    const soalMtk = ambilRotasi(mtkPool, item.offsetMtk || 0, 30);
+    const soalBind = ambilRotasi(bindoPool, item.offsetBind || 0, 30);
+    const gabungan = [...soalMtk, ...soalBind];
+
     const subtesSd = [
       {
         id: 'subtes_tka_sd_numerasi',
         nama: 'Matematika & Numerasi SD',
-        durasiMenit: 60,
-        jumlahSoal: Math.max(soalListSd.length, 30),
-        soal: soalListSd,
+        durasiMenit: 45,
+        jumlahSoal: soalMtk.length,
+        soal: soalMtk,
+      },
+      {
+        id: 'subtes_tka_sd_literasi',
+        nama: 'Bahasa Indonesia & Literasi SD',
+        durasiMenit: 45,
+        jumlahSoal: soalBind.length,
+        soal: soalBind,
       },
     ];
 
@@ -320,17 +374,18 @@ function susunEventRutinSd() {
       hariFormatted: formatTanggalInd(item.tglIso),
       jamMulai: '08:00',
       jamSelesai: '23:59 WIB',
-      durasiMenit: 60,
-      totalSoal: soalListSd.length || 30,
+      durasiMenit: 90,
+      totalSoal: gabungan.length,
       sistemSkor: 'Standar Nilai Akademik SD (Skala 100)',
       token: item.token,
       tokenAktif: true,
       maksimalPelanggaran: 3,
       wajibKamera: false,
       subtes: subtesSd,
-      daftarSoal: soalListSd,
+      daftarSoal: gabungan,
       daftarSubtes: [
-        { nama: 'Matematika & Numerasi SD', jumlahSoal: soalListSd.length || 30, durasiMenit: 60 },
+        { nama: 'Matematika & Numerasi SD', jumlahSoal: soalMtk.length, durasiMenit: 45 },
+        { nama: 'Bahasa Indonesia & Literasi SD', jumlahSoal: soalBind.length, durasiMenit: 45 },
       ],
       tentorPendamping: 'Tim Akademik Bimbel Gemilang & Tentor Pengajar SD',
       liveReviewJadwal: `${formatTanggalInd(item.tglIso)} • 16:00 - 17:00 WIB via Google Meet`,

@@ -1111,8 +1111,104 @@ export function tentukanBabDanTopik(subtesKode, item, jenjang = 'SMP') {
   ).toLowerCase();
 
   const sk = String(subtesKode || '').toUpperCase();
+  const jenj = String(jenjang || '').toUpperCase();
 
-  // === TKA SMP ===
+  // === KHUSUS TKA SD (KELAS 6 / FASE C) ===
+  if (jenj.includes('SD')) {
+    if (sk === 'MTK') {
+      // Bab 4: Pengolahan Data, Piktogram, Tabel & Diagram
+      if (
+        teks.includes('piktogram') || teks.includes('diagram batang') || teks.includes('diagram lingkaran') ||
+        teks.includes('diagram garis') || teks.includes('tabel frekuensi') || teks.includes('rata-rata') ||
+        teks.includes('mean') || teks.includes('median') || teks.includes('modus') ||
+        teks.includes('statistika') || teks.includes('ekstrakurikuler') || teks.includes('pengunjung perpustakaan') ||
+        teks.includes('curah hujan') || teks.includes('panen sayur') || teks.includes('data berikut')
+      ) {
+        return { babNomor: 4, namaBab: 'Bab 4 · Pengolahan Data, Piktogram, Tabel & Diagram', ringkas: 'Bab 4: Pengolahan Data' };
+      }
+
+      // Bab 3: Geometri & Pengukuran (Bangun Datar, Bangun Ruang, Satuan, Waktu & Volume)
+      if (
+        teks.includes('geometri') || teks.includes('pengukuran') || teks.includes('bangun datar') ||
+        teks.includes('bangun ruang') || teks.includes('segitiga') || teks.includes('segi enam') ||
+        teks.includes('segi banyak') || teks.includes('persegi') || teks.includes('keliling') ||
+        teks.includes('luas') || teks.includes('kubus') || teks.includes('balok') ||
+        teks.includes('jaring-jaring') || teks.includes('rusuk') || teks.includes('volume') ||
+        teks.includes('tandon') || teks.includes('sudut') || teks.includes('jam dinding') ||
+        teks.includes('satuan') || teks.includes('meter') || teks.includes('centimeter') ||
+        teks.includes('liter') || teks.includes('kilogram') || teks.includes('kecepatan') ||
+        teks.includes('debit') || teks.includes('jarak') || teks.includes('pukul')
+      ) {
+        return { babNomor: 3, namaBab: 'Bab 3 · Geometri & Pengukuran (Bangun Datar, Ruang & Waktu)', ringkas: 'Bab 3: Geometri & Pengukuran' };
+      }
+
+      // Bab 2: Operasi Hitung, FPB, KPK & Soal Cerita Kontekstual
+      if (
+        teks.includes('fpb') || teks.includes('kpk') || teks.includes('faktor persekutuan') ||
+        teks.includes('kelipatan persekutuan') || teks.includes('kelipatan') || teks.includes('dus ') ||
+        teks.includes('kardus') || teks.includes('kantong') || teks.includes('bungkus') ||
+        teks.includes('bingkisan') || teks.includes('bersamaan') || teks.includes('kabataku') ||
+        teks.includes('operasi hitung') || teks.includes('keuntungan') || teks.includes('diskon') ||
+        teks.includes('potongan harga') || teks.includes('belanja') || teks.includes('harga') ||
+        teks.includes('rata per') || teks.includes('selisih') || teks.includes('masing-masing')
+      ) {
+        return { babNomor: 2, namaBab: 'Bab 2 · Operasi Hitung, FPB, KPK & Masalah Kontekstual', ringkas: 'Bab 2: Operasi, FPB & KPK' };
+      }
+
+      // Bab 1: Bilangan Cacah, Pecahan, Desimal, Persen & Perbandingan
+      return { babNomor: 1, namaBab: 'Bab 1 · Bilangan Cacah, Pecahan, Desimal & Persen', ringkas: 'Bab 1: Bilangan & Pecahan' };
+    }
+
+    if (sk === 'BIN') {
+      const mat = String(item.materi || '').toLowerCase();
+      // Hormati kategori elemen TKA SD jika sudah eksplisit di metadata materi
+      if (mat.includes('pemahaman inferensial') || mat.includes('inferensial')) {
+        return { babNomor: 2, namaBab: 'Bab 2 · Pemahaman Inferensial (Ide Pokok, Makna Kata & Simpulan)', ringkas: 'Bab 2: Pemahaman Inferensial' };
+      }
+      if (mat.includes('evaluasi') || mat.includes('apresiasi')) {
+        return { babNomor: 4, namaBab: 'Bab 4 · Evaluasi Bacaan, Apresiasi & Kaidah Bahasa', ringkas: 'Bab 4: Evaluasi & Apresiasi' };
+      }
+      if (mat.includes('pemahaman tekstual') || mat.includes('tekstual')) {
+        if (teks.includes('fabel') || teks.includes('puisi')) {
+          return { babNomor: 3, namaBab: 'Bab 3 · Teks Fiksi, Fabel & Puisi Anak (Tokoh & Amanat)', ringkas: 'Bab 3: Teks Fiksi & Sastra' };
+        }
+        return { babNomor: 1, namaBab: 'Bab 1 · Pemahaman Tekstual (Informasi Tersurat & Fakta Teks)', ringkas: 'Bab 1: Pemahaman Tekstual' };
+      }
+
+      // Bab 3: Teks Fiksi, Fabel & Puisi Anak
+      if (
+        teks.includes('fabel') || teks.includes('dongeng') || teks.includes('puisi') ||
+        teks.includes('watak') || teks.includes('amanat') || teks.includes('kunang') ||
+        teks.includes('konflik') || teks.includes('latar') || teks.includes('alur')
+      ) {
+        return { babNomor: 3, namaBab: 'Bab 3 · Teks Fiksi, Fabel & Puisi Anak (Tokoh & Amanat)', ringkas: 'Bab 3: Teks Fiksi & Sastra' };
+      }
+
+      // Bab 4: Evaluasi Teks, Fakta-Opini & Kaidah Bahasa
+      if (
+        teks.includes('evaluasi') || teks.includes('apresiasi') || teks.includes('opini') ||
+        teks.includes('fakta dan opini') || teks.includes('sikap') || teks.includes('relevansi') ||
+        teks.includes('kalimat efektif') || teks.includes('eyd') || teks.includes('tanda baca') ||
+        teks.includes('tanggapan')
+      ) {
+        return { babNomor: 4, namaBab: 'Bab 4 · Evaluasi Bacaan, Apresiasi & Kaidah Bahasa', ringkas: 'Bab 4: Evaluasi & Apresiasi' };
+      }
+
+      // Bab 2: Pemahaman Inferensial (Ide Pokok, Simpulan & Makna Kata)
+      if (
+        teks.includes('inferensial') || teks.includes('ide pokok') || teks.includes('gagasan pokok') ||
+        teks.includes('kalimat utama') || teks.includes('simpulan') || teks.includes('kesimpulan') ||
+        teks.includes('tersirat') || teks.includes('ungkapan') || teks.includes('peribahasa') ||
+        teks.includes('makna kata') || teks.includes('makna istilah') || teks.includes('tujuan penulis')
+      ) {
+        return { babNomor: 2, namaBab: 'Bab 2 · Pemahaman Inferensial (Ide Pokok, Makna Kata & Simpulan)', ringkas: 'Bab 2: Pemahaman Inferensial' };
+      }
+
+      // Bab 1: Pemahaman Tekstual (Informasi Tersurat, Fakta & Urutan Informasi)
+      return { babNomor: 1, namaBab: 'Bab 1 · Pemahaman Tekstual (Informasi Tersurat & Fakta Teks)', ringkas: 'Bab 1: Pemahaman Tekstual' };
+    }
+  }
+
   // === TKA SMP ===
   if (sk === 'MTK') {
     // 1. Data & Peluang (Statistika, Diagram, Modus, Median, Mean, Peluang)
@@ -1512,12 +1608,28 @@ export function susunBankSoalLatihanSd(bankSoalFirestore = []) {
   // 2. Master Dataset TKA SD 2026
   if (Array.isArray(SOAL_TKA_2026_SD_MTK)) {
     SOAL_TKA_2026_SD_MTK.forEach((s) => {
-      tambahSoalUnik({ ...s, jenjang: 'SD', kelas: '6' }, 'MTK', s.materi || 'TKA SD Matematika');
+      const babInfo = tentukanBabDanTopik('MTK', s, 'SD');
+      tambahSoalUnik({
+        ...s,
+        jenjang: 'SD',
+        kelas: '6',
+        babNomor: babInfo.babNomor,
+        namaBab: babInfo.namaBab,
+        ringkasBab: babInfo.ringkas,
+      }, 'MTK', babInfo.namaBab);
     });
   }
   if (Array.isArray(SOAL_TKA_2026_SD_BINDO)) {
     SOAL_TKA_2026_SD_BINDO.forEach((s) => {
-      tambahSoalUnik({ ...s, jenjang: 'SD', kelas: '6' }, 'BIN', s.materi || 'TKA SD Bahasa Indonesia');
+      const babInfo = tentukanBabDanTopik('BIN', s, 'SD');
+      tambahSoalUnik({
+        ...s,
+        jenjang: 'SD',
+        kelas: '6',
+        babNomor: babInfo.babNomor,
+        namaBab: babInfo.namaBab,
+        ringkasBab: babInfo.ringkas,
+      }, 'BIN', babInfo.namaBab);
     });
   }
 
@@ -1780,8 +1892,8 @@ export function getPaketLatihanPerSubtes(subtesKode, ukuranPaket = 10, jenjang =
     });
 
     const totalSoal = soalUnik.length;
-    // Batasi maksimal 2-3 paket terstruktur per bab (10-20 butir soal terbaik per bab)
-    const nPaket = Math.min(3, Math.max(1, Math.ceil(totalSoal / ukuranPaket)));
+    // Tampilkan hingga 10 paket terstruktur per bab (maksimal 100 butir soal per bab) agar siswa leluasa berlatih
+    const nPaket = Math.min(10, Math.max(1, Math.ceil(totalSoal / ukuranPaket)));
     for (let i = 0; i < nPaket; i++) {
       const start = i * ukuranPaket;
       const sliceSoal = soalUnik.slice(start, start + ukuranPaket);

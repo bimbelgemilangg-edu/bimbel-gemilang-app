@@ -194,6 +194,8 @@ export default function JalurUjianAiPage() {
 
   // State untuk AmbisPTN Practice
   const [modeLatihan, setModeLatihan] = useState('Active Recall'); // 'Active Recall' | 'Basic'
+  const [jumlahSoalBebas, setJumlahSoalBebas] = useState(10); // 5 | 10 | 15 | 20
+  const [levelKesulitanBebas, setLevelKesulitanBebas] = useState('campur'); // 'campur' | 'mudah' | 'sedang' | 'sulit'
   const [subtesDetailModal, setSubtesDetailModal] = useState(null); // Subtes yang sedang dibuka rincian paketnya
   const [sesiLatihanAktif, setSesiLatihanAktif] = useState(null); // Sesi player pengerjaan aktif
 
@@ -678,6 +680,36 @@ export default function JalurUjianAiPage() {
       daftarSoal: soalKilat,
       mode: modeLatihan,
       isWeeklyDrill: true,
+    });
+  };
+
+  // Handler Memulai Latihan Bebas Tanpa Kuota (Custom Drill: pilih jumlah soal & level)
+  const handleMulaiLatihanBebas = (overrideSubtesKode = null, overrideJumlah = null) => {
+    const targetKode = overrideSubtesKode || subtesKilatTerpilih;
+    const subtesObj = daftarSubtes.find((s) => s.kode === targetKode) || daftarSubtes[0];
+    const jumlahFinal = overrideJumlah || jumlahSoalBebas || 10;
+    const soalBebas = getSoalLatihanKilat(
+      subtesObj.kode,
+      jumlahFinal,
+      levelKesulitanBebas,
+      targetJenjang?.jenjang || 'SMA',
+      bankSoalFirestore,
+    );
+    if (!soalBebas || soalBebas.length === 0) {
+      alert('Soal latihan untuk subtes ini sedang disiapkan.');
+      return;
+    }
+
+    const labelLevel = levelKesulitanBebas === 'campur' ? 'Campur' : levelKesulitanBebas === 'sulit' ? 'HOTS/Sulit' : levelKesulitanBebas === 'sedang' ? 'Sedang' : 'Dasar';
+    setSesiLatihanAktif({
+      subtes: subtesObj,
+      paket: {
+        id: `bebas_${subtesObj.kode.toLowerCase()}_${jumlahFinal}_${levelKesulitanBebas}_${Date.now()}`,
+        judul: `Latihan Bebas ${subtesObj.singkatan || subtesObj.kode} (${soalBebas.length} Soal • ${labelLevel})`,
+      },
+      daftarSoal: soalBebas,
+      mode: modeLatihan,
+      isWeeklyDrill: false,
     });
   };
 
@@ -1892,6 +1924,103 @@ export default function JalurUjianAiPage() {
                 <span>Mulai Misi Mingguan {subtesKilatTerpilih} (10 Soal • {modeLatihan}) 🚀</span>
               </button>
             )}
+          </div>
+
+          {/* 🎯 MENU LATIHAN BEBAS TANPA KUOTA (PILIH JUMLAH SOAL & LEVEL KESULITAN) */}
+          <div style={{
+            background: 'linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)',
+            border: '1.5px solid #e2e8f0',
+            borderRadius: 16,
+            padding: '16px 18px',
+            marginBottom: 20,
+            boxShadow: '0 2px 10px rgba(15, 23, 42, 0.03)',
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+              <div>
+                <div style={{ fontSize: 14, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span>🎯</span>
+                  <span>Latihan Bebas Mandiri (Tanpa Batas Kuota)</span>
+                </div>
+                <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
+                  Atur sendiri jumlah soal &amp; tingkat kesulitan untuk berlatih kapan saja sepuasnya
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleMulaiLatihanBebas()}
+                style={{
+                  padding: '9px 16px',
+                  borderRadius: 10,
+                  border: 'none',
+                  background: '#0f766e',
+                  color: '#ffffff',
+                  fontSize: 12.5,
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  boxShadow: '0 2px 8px rgba(15, 118, 110, 0.25)',
+                }}
+              >
+                <Play size={14} />
+                <span>Mulai Drill {subtesKilatTerpilih} ({jumlahSoalBebas} Soal)</span>
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 11.5, fontWeight: 700, color: '#475569' }}>Jumlah Soal:</span>
+                {[5, 10, 15, 20].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setJumlahSoalBebas(n)}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: 8,
+                      border: jumlahSoalBebas === n ? '1.5px solid #0f766e' : '1px solid #cbd5e1',
+                      background: jumlahSoalBebas === n ? '#ccfbf1' : '#ffffff',
+                      color: jumlahSoalBebas === n ? '#0f766e' : '#475569',
+                      fontSize: 11.5,
+                      fontWeight: jumlahSoalBebas === n ? 800 : 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {n} Soal
+                  </button>
+                ))}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 11.5, fontWeight: 700, color: '#475569' }}>Tingkat:</span>
+                {[
+                  { id: 'campur', label: '🎲 Campur' },
+                  { id: 'mudah', label: '🌱 Dasar' },
+                  { id: 'sedang', label: '⚡ Sedang' },
+                  { id: 'sulit', label: '🔥 HOTS' },
+                ].map((lv) => (
+                  <button
+                    key={lv.id}
+                    type="button"
+                    onClick={() => setLevelKesulitanBebas(lv.id)}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: 8,
+                      border: levelKesulitanBebas === lv.id ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                      background: levelKesulitanBebas === lv.id ? '#eff6ff' : '#ffffff',
+                      color: levelKesulitanBebas === lv.id ? '#1d4ed8' : '#475569',
+                      fontSize: 11.5,
+                      fontWeight: levelKesulitanBebas === lv.id ? 800 : 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {lv.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
 
           {/* 📚 DAFTAR KARTU SUBTES UTAMA SESUAI JENJANG */}
