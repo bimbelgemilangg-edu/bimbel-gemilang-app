@@ -17,6 +17,7 @@ import { uploadElearningFile } from '../../../services/uploadService';
 // dicocokkan otomatis dari absensi guru & siswa (bukan habis kalender).
 import { hitungKuotaEnglishCourse, isProgramEnglish } from '../../../utils/kuotaEnglishCourse';
 import { DAFTAR_KELAS_PER_JENJANG, normalisasiKelasDanJenjang } from '../../../utils/normalisasiKelasJenjang';
+import { isKeringananAktif } from '../../../utils/statusAkunSiswa';
 
 const StudentList = () => {
   const navigate = useNavigate();
@@ -1265,13 +1266,29 @@ const StudentList = () => {
                           )}
                         </td>
                         <td style={styles.td}>
-                          <span style={{
-                            ...styles.statusBadge,
-                            background: s.isBlocked ? '#fee2e2' : '#dcfce7',
-                            color: s.isBlocked ? '#ef4444' : '#166534'
-                          }}>
-                            {s.isBlocked ? 'Blokir' : 'Aktif'}
-                          </span>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
+                            <span style={{
+                              ...styles.statusBadge,
+                              background: s.isBlocked ? '#fee2e2' : '#dcfce7',
+                              color: s.isBlocked ? '#ef4444' : '#166534'
+                            }}>
+                              {s.isBlocked ? 'Blokir' : 'Aktif'}
+                            </span>
+                            {isKeringananAktif(s) && (
+                              <span
+                                style={{
+                                  ...styles.statusBadge,
+                                  background: '#fef3c7',
+                                  color: '#b45309',
+                                  border: '1px solid #fde68a',
+                                  fontSize: 10
+                                }}
+                                title={`Keringanan belajar aktif sampai ${s.keringananSampai} (${s.keringananAlasan || 'Janji bayar'})`}
+                              >
+                                🤝 Keringanan s.d. {s.keringananSampai}
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td style={styles.td}>
                           <div style={styles.actionGroup}>

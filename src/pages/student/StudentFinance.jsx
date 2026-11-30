@@ -4,6 +4,7 @@ import { db } from '../../firebase';
 import { doc, getDoc, query, collection, where, getDocs, onSnapshot } from "firebase/firestore";
 import { Wallet, Lock, History, ShieldCheck, AlertCircle, Clock, Receipt, CalendarClock, Printer } from 'lucide-react';
 import { cetakKwitansi, kwitansiDariLog } from '../../utils/kwitansi';
+import { isKeringananAktif } from '../../utils/statusAkunSiswa';
 
 const StudentFinance = () => {
   const [student, setStudent] = useState(null);
@@ -236,8 +237,10 @@ const StudentFinance = () => {
     );
   }
 
-  // Render Tampilan Blokir
-  if (student?.isBlocked) {
+  const keringananAktif = isKeringananAktif(student);
+
+  // Render Tampilan Blokir (kecuali sedang dalam masa Keringanan / Janji Bayar)
+  if (student?.isBlocked && !keringananAktif) {
     return (
       <div style={styles.lockContainer}>
         <div style={styles.lockCard}>
@@ -257,6 +260,22 @@ const StudentFinance = () => {
 
   return (
     <div style={{ width: '100%' }}>
+      {keringananAktif && (
+        <div style={{ ...styles.alertBox, background: '#fffbeb', border: '1px solid #f59e0b', marginBottom: 14 }}>
+          <ShieldCheck color="#d97706" size={24} />
+          <div style={{ flex: 1 }}>
+            <b style={{ color: '#92400e', display: 'block' }}>
+              🤝 Keringanan Akses Belajar Aktif s.d. {student.keringananSampai}
+            </b>
+            <span style={{ fontSize: '13px', color: '#78350f' }}>
+              Anda tetap dapat mengerjakan latihan & tryout sampai tanggal {student.keringananSampai} pukul 23:59.
+              {student.keringananAlasan ? ` (${student.keringananAlasan}). ` : ' '}
+              Status tagihan keuangan tetap menunggu pembayaran — akses akan otomatis terkunci jika melewati batas tanggal tersebut.
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* NOTIFIKASI PERINGATAN MASA AKTIF -- warna/skema TETAP seperti semula, cuma sumber datanya yang dibenerin (lihat penjelasan di atas) */}
       {expiryInfo.status !== 'normal' && (
         <div style={{

@@ -14,6 +14,7 @@ import { KANAL } from '../../../utils/kanalUang';
 // (diskon / salah input) dengan kaskade atomik ke data siswa + jejak audit.
 import DialogKoreksiTransaksi from '../../../components/DialogKoreksiTransaksi';
 import InputRupiah from '../../../components/InputRupiah';
+import { hapusLogDanSinkronkanSiswa } from '../../../utils/sinkronKeuanganSiswa';
 
 const TransactionHistory = () => {
   const [transactions, setTransactions] = useState([]);
@@ -395,22 +396,13 @@ const TransactionHistory = () => {
       // doang. Transaksi jenis lain (SPP/Cicilan reguler, dll) tetap pakai
       // jalur lama (cuma totalBayar) -- itu sudah benar buat kasus itu
       // karena pembayaran biasa emang gak ngubah tanggal/durasi paket.
-      if (deleteTarget.category === 'Perpanjangan Paket' && deleteTarget.studentId) {
-        await reversePerpanjangan(deleteTarget);
+      const res = await hapusLogDanSinkronkanSiswa(db, deleteTarget.id, 'Admin (Riwayat Transaksi)');
+      if (res.autoBlocked) {
+        alert(`✅ Transaksi dihapus! Akun ${res.studentName || 'siswa'} OTOMATIS TERBLOKIR karena tidak ada pembayaran aktif yang tersisa.`);
+      } else if (res.studentUpdated) {
+        alert(`✅ Transaksi berhasil dihapus! Data pembayaran & paket ${res.studentName || 'siswa'} ikut disesuaikan.`);
       } else {
-        await deleteDoc(doc(db, "finance_logs", deleteTarget.id));
-        // 🔥 Kalau transaksi yang dihapus ternyata pembayaran siswa (ada
-        // studentId & tipenya Pemasukan), kurangi lagi totalBayar siswa itu --
-        // biar gak keliatan siswa "udah bayar" padahal catatannya sudah
-        // dihapus dari buku besar.
-        if (deleteTarget.studentId && deleteTarget.type === 'Pemasukan') {
-          await adjustStudentTotalBayar(deleteTarget.studentId, -parseInt(deleteTarget.amount || 0));
-        }
-        if (deleteTarget.studentId) {
-          alert('✅ Transaksi berhasil dihapus! Data pembayaran siswa ikut disesuaikan.');
-        } else {
-          alert('✅ Transaksi berhasil dihapus!');
-        }
+        alert('✅ Transaksi berhasil dihapus!');
       }
 
       setShowPinModal(false);

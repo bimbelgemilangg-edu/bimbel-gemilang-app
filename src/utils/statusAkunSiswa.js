@@ -45,14 +45,35 @@ function parseTanggalMs(val) {
 }
 
 /**
+ * Mengembalikan true jika siswa memiliki keringanan akses sementara (janji bayar)
+ * yang masih berlaku hingga akhir hari `keringananSampai` (YYYY-MM-DD, s/d 23:59:59).
+ * Status keuangan (tagihan, totalBayar, tanggalSelesai, isBlocked) tetap aman/tidak berubah.
+ */
+export function isKeringananAktif(student, sekarangMs = Date.now()) {
+  if (!student) return false;
+  if (student.keringananAktif !== true && student.keringananAktif !== 'true') return false;
+  const sampaiMs = parseTanggalMs(student.keringananSampai);
+  if (sampaiMs === null) return false;
+  return sekarangMs < sampaiMs + 86400000;
+}
+
+/**
  * Mengembalikan alasan akun tidak aktif ('diblokir' | 'trial_habis' | 'masa_aktif_habis' | 'nonaktif')
  * atau null jika akun aktif & boleh mengakses aplikasi.
  */
 export function alasanAkunTidakAktif(student, sekarangMs = Date.now()) {
   if (!student) return 'nonaktif';
-  if (student.isBlocked === true || student.isBlocked === 'true') return 'diblokir';
 
   const st = String(student.status || '').trim().toLowerCase();
+  if (st === 'keluar') return 'nonaktif';
+
+  // Keringanan / Janji Bayar: buka akses belajar sementara tanpa mengubah status keuangan
+  if (isKeringananAktif(student, sekarangMs)) {
+    return null;
+  }
+
+  if (student.isBlocked === true || student.isBlocked === 'true') return 'diblokir';
+
   if (st && STATUS_TERBLOKIR.has(st)) {
     if (st === 'expired' || st === 'habis' || st === 'tamat' || st === 'berakhir') {
       return 'masa_aktif_habis';

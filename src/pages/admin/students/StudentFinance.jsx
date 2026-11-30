@@ -11,8 +11,11 @@ import {
   ArrowLeft, CreditCard, CheckCircle, Clock, AlertCircle,
   Calendar, Home, ChevronRight, Wallet,
   DollarSign, Receipt, TrendingUp, X, Save,
-  RefreshCw, PlusCircle, Edit3, ShieldAlert, Printer, Eye
+  RefreshCw, PlusCircle, Edit3, ShieldAlert, Printer, Eye,
+  Trash2, ShieldCheck
 } from 'lucide-react';
+import { isKeringananAktif } from '../../../utils/statusAkunSiswa';
+import { hapusLogDanSinkronkanSiswa } from '../../../utils/sinkronKeuanganSiswa';
 // 🔥 BARU (modul rekonsiliasi & kwitansi): bukti transfer + kwitansi
 // bernomor resmi untuk pembayaran & perpanjangan siswa.
 import { uploadElearningFile } from '../../../services/uploadService';
@@ -98,6 +101,11 @@ const StudentFinance = () => {
   // 🔥 BARU: log buku besar yang sedang dikoreksi nominal/metodenya lewat
   // pintu baru (DialogKoreksiTransaksi) -- null = dialog tertutup.
   const [koreksiTransaksiLog, setKoreksiTransaksiLog] = useState(null);
+  // Keringanan / Janji Bayar (buka akses belajar sementara tanpa mengubah status keuangan)
+  const [showKeringananModal, setShowKeringananModal] = useState(false);
+  const [keringananSampai, setKeringananSampai] = useState('');
+  const [keringananAlasan, setKeringananAlasan] = useState('');
+  const [isKeringananProcessing, setIsKeringananProcessing] = useState(false);
   // 🔥 BARU: error alasan koreksi ditampilkan INLINE (merah, nempel di field),
   // bukan cuma toast 3,5 detik yang gampang kelewat (akar keluhan "klik
   // Simpan tapi gak terjadi apa-apa").
@@ -698,6 +706,7 @@ const StudentFinance = () => {
         enrolledSubjects: existingSubjects,
         totalTagihan: newTagihan,
         totalBayar: newBayar,
+        keringananAktif: false,
         updatedAt: serverTimestamp()
       });
 
@@ -799,6 +808,7 @@ const StudentFinance = () => {
         extraPrograms: updatedExtra,
         totalTagihan: newTagihan,
         totalBayar: newBayar,
+        keringananAktif: false,
         updatedAt: serverTimestamp()
       });
 
@@ -814,6 +824,86 @@ const StudentFinance = () => {
       showAlert('❌ Gagal memperpanjang program: ' + err.message);
     }
     setIsPerpanjangExtraProcessing(false);
+  };
+
+  // === KERINGANAN / JANJI BAYAR (AKSES BELAJAR SEMENTARA TANPA UBAH KEUANGAN) ===
+  const openKeringananModal = () => {
+    const defaultDate = new Date();
+    defaultDate.setDate(defaultDate.getDate() + 7);
+    const y = defaultDate.getFullYear();
+    const m = String(defaultDate.getMonth() + 1).padStart(2, '0');
+    const d = String(defaultDate.getDate()).padStart(2, '0');
+    setKeringananSampai(student?.keringananSampai || `${y}-${m}-${d}`);
+    setKeringananAlasan(student?.keringananAlasan || '');
+    setShowKeringananModal(true);
+  };
+
+  const handleSimpanKeringanan = async (e) => {
+    e.preventDefault();
+    if (!keringananSampai) {
+      showAlert('⚠️ Pilih tanggal batas keringanan terlebih dahulu.');
+      return;
+    }
+    setIsKeringananProcessing(true);
+    try {
+      const today = tanggalLokalHariIni();
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'students', id), {
+        keringananAktif: true,
+        keringananSampai,
+        keringananAlasan: keringananAlasan.trim() || 'Janji bayar orang tua',
+        keringananDiberikanPada: today,
+        updatedAt: serverTimestamp(),
+      });
+      const auditRef = doc(collection(db, 'koreksi_data_log'));
+      batch.set(auditRef, {
+        jenis: 'keringanan_akses',
+        studentId: student?.studentId || id,
+        namaSiswa: student?.nama || '',
+        keringananSampai,
+        alasan: keringananAlasan.trim() || 'Janji bayar orang tua',
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+      showAlert(`✅ Keringanan akses aktif s.d. ${keringananSampai}! Status tagihan/keuangan tetap aman.`);
+      setShowKeringananModal(false);
+      fetchData();
+    } catch (err) {
+      showAlert('❌ Gagal menyimpan keringanan: ' + err.message);
+    }
+    setIsKeringananProcessing(false);
+  };
+
+  const handleBatalkanKeringanan = async () => {
+    if (!window.confirm('Cabut keringanan akses sementara siswa ini? Jika masa aktif habis/terblokir, akses belajar akan langsung terkunci kembali.')) return;
+    try {
+      await updateDoc(doc(db, 'students', id), {
+        keringananAktif: false,
+        updatedAt: serverTimestamp(),
+      });
+      showAlert('🔒 Keringanan akses dicabut.');
+      fetchData();
+    } catch (err) {
+      showAlert('❌ Gagal mencabut keringanan: ' + err.message);
+    }
+  };
+
+  const handleHapusTransaksiSiswa = async (log) => {
+    const label = `${log.note || log.category} (Rp ${(log.amount || 0).toLocaleString()})`;
+    if (!window.confirm(`Hapus transaksi salah input ini?\n\n${label}\n\nSaldo dibayar siswa akan dihitung ulang, dan jika tidak ada pembayaran valid yang menutupi masa aktif, akun siswa otomatis terblokir kembali.`)) {
+      return;
+    }
+    try {
+      const res = await hapusLogDanSinkronkanSiswa(db, log.id, 'Admin Keuangan Siswa');
+      if (res.autoBlocked) {
+        showAlert('🗑️ Transaksi dihapus & akun siswa OTOMATIS TERBLOKIR karena tidak ada pembayaran aktif yang tersisa.');
+      } else {
+        showAlert('🗑️ Transaksi berhasil dihapus & data keuangan siswa disinkronkan.');
+      }
+      fetchData();
+    } catch (err) {
+      showAlert('❌ Gagal menghapus transaksi: ' + err.message);
+    }
   };
 
   const handleHapusExtraProgram = async (progId, namaProg) => {
@@ -928,7 +1018,8 @@ const StudentFinance = () => {
         durasiBulan: bulanTotal,
         metodeBayar: perpanjangData.metodeBayar,
         status: 'Aktif',
-        isBlocked: false
+        isBlocked: false,
+        keringananAktif: false
       });
 
       const logRef = doc(collection(db, "finance_logs"));
@@ -956,6 +1047,10 @@ const StudentFinance = () => {
         durasiTambah: bulanTotal,
         bulanBayar: rencana.bulanBayar,
         bulanBonus: rencana.bulanBonus,
+        tanggalMulaiSebelum: student.tanggalMulai || null,
+        tanggalSelesaiSebelum: student.tanggalSelesai || null,
+        durasiBulanSebelum: parseInt(student.durasiBulan || 0, 10) || 0,
+        isBlockedSebelum: Boolean(student.isBlocked),
         createdAt: serverTimestamp()
       });
 
@@ -1273,6 +1368,7 @@ const StudentFinance = () => {
         metodeBayar: isLunasBaru ? (bayarHariIni > 0 ? upgradeData.metodeBayarHariIni : (student.metodeBayar || 'Tunai')) : 'Cicilan',
         status: 'Aktif',
         isBlocked: false,
+        keringananAktif: false,
         updatedAt: serverTimestamp()
       };
       batch.update(doc(db, "students", id), studentUpdate);
@@ -1294,6 +1390,10 @@ const StudentFinance = () => {
           buktiUrl,
           noKwitansi,
           statusRekonsiliasi: upgradeData.metodeBayarHariIni === 'Transfer' ? 'pending' : '',
+          tanggalMulaiSebelum: student.tanggalMulai || null,
+          tanggalSelesaiSebelum: student.tanggalSelesai || null,
+          durasiBulanSebelum: parseInt(student.durasiBulan || 0, 10) || 0,
+          isBlockedSebelum: Boolean(student.isBlocked),
           createdAt: serverTimestamp()
         });
       }
@@ -1573,7 +1673,13 @@ const StudentFinance = () => {
         createdAt: serverTimestamp()
       });
 
-      batch.update(doc(db, "students", id), { totalBayar: newTotalBayar });
+      batch.update(doc(db, "students", id), {
+        totalBayar: newTotalBayar,
+        status: 'Aktif',
+        isBlocked: false,
+        keringananAktif: false,
+        updatedAt: serverTimestamp(),
+      });
 
       if (payingIndex !== null && tagihan) {
         const newDetails = [...detailCicilanAman];
@@ -1772,7 +1878,34 @@ const StudentFinance = () => {
               )}
             </div>
           </div>
-          <div style={{display: 'flex', gap: 8, flexShrink: 0}}>
+          <div style={{display: 'flex', gap: 8, flexShrink: 0, flexWrap: 'wrap', alignItems: 'center'}}>
+            {isKeringananAktif(student) ? (
+              <button
+                type="button"
+                onClick={handleBatalkanKeringanan}
+                style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 6,
+                  padding: '8px 12px', borderRadius: 10, border: '1px solid #f59e0b',
+                  background: '#fffbeb', color: '#b45309', fontSize: 12, fontWeight: 700, cursor: 'pointer'
+                }}
+                title={`Alasan: ${student.keringananAlasan || 'Janji bayar'}. Klik untuk mencabut keringanan.`}
+              >
+                <ShieldCheck size={14} /> Keringanan s.d. {student.keringananSampai} (Cabut)
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={openKeringananModal}
+                style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 6,
+                  padding: '8px 12px', borderRadius: 10, border: '1px solid #cbd5e1',
+                  background: '#ffffff', color: '#475569', fontSize: 12, fontWeight: 700, cursor: 'pointer'
+                }}
+                title="Aktifkan akses belajar sementara (Janji Bayar) tanpa mengubah tagihan keuangan"
+              >
+                <ShieldCheck size={14} /> Beri Keringanan
+              </button>
+            )}
             <div style={styles.lunasBadge(isLunas)}>
               {isLunas ? <><CheckCircle size={14} /> LUNAS</> : <><Clock size={14} /> BELUM</>}
             </div>
@@ -2320,6 +2453,13 @@ const StudentFinance = () => {
                             <button onClick={() => setKoreksiTransaksiLog(log)} style={styles.btnKwitansiKecil} title="Koreksi nominal/metode transaksi ini">
                               <Edit3 size={10} /> Koreksi
                             </button>
+                            <button
+                              onClick={() => handleHapusTransaksiSiswa(log)}
+                              style={{ ...styles.btnKwitansiKecil, background: '#fef2f2', color: '#dc2626', borderColor: '#fecaca' }}
+                              title="Hapus transaksi salah input & hitung ulang status siswa"
+                            >
+                              <Trash2 size={10} /> Hapus
+                            </button>
                           </>
                         ) : (
                           <>
@@ -2339,6 +2479,13 @@ const StudentFinance = () => {
                                 halaman Riwayat Transaksi (terkunci bulan berjalan). */}
                             <button onClick={() => setKoreksiTransaksiLog(log)} style={styles.btnKwitansiKecil} title="Koreksi nominal/metode transaksi ini">
                               <Edit3 size={10} /> Koreksi
+                            </button>
+                            <button
+                              onClick={() => handleHapusTransaksiSiswa(log)}
+                              style={{ ...styles.btnKwitansiKecil, background: '#fef2f2', color: '#dc2626', borderColor: '#fecaca' }}
+                              title="Hapus transaksi salah input & hitung ulang status siswa"
+                            >
+                              <Trash2 size={10} /> Hapus
                             </button>
                           </>
                         )}
@@ -2983,6 +3130,55 @@ const StudentFinance = () => {
               fetchData();
             }}
           />
+        )}
+
+        {/* ===== MODAL KERINGANAN / JANJI BAYAR ===== */}
+        {showKeringananModal && (
+          <div style={styles.modalOverlay} onClick={() => setShowKeringananModal(false)}>
+            <div style={{ ...styles.modalContent(isMobile), maxWidth: '460px' }} onClick={e => e.stopPropagation()}>
+              <div style={styles.modalHeader}>
+                <h3 style={styles.modalTitle}>
+                  <ShieldCheck size={20} color="#d97706" /> Beri Keringanan (Janji Bayar)
+                </h3>
+                <button onClick={() => setShowKeringananModal(false)} style={styles.modalClose}><X size={18} /></button>
+              </div>
+              <div style={styles.modalBody}>
+                <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '10px 14px', marginBottom: 14 }}>
+                  <span style={{ fontSize: 12, color: '#92400e', lineHeight: 1.5 }}>
+                    💡 <strong>Hanya membuka akses belajar sementara</strong> untuk <strong>{student.nama}</strong> sampai tanggal janji bayar. Status keuangan (tagihan, tunggakan, masa paket, dan buku kas) <strong>tidak berubah</strong>. Setelah lewat tanggal tersebut tanpa pembayaran, akses otomatis terblokir kembali.
+                  </span>
+                </div>
+                <form onSubmit={handleSimpanKeringanan}>
+                  <div style={styles.inputGroup}>
+                    <label style={styles.label}>Aktifkan Akses Sampai Tanggal (s.d. 23:59)</label>
+                    <input
+                      type="date"
+                      style={styles.input}
+                      value={keringananSampai}
+                      onChange={e => setKeringananSampai(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div style={styles.inputGroup}>
+                    <label style={styles.label}>Catatan / Alasan Keringanan</label>
+                    <input
+                      type="text"
+                      style={styles.input}
+                      value={keringananAlasan}
+                      onChange={e => setKeringananAlasan(e.target.value)}
+                      placeholder="Contoh: Orang tua janji bayar tgl 15 setelah panen/gajian"
+                    />
+                  </div>
+                  <div style={styles.modalFooter}>
+                    <button type="button" onClick={() => setShowKeringananModal(false)} style={styles.btnCancel}>Batal</button>
+                    <button type="submit" style={{ ...styles.btnSave, background: '#d97706' }} disabled={isKeringananProcessing}>
+                      {isKeringananProcessing ? '⏳ Menyimpan...' : <><Save size={16} /> Aktifkan Keringanan</>}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* ===== MODAL TAMBAH PROGRAM / ENGLISH COURSE ===== */}

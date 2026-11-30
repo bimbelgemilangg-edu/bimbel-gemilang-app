@@ -25,6 +25,7 @@ import {
 import { KANAL } from '../../../utils/kanalUang';
 import { rp as defaultRp } from '../manajemen/manajemenUtils';
 import InputRupiah from '../../../components/InputRupiah';
+import { hapusLogDanSinkronkanSiswa } from '../../../utils/sinkronKeuanganSiswa';
 
 const DAFTAR_BULAN_2026 = [
   { id: '2026-01', label: 'Januari 2026' },
@@ -425,11 +426,16 @@ export default function PanelAuditMutasiOwner({
     }
   };
 
-  // AKSI 6: Hapus Log (Jika salah input)
+  // AKSI 6: Hapus Log (Jika salah input) + Sinkronkan Status & Keuangan Siswa
   const handleHapusLog = async (logId, ket, nominal) => {
-    if (!window.confirm(`Hapus catatan transaksi: ${ket} (${formatRp(nominal)})?`)) return;
+    if (!window.confirm(`Hapus catatan transaksi: ${ket} (${formatRp(nominal)})?\n\nJika ini pembayaran siswa, saldo dibayar & status aktif/blokir siswa akan ikut dihitung ulang otomatis.`)) return;
     try {
-      await deleteDoc(doc(db, 'finance_logs', logId));
+      const res = await hapusLogDanSinkronkanSiswa(db, logId, 'Owner (Audit Mutasi)');
+      if (res.autoBlocked) {
+        alert(`✅ Transaksi dihapus. Akun ${res.studentName || 'siswa'} OTOMATIS TERBLOKIR karena tidak ada pembayaran aktif yang tersisa.`);
+      } else if (res.studentUpdated) {
+        alert(`✅ Transaksi dihapus & data pembayaran ${res.studentName || 'siswa'} ikut disinkronkan.`);
+      }
     } catch (err) {
       alert('Gagal menghapus: ' + err.message);
     }
