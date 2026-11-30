@@ -471,8 +471,44 @@ export function getDaftarUnitJalurUjian(jenjang = 'SMP') {
         deskripsi: 'Puncak pendakian TKA Bahasa Indonesia SD Paket 7 (15 soal murni Literasi) menuju SMP Favorit!',
       },
       {
-        id: 'jalur-ai-sd-review',
+        id: 'jalur-ai-sd-u15',
         unitNomor: 15,
+        judul: 'Pos 15: Try Out TKA Matematika — Paket 8 (Mantap Terverifikasi)',
+        subjudul: '15 Soal Subtes Matematika SD Terkurasi (Tulungagung & DIY)',
+        tipe: 'unit',
+        mapel: 'TKA Matematika SD',
+        subtesKode: 'MTK',
+        kategoriSubtes: 'Matematika',
+        polaFokus: 'Subtes Murni TKA Matematika SD — Paket 8 (Mantap)',
+        durasiMenit: 25,
+        jumlahSoal: 15,
+        passingGrade: 85,
+        xpReward: 360,
+        icon: 'Sparkles',
+        posisiAlign: 'right',
+        deskripsi: 'Latihan ekstra TKA Matematika SD Paket 8 dengan kunci & pembahasan terverifikasi penuh!',
+      },
+      {
+        id: 'jalur-ai-sd-u16',
+        unitNomor: 16,
+        judul: 'Pos 16: Try Out TKA Bahasa Indonesia — Paket 8 (Mantap Terverifikasi)',
+        subjudul: '15 Soal Subtes Bahasa Indonesia SD Terkurasi (Wacana, Prosedur & Sastra)',
+        tipe: 'unit',
+        mapel: 'TKA Bahasa Indonesia SD',
+        subtesKode: 'BINDO',
+        kategoriSubtes: 'Bahasa Indonesia',
+        polaFokus: 'Subtes Murni TKA Bahasa Indonesia SD — Paket 8 (Mantap)',
+        durasiMenit: 25,
+        jumlahSoal: 15,
+        passingGrade: 85,
+        xpReward: 380,
+        icon: 'Trophy',
+        posisiAlign: 'left',
+        deskripsi: 'Tantangan pamungkas TKA Bahasa Indonesia SD Paket 8 dengan kunci & pembahasan terverifikasi penuh!',
+      },
+      {
+        id: 'jalur-ai-sd-review',
+        unitNomor: 17,
         judul: 'Radar Diagnosa TKA SD & Evaluasi Kesiapan',
         subjudul: 'Breakdown Penguasaan Numerasi vs Literasi Kelas 6',
         tipe: 'review',
@@ -973,6 +1009,8 @@ export function getSoalPresetUnitRoadmap(jenjang = 'SMP', unitNomor = 1, targetJ
     if (unitNomor === 12) return indo.slice(90, 90 + targetJumlah);   // Pos 12: BINDO Drilling TKA
     if (unitNomor === 13) return mtk.slice(150, 150 + targetJumlah);  // Pos 13: MTK Gladi Akhir (Prediksi & Godean)
     if (unitNomor === 14) return indo.slice(180, 180 + targetJumlah); // Pos 14: BINDO Gladi Akhir
+    if (unitNomor === 15) return mtk.slice(274, 274 + targetJumlah);  // Pos 15: MTK Paket 8 (Kunci Terverifikasi)
+    if (unitNomor === 16) return indo.slice(361, 361 + targetJumlah); // Pos 16: BINDO Paket 8 (Kunci Terverifikasi)
     return mtk.slice(0, targetJumlah);
   }
 
@@ -1074,12 +1112,12 @@ export async function pastikanPaketUnitTersedia(db, unit, jenjang = 'SMP') {
       return Array.isArray(ops) && ops.length >= 4 && Boolean(kunciStr);
     };
 
-    // Gunakan cache Firestore HANYA jika presetVersion >= 9 (dan sdBankVersion >= 3 untuk SD), durasi valid, dan seluruh soal lulus validasi
+    // Gunakan cache Firestore HANYA jika presetVersion >= 10 (dan sdBankVersion >= 4 untuk SD), durasi valid, dan seluruh soal lulus validasi
     if (snap.exists()) {
       const dataAda = snap.data();
       const daftarAda = Array.isArray(dataAda.daftarSoal) ? dataAda.daftarSoal : [];
-      const versiValid = Number(dataAda.presetVersion || 0) >= 9;
-      const sdVersionValid = !isSdMode || Number(dataAda.sdBankVersion || 0) >= 3;
+      const versiValid = Number(dataAda.presetVersion || 0) >= 10;
+      const sdVersionValid = !isSdMode || Number(dataAda.sdBankVersion || 0) >= 4;
       const durasiValid = Number(dataAda.durasiTotalMenit || dataAda.durasiMenit || 0) > 0;
       const semuaSoalValid = daftarAda.length === unit.jumlahSoal && daftarAda.length > 0 && daftarAda.every(isSoalValid);
       if (versiValid && sdVersionValid && durasiValid && semuaSoalValid) {
@@ -1108,8 +1146,8 @@ export async function pastikanPaketUnitTersedia(db, unit, jenjang = 'SMP') {
       modeTimer: 'total',
       durasiMenit: durasiFinal,
       durasiTotalMenit: durasiFinal,
-      presetVersion: 9,
-      ...(isSdMode ? { sdBankVersion: 3 } : {}),
+      presetVersion: 10,
+      ...(isSdMode ? { sdBankVersion: 4 } : {}),
       status: 'aktif',
       otomatis: false,
       jalurUjianAi: true,

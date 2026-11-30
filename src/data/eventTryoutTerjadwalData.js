@@ -322,8 +322,8 @@ function susunEventRutinSd() {
       subjudul: 'Gladi bersih akbar TKA SD: 30 Soal Numerasi + 30 Soal Literasi Bahasa Indonesia',
       badgeKategori: 'TKA SD',
       token: 'TKASD-5',
-      offsetMtk: 145,
-      offsetBind: 175,
+      offsetMtk: 274,
+      offsetBind: 361,
     },
     {
       tglIso: '2027-03-13',
@@ -331,8 +331,8 @@ function susunEventRutinSd() {
       subjudul: 'Simulasi final standar provinsi TPM, Pusmendik & DIY (30 Numerasi + 30 Literasi)',
       badgeKategori: 'TKA SD',
       token: 'TKASD-6',
-      offsetMtk: 185,
-      offsetBind: 215,
+      offsetMtk: 304,
+      offsetBind: 391,
     },
   ];
 
