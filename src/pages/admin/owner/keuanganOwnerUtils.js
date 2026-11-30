@@ -334,6 +334,8 @@ export const deteksiDuplikatSesi = (logs) => {
 
   for (const l of logs || []) {
     if (!l || !l.id || !l.tanggal) continue;
+    // Sesi yang sudah divalidasi admin sebagai sah (mis. sesi 1 jam berurutan) tidak lagi ditandai absen ganda
+    if (l.duplikatTervalidasi === true) continue;
     const tgl = String(l.tanggal).split(' ')[0];
     const guru = String(l.teacherId || l.namaGuru || '').trim().toLowerCase();
 

@@ -444,6 +444,59 @@ export default function SesiGuruPage() {
   };
 
   // ============================================================
+  // AKSI OPERASIONAL: VALIDASI PERINGATAN ABSEN GANDA (SESI SAH)
+  // ============================================================
+  const validasiPeringatanDuplikat = async (l) => {
+    const infoDup = duplikatMap.get(l.id) || 'Terindikasi berdekatan waktu';
+    if (
+      !window.confirm(
+        `Validasi bahwa sesi ini BENAR-BENAR SAH (bukan absen ganda)?\n\n` +
+        `Tentor : ${l.namaGuru || '-'}\n` +
+        `Waktu  : ${String(l.tanggal || '').split(' ')[0]} ${l.waktu || ''} (${l.durasiJam || 1} jam)\n` +
+        `Catatan: ${infoDup}\n\n` +
+        `Peringatan Absen Ganda pada sesi ini akan dihilangkan dan status sesi dipastikan Valid.`
+      )
+    ) {
+      return;
+    }
+
+    setProsesId(l.id);
+    const aktor = aktorSaatIni();
+    const sekarangIso = new Date().toISOString();
+    try {
+      const patch = {
+        duplikatTervalidasi: true,
+        duplikatDivalidasiOleh: aktor.aktor,
+        duplikatDivalidasiOlehNama: aktor.aktorNama,
+        duplikatDivalidasiPada: sekarangIso,
+      };
+      if (l.status !== STATUS_VALID) {
+        patch.status = STATUS_VALID;
+        patch.divalidasiOleh = aktor.aktor;
+        patch.divalidasiOlehNama = aktor.aktorNama;
+        patch.divalidasiPeran = aktor.peran;
+        patch.divalidasiPada = sekarangIso;
+      }
+      await updateDoc(doc(db, 'teacher_logs', l.id), patch);
+      catatAudit('guru.sesi.validasi_duplikat', {
+        kategori: KATEGORI.GURU,
+        target: `Sesi ${l.namaGuru} · ${l.tanggal}`,
+        detail: { logId: l.id, info: infoDup, alasan: 'dikonfirmasi bukan absen ganda (sesi 1 jam berurutan / sah)' },
+      });
+      setLogs((prev) =>
+        prev.map((x) => (x.id === l.id ? { ...x, ...patch } : x))
+      );
+      if (modalDetail?.id === l.id) {
+        setModalDetail((prev) => ({ ...prev, ...patch }));
+      }
+    } catch (e) {
+      alert(`Gagal memvalidasi peringatan: ${e?.message || e}`);
+    } finally {
+      setProsesId('');
+    }
+  };
+
+  // ============================================================
   // AKSI OPERASIONAL: HAPUS SESI (DUPLIKAT / KELIRU)
   // ============================================================
   const hapusSesi = async (l) => {
@@ -1257,6 +1310,50 @@ export default function SesiGuruPage() {
                             <div style={styles.duplikatWarningBox}>
                               <div style={{ fontWeight: 800 }}>🚨 Absen Ganda Terdeteksi!</div>
                               <div style={{ fontSize: 10.5, marginTop: 2 }}>{duplikatMap.get(l.id)}</div>
+                              <button
+                                type="button"
+                                onClick={() => validasiPeringatanDuplikat(l)}
+                                disabled={prosesId === l.id}
+                                style={{
+                                  marginTop: 6,
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 4,
+                                  padding: '4px 8px',
+                                  borderRadius: 6,
+                                  border: '1px solid #16a34a',
+                                  background: '#dcfce7',
+                                  color: '#166534',
+                                  fontSize: 10.5,
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                }}
+                                title="Konfirmasi sesi ini sah (mis. sesi 1 jam berurutan) dan hilangkan peringatan"
+                              >
+                                <CheckCircle2 size={12} /> Validasi (Bukan Ganda)
+                              </button>
+                            </div>
+                          )}
+
+                          {!isDup && l.duplikatTervalidasi && (
+                            <div style={{ marginTop: 4 }}>
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 4,
+                                  padding: '2px 7px',
+                                  borderRadius: 999,
+                                  background: '#ecfdf5',
+                                  color: '#047857',
+                                  border: '1px solid #a7f3d0',
+                                  fontSize: 10,
+                                  fontWeight: 700,
+                                }}
+                                title={`Divalidasi bukan ganda oleh ${l.duplikatDivalidasiOlehNama || 'Admin'}`}
+                              >
+                                ✓ Terkonfirmasi Sah (Bukan Ganda)
+                              </span>
                             </div>
                           )}
 
@@ -1353,11 +1450,32 @@ export default function SesiGuruPage() {
               {duplikatMap.has(modalDetail.id) && (
                 <div style={styles.modalAlertDuplikat}>
                   <AlertCircle size={20} color="#dc2626" />
-                  <div>
+                  <div style={{ flex: 1 }}>
                     <b style={{ color: '#991b1b' }}>🚨 Sesi Ini Terindikasi Absen Ganda (2x Absen)!</b>
                     <div style={{ color: '#b91c1c', fontSize: 12, marginTop: 2 }}>
-                      {duplikatMap.get(modalDetail.id)}. Jika sesi ini merupakan salah input atau duplikat dari sesi lainnya, Anda dapat langsung menghapusnya melalui tombol <b>"Hapus Sesi Duplikat Ini"</b> di bawah.
+                      {duplikatMap.get(modalDetail.id)}. Jika sesi ini merupakan salah input atau duplikat dari sesi lainnya, Anda dapat langsung menghapusnya melalui tombol <b>"Hapus Sesi Duplikat Ini"</b> di bawah. Jika sesi ini sah (misal sesi 1 jam berurutan), klik tombol validasi di bawah:
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => validasiPeringatanDuplikat(modalDetail)}
+                      disabled={prosesId === modalDetail.id}
+                      style={{
+                        marginTop: 8,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: '6px 12px',
+                        borderRadius: 8,
+                        border: '1px solid #16a34a',
+                        background: '#dcfce7',
+                        color: '#166534',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <CheckCircle2 size={14} /> ✓ Validasi Peringatan (Bukan Ganda)
+                    </button>
                   </div>
                 </div>
               )}
