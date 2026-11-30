@@ -315,7 +315,8 @@ export default function TryOutView() {
       if (matchJalur) {
         const soalLama = Array.isArray(dataPaket.daftarSoal) ? dataPaket.daftarSoal : [];
         const adaSoalRusak = soalLama.some((s) => String(s?.id || '').toUpperCase().includes('SD-JALU'));
-        if (Number(dataPaket.presetVersion || 0) < 3 || adaSoalRusak) {
+        const isSdPaket = matchJalur[1].toUpperCase() === 'SD';
+        if (Number(dataPaket.presetVersion || 0) < (isSdPaket ? 11 : 3) || (isSdPaket && Number(dataPaket.sdBankVersion || 0) < 5) || adaSoalRusak) {
           const jTarget = matchJalur[1].toUpperCase();
           const uNo = Number(matchJalur[2]);
           const daftarU = getDaftarUnitJalurUjian(jTarget);

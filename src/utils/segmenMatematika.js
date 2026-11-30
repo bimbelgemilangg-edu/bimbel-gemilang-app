@@ -48,7 +48,7 @@ export function normalisasiTeksMatematika(teks) {
   if (!teks || typeof teks !== 'string') return '';
   let hasil = teks;
 
-  // 0. Bersihkan karakter Private Use Area (PUA) font Canva/PDF (seperti \ue072, \ue073) yang memicu missing glyph (garis tiga)
+  // 0. Petakan glif Symbol/Wingdings font (PUA) ke simbol matematika baku sebelum membersihkan PUA lain (mencegah hilangnya -, ≤, ≥, °, dll.)
   hasil = hasil
     .replace(/\ue072\ue094/g, '1. ')
     .replace(/\ue073\ue094/g, '2. ')
@@ -56,6 +56,22 @@ export function normalisasiTeksMatematika(teks) {
     .replace(/\ue075\ue094/g, '4. ')
     .replace(/\ue076\ue094/g, '5. ')
     .replace(/\ue077\ue094/g, '6. ')
+    .replace(/\uf02b/g, '+')
+    .replace(/\uf02d/g, '-')
+    .replace(/\uf03c/g, '<')
+    .replace(/\uf03d/g, '=')
+    .replace(/\uf03e/g, '>')
+    .replace(/\uf0a3/g, '≤')
+    .replace(/\uf0b0/g, '°')
+    .replace(/\uf0b1/g, '±')
+    .replace(/\uf0b3/g, '≥')
+    .replace(/\uf0b4/g, '×')
+    .replace(/\uf0b7/g, '•')
+    .replace(/\uf0b8/g, '÷')
+    .replace(/\uf0b9/g, '≠')
+    .replace(/\uf0d6/g, '√')
+    .replace(/[\uf0ae\uf0e0]/g, '→')
+    .replace(/\uf0ab/g, '↔')
     .replace(/[\uE000-\uF8FF]/g, '')
     // Auto-heal tipografi LaTeX yang rusak akibat karakter escape tab/string JS
     .replace(/\\r\\n/g, '\n')
@@ -149,9 +165,12 @@ export function normalisasiTeksMatematika(teks) {
     return `$${match.trim()}$`;
   });
 
-  // Derajat di luar math: 30°C -> $30^\circ\text{C}$, 45° -> $45^\circ$
-  hasil = hasil.replace(/(\d+)\s*[°◦]\s*C\b/g, (m, g1) => `$${g1}^\\circ\\text{C}$`);
-  hasil = hasil.replace(/(\d+)\s*[°◦]\b/g, (m, g1) => `$${g1}^\\circ$`);
+  // Normalisasi tanda minus unicode (−/–) pada angka negatif sebelum derajat agar "-15°C" tidak terpisah tanda minusnya
+  hasil = hasil.replace(/(^|[\s(=:,;<>≤≥])\s*[−–]\s*(\d+)/g, '$1-$2');
+
+  // Derajat di luar math: -15°C -> $-15^\circ\text{C}$, 30°C -> $30^\circ\text{C}$, 45° -> $45^\circ$
+  hasil = hasil.replace(/(-?\d+)\s*[°◦]\s*C\b/g, (m, g1) => `$${g1}^\\circ\\text{C}$`);
+  hasil = hasil.replace(/(-?\d+)\s*[°◦](?!\w)/g, (m, g1) => `$${g1}^\\circ$`);
 
   // Akar di luar math: √16 -> $\sqrt{16}$, √(x+1) -> $\sqrt{x+1}$
   hasil = hasil.replace(/√\s*\(([^)]+)\)/g, (m, g1) => `$\\sqrt{${g1}}$`);
@@ -203,18 +222,30 @@ export function normalisasiTeksMatematika(teks) {
   hasil = hasil.replace(/([0-9a-zA-Z\)\]\}]+)\s*[−–]\s*([0-9a-zA-Z\(\[\{]+)/g, '$1 - $2');
   hasil = hasil.replace(/(^|[\s(=:])\s*[−–]\s*(\d+)/g, '$1-$2');
 
-  // Konversi pecahan miring sederhana (1/2, 3/4) menjadi pecahan bertingkat atas-bawah (\frac{1}{2})
+  // Konversi pecahan miring sederhana (1/2, 3/4, -1/2) menjadi pecahan bertingkat atas-bawah (\frac{1}{2})
   // Mencegah konversi pada tanggal (mis. 16/11/2026) atau url atau tahun ajaran (2025/2026)
-  hasil = hasil.replace(/(?<![\d/.:\-\w])([1-9]\d*)\s*\/\s*([1-9]\d*)(?![\d/.:\-\w])/g, (match, pembilang, penyebut) => {
+  hasil = hasil.replace(/(?<![\d/.:\w])(-\s*[1-9]\d*|[1-9]\d*)\s*\/\s*([1-9]\d*)(?![\d/.:\-\w])/g, (match, pembilangRaw, penyebut) => {
+    const pembilang = pembilangRaw.replace(/\s+/g, '');
+    const negPrefix = pembilang.startsWith('-') ? '-' : '';
+    const numAbs = pembilang.replace(/^-/, '');
     // Jangan konversi tahun (4 digit >= 1900 atau >= 2000, misal 2025/2026)
-    if (pembilang.length === 4 && penyebut.length === 4 && (pembilang.startsWith('19') || pembilang.startsWith('20'))) {
+    if (numAbs.length === 4 && penyebut.length === 4 && (numAbs.startsWith('19') || numAbs.startsWith('20'))) {
       return match;
     }
-    if (pembilang.length <= 4 && penyebut.length <= 4) {
-      return `$\\frac{${pembilang}}{${penyebut}}$`;
+    if (numAbs.length <= 4 && penyebut.length <= 4) {
+      return `$${negPrefix}\\frac{${numAbs}}{${penyebut}}$`;
     }
     return match;
   });
+
+  // Gabungkan relasi matematika antar token $...$ (<, >, ≤, ≥, =, ≠) menjadi satu formula utuh
+  hasil = hasil.replace(/\$([^\$]+)\$\s*([<>≤≥≠=])\s*\$([^\$]+)\$/g, (m, g1, op, g2) => {
+    const opLatex = { '≤': '\\le', '≥': '\\ge', '≠': '\\ne' }[op] || op;
+    return `$${g1} ${opLatex} ${g2}$`;
+  });
+
+  // Bungkus perbandingan numerik/persentase dengan < atau > di luar math agar tidak terkorupsi parser HTML
+  hasil = hasil.replace(/(?<![\w$<\\-])(-?\d+(?:[.,]\d+)?%?)\s*([<>])\s*(-?\d+(?:[.,]\d+)?%?)(?![\w$>-])/g, (m, a, op, b) => `$${a} ${op} ${b}$`);
 
   // Fungsi linear & persamaan di luar math:
   // misal: "f(x) = ax + b", "f(-3) = -18", "2x + y = 14", "x + 2y = 16", "(22x+8)"

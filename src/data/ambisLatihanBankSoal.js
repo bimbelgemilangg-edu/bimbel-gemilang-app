@@ -228,8 +228,13 @@ export const DAFTAR_SUBTES_LATIHAN_SD = [
     bgLight: '#fff7ed',
     borderWarna: '#fed7aa',
     emoji: '📐',
-    deskripsi: 'Operasi hitung bilangan cacah, pecahan senilai & desimal, perbandingan debit, luas bangun datar & kubus.',
-    kisiKisi: ['Pecahan Senilai & Desimal', 'Operasi KaBaTaKu Bilangan', 'Geometri Bangun Datar & Ruang', 'Pengolahan Data & Diagram'],
+    deskripsi: 'Bilangan cacah, pecahan senilai & desimal, operasi hitung, FPB/KPK, bangun datar & ruang, satuan ukuran, serta pengolahan data.',
+    kisiKisi: [
+      'Bilangan Cacah, Pecahan, Desimal & Persen',
+      'Operasi Hitung, FPB & KPK Kontekstual',
+      'Geometri Bangun Datar, Ruang & Pengukuran',
+      'Pengolahan Data, Piktogram & Diagram',
+    ],
   },
   {
     kode: 'BIN',
@@ -241,8 +246,13 @@ export const DAFTAR_SUBTES_LATIHAN_SD = [
     bgLight: '#f0f9ff',
     borderWarna: '#bae6fd',
     emoji: '📖',
-    deskripsi: 'Menentukan informasi tersurat 5W+1H, ide pokok paragraf, teks narasi fabel, dan tata kalimat efektif.',
-    kisiKisi: ['Informasi Tersurat 5W+1H', 'Ide Pokok Paragraf', 'Apresiasi Teks Fabel', 'Makna Kata Kontekstual'],
+    deskripsi: 'Pemahaman tekstual (5W+1H), pemahaman inferensial (ide pokok, makna kata & simpulan), teks fiksi/fabel/puisi, serta evaluasi & kaidah bahasa.',
+    kisiKisi: [
+      'Pemahaman Tekstual (Informasi Tersurat)',
+      'Pemahaman Inferensial (Ide Pokok & Simpulan)',
+      'Teks Fiksi, Fabel & Puisi Anak',
+      'Evaluasi Bacaan, Apresiasi & Kaidah Bahasa',
+    ],
   },
 ];
 
@@ -261,8 +271,8 @@ export function getSubtesLatihanList(jenjang = 'SMA') {
 export function bersihkanHtmlDanArtefak(teks) {
   if (!teks) return '';
   let s = String(teks);
-  // Bersihkan tag HTML
-  s = s.replace(/<[^>]+>/g, ' ');
+  // Bersihkan HANYA tag HTML resmi agar tanda perbandingan matematika (<, >) tidak ikut terhapus
+  s = s.replace(/<\/?(?:p|div|span|br|hr|b|strong|i|em|u|s|sup|sub|ul|ol|li|table|thead|tbody|tfoot|tr|td|th|caption|img|a|h[1-6]|blockquote|pre|code|figure|figcaption|section|article)\b[^>]*>/gi, ' ');
   // Bersihkan artefak footer/header sumber ujian seperti PPAD, TOBK, dll
   s = s.replace(/\bPPAD[-–\s\d]*\/(Literasi\s*)?Numerasi\b[^\n]*/gi, '');
   s = s.replace(/\bPPAD[-–\s\d]*\/(Literasi\s*)?Membaca\b[^\n]*/gi, '');
@@ -278,12 +288,14 @@ export function isButirLayakTampil(soal) {
   const teks = (String(soal.soal || '') + ' ' + String(soal.wacana || '')).trim().toLowerCase();
 
   // 1. Cek rujukan visual/tabel/bacaan yang hilang (berlaku universal untuk SD, SMP, SMA):
-  const rujukanTabel = /(?:perhatikan|lihat|amati|berdasarkan|sesuai|pada|dari)\s+[^.!?\n]{0,70}?\b(?:tabel|grafik|diagram|gambar|peta|denah|bagan|infografis|ilustrasi|histogram|ogive)\b|\b(?:tabel|grafik|diagram|gambar|peta|denah|bagan|infografis|ilustrasi|data)\b[^.!?\n]{0,70}?(?:berikut|di atas|di bawah)/i.test(teks);
+  const rujukanTabel = /(?:perhatikan|lihat|amati|berdasarkan|sesuai)\s+[^.!?\n]{0,70}?\b(?:tabel|grafik|diagram|gambar|peta|denah|bagan|infografis|histogram|ogive|pohon faktor)\b|\b(?:tabel|grafik|diagram|gambar|peta|denah|bagan|infografis|histogram|ogive|pohon faktor|jaring-jaring|sudut-sudut)\b[^.!?\n]{0,40}?\b(?:berikut|di atas|di bawah)\b(?!\s+yang\s+(?:benar|tepat|sesuai|keliling|luas))|\b(?:bangun datar|bangun ruang)\s+(?:pada gambar|sebagai berikut|berikut)\b(?!\s+yang|\s*:?\s*(?:adalah|memiliki|mempunyai))/i.test(teks);
+  const hanyaDaftarCiri = /(?:ciri-ciri|sifat-sifat|unsur-unsur|pernyataan)\s+(?:bangun|sudut|berikut)/i.test(teks);
+  const punyaBaganPanahOpsi = /\bbagan\b/i.test(teks) && Array.isArray(soal.opsiJawaban) && soal.opsiJawaban.some((o) => String(o?.teks || o || '').includes('→'));
   const punyaPernyataanTabel = Array.isArray(soal.pernyataan) && soal.pernyataan.length >= 2;
   const punyaVisual = (Array.isArray(soal.gambar) && soal.gambar.length > 0) || Boolean(typeof soal.gambar === 'string' && soal.gambar.trim()) || (Array.isArray(soal.gambarUrls) && soal.gambarUrls.length > 0);
   const punyaTabelData = Boolean(soal.tabelSoal || soal.tabel_soal || soal.tabel);
   const punyaTabelInline = teks.includes('<table') || /\|\s*:?-+:?\s*\|/.test(teks);
-  if (rujukanTabel && !punyaVisual && !punyaTabelData && !punyaTabelInline) {
+  if (rujukanTabel && !hanyaDaftarCiri && !punyaBaganPanahOpsi && !punyaVisual && !punyaTabelData && !punyaTabelInline) {
     const hanyaTabelPernyataanBs = soal.tipeSoal === 'benar_salah' && punyaPernyataanTabel && /\btabel\b/i.test(teks) && !/\b(?:data|berat|tinggi|nilai|frekuensi|grafik|diagram|gambar|peta|bagan|infografis)\b/i.test(teks);
     if (!hanyaTabelPernyataanBs) {
       return false; // Tabel/visual hilang dari scan/impor lama -> tolak
@@ -292,7 +304,7 @@ export function isButirLayakTampil(soal) {
 
   // 1b. Cek rujukan teks bacaan yang hilang (mis. "Ide pokok paragraf pertama..." tanpa wacana):
   const rujukanBacaanHilang = /\b(?:paragraf\s+(?:pertama|kedua|ketiga|keempat|terakhir|ke-\d+)|teks\s+tersebut|bacaan\s+tersebut|cerita\s+tersebut|puisi\s+tersebut|kutipan\s+tersebut)\b/i.test(teks);
-  if (rujukanBacaanHilang && teks.length < 240 && !punyaVisual) {
+  if (rujukanBacaanHilang && teks.length < 135 && !punyaVisual) {
     return false;
   }
 
@@ -316,15 +328,15 @@ export function isButirLayakTampil(soal) {
     return false;
   }
 
-  // 4. Cek opsi PG biasa & kompleks: minimal 2 opsi bermakna
+  // 4. Cek opsi PG biasa & kompleks: minimal 2 opsi bermakna (tetap izinkan opsi numerik 1 digit & beda kapitalisasi EYD)
   if (soal.tipeSoal === 'pg_sederhana' || soal.tipeSoal === 'pg_kompleks') {
     if (!Array.isArray(soal.opsi) || soal.opsi.length < 2) {
       return false;
     }
-    const opsiValid = soal.opsi.filter((o) => o && o.text && o.text.trim().length > 1);
+    const opsiValid = soal.opsi.filter((o) => o && o.text && o.text.trim().length > 0);
     if (opsiValid.length < 2) return false;
-    // Tolak jika semua opsi teksnya identik (opsi dummy/cacat)
-    const setOpsiTeks = new Set(opsiValid.map((o) => o.text.trim().toLowerCase()));
+    // Tolak jika seluruh opsi benar-benar identik (case-sensitive agar soal huruf kapital EYD tetap lolos)
+    const setOpsiTeks = new Set(opsiValid.map((o) => o.text.trim()));
     if (setOpsiTeks.size <= 1) return false;
   }
 
@@ -341,11 +353,10 @@ export function cleanStatementText(text) {
   s = s.replace(/\s*\[[^\]]*(?:big book|contoh|latihan|soal|bab\s*\d+|hal\.\s*\d+|no\.\s*\d+|halaman)[^\]]*\]\s*$/i, '');
   // 1. Hapus abjad opsi di awal: "A. ", "A) ", "(A) ", "A - ", "(B) "
   s = s.replace(/^\s*(?:\(?[a-eA-E][.)\]:-]|\([a-eA-E0-9]{1,2}\))\s+/, '');
-  // 2. Hapus nomor urut di awal HANYA jika berupa butir daftar bertanda baca: "1. ", "1) ", "(1) ", "[1] "
-  // Kuantitas angka murni (seperti "6 kg beras", "10 orang") TIDAK memiliki tanda baca sehingga aman tidak terhapus.
-  s = s.replace(/^\s*(?:\(?[0-9]{1,3}[.)\]:])\s+/, '');
-  // 3. Bersihkan digit tanpa titik jika diikuti kata awal pernyataan matematika kapital (misal "2 Luas taman" -> "Luas taman")
-  s = s.replace(/^\s*[0-9]{1,2}\s+(?=(?:Luas|Keliling|Panjang|Lebar|Tinggi|Volume|Jumlah|Selisih|Nilai|Hasil|Besar|Perbandingan|Banyak|Siswa|Pernyataan|Jika|Maka|Titik|Garis|Sudut|Sisi|Jarak|Waktu|Kecepatan|Suhu|Harga|Persentase)\b)/i, '');
+  // 2. Hapus nomor urut di awal HANYA jika berupa butir daftar bertanda baca (bukan opsi gabungan "(1) dan (2)")
+  s = s.replace(/^\s*(?:\(?[0-9]{1,3}[.)\]:])\s+(?!dan\b|atau\b|serta\b|,)/i, '');
+  // 3. Bersihkan digit tanpa titik HANYA jika diikuti kata awal kalimat kapital (case-sensitive, misal "2 Luas taman" -> "Luas taman", tidak menyentuh "2 siswa")
+  s = s.replace(/^\s*[0-9]{1,2}\s+(?=(?:Luas|Keliling|Panjang|Lebar|Tinggi|Volume|Jumlah|Selisih|Nilai|Hasil|Besar|Perbandingan|Banyak|Siswa|Pernyataan|Jika|Maka|Titik|Garis|Sudut|Sisi|Jarak|Waktu|Kecepatan|Suhu|Harga|Persentase)\b)/, '');
   // 4. Perbaiki kata bersambung akibat pemisahan suku kata pemindai ("pan- jang" -> "panjang")
   s = s.replace(/(\b[a-zA-Z]+)-\s+([a-zA-Z]+\b)/g, '$1$2');
   return s.trim();
@@ -643,9 +654,9 @@ export function aiGuardPolicingAndHeal(butir) {
     const opsiSemuaTeks = butir.opsi.map((o) => o.text).join(' ');
     const merujukNomorSiswa = /siswa\s*\(\d+\)|\(\d+\)\s*dan\s*\(\d+\)|\(i+\)\s*dan\s*\(i+\)/i.test(opsiSemuaTeks);
     if (merujukNomorSiswa) {
-      const adaDefinisiSiswa = /(siswa\s*\(\d+\)|siswa\s*\d+|langkah.*siswa|\(1\).*\(2\))/i.test(teksLengkap);
+      const adaDefinisiSiswa = /(?:siswa\s*\(\d+\)|siswa\s*\d+|langkah[\s\S]*?siswa|(?:^|\s)\(?1[).][\s\S]*?(?:^|\s)\(?2[).])/im.test(teksLengkap);
       const adaGambar = Array.isArray(butir.gambar) && butir.gambar.length > 0;
-      if (!adaDefinisiSiswa && !teksLengkap.includes('langkah-langkah')) {
+      if (!adaDefinisiSiswa && !adaGambar && !teksLengkap.includes('langkah-langkah')) {
         butir._cacatStimulus = true;
       }
     }
@@ -766,33 +777,33 @@ export function normalisasiButir(item, fallbackSubtes = 'PU', fallbackTopik = 'U
   if (!teksWacana && typeof item.pengantar === 'string') teksWacana = item.pengantar.trim();
   if (!teksWacana && typeof item.teksBacaan === 'string') teksWacana = item.teksBacaan.trim();
 
-  // 1. Ekstraksi opsi jawaban mentah
+  // 1. Ekstraksi opsi jawaban mentah (gunakan bersihkanHtmlDanArtefak tanpa pemotongan nomor urut agar "(1) dan (2)" atau "2 siswa" tetap utuh)
   let opsiArray = [];
   if (Array.isArray(item.opsiJawaban) && item.opsiJawaban.length > 0) {
     opsiArray = item.opsiJawaban.map((o, oIdx) => ({
       label: String(o.key || o.label || ['A', 'B', 'C', 'D', 'E'][oIdx] || 'A').toUpperCase(),
-      text: cleanStatementText(String(o.teks || o.text || '')),
+      text: bersihkanHtmlDanArtefak(String(o.teks || o.text || '')).trim(),
     }));
   } else if (Array.isArray(item.pilihan) && item.pilihan.length > 0) {
     opsiArray = item.pilihan.map((o, oIdx) => {
       if (typeof o === 'string') {
         const huruf = ['A', 'B', 'C', 'D', 'E'][oIdx] || 'A';
-        return { label: huruf, text: cleanStatementText(o) };
+        return { label: huruf, text: bersihkanHtmlDanArtefak(o).trim() };
       }
       return {
         label: String(o.key || o.label || ['A', 'B', 'C', 'D', 'E'][oIdx] || 'A').toUpperCase(),
-        text: cleanStatementText(String(o.teks || o.text || '')),
+        text: bersihkanHtmlDanArtefak(String(o.teks || o.text || '')).trim(),
       };
     });
   } else if (item.opsi && typeof item.opsi === 'object' && !Array.isArray(item.opsi)) {
     opsiArray = Object.entries(item.opsi).map(([k, v]) => ({
       label: String(k).toUpperCase(),
-      text: cleanStatementText(String(v || '')),
+      text: bersihkanHtmlDanArtefak(String(v || '')).trim(),
     })).sort((a, b) => a.label.localeCompare(b.label));
   } else if (Array.isArray(item.opsi) && item.opsi.length > 0) {
     opsiArray = item.opsi.map((o, oIdx) => ({
       label: String(o.label || o.key || ['A', 'B', 'C', 'D', 'E'][oIdx] || 'A').toUpperCase(),
-      text: cleanStatementText(String(o.text || o.teks || '')),
+      text: bersihkanHtmlDanArtefak(String(o.text || o.teks || '')).trim(),
     }));
   }
 
@@ -1129,12 +1140,13 @@ export function tentukanBabDanTopik(subtesKode, item, jenjang = 'SMP') {
 
       // 1. Bab 4: Pengolahan Data, Piktogram, Tabel & Diagram
       if (
-        teks.includes('piktogram') || teks.includes('diagram batang') || teks.includes('diagram lingkaran') ||
-        teks.includes('diagram garis') || teks.includes('tabel frekuensi') || teks.includes('rata-rata') ||
-        teks.includes('mean') || teks.includes('median') || teks.includes('modus') ||
+        teks.includes('piktogram') || teks.includes('diagram gambar') || teks.includes('diagram batang') ||
+        teks.includes('diagram lingkaran') || teks.includes('diagram garis') || teks.includes('tabel frekuensi') ||
+        teks.includes('rata-rata') || teks.includes('mean') || teks.includes('median') || teks.includes('modus') ||
         teks.includes('statistika') || teks.includes('ekstrakurikuler') || teks.includes('pengunjung perpustakaan') ||
         teks.includes('curah hujan') || teks.includes('panen sayur') || teks.includes('hasil panen') ||
-        teks.includes('penjualan beras') || teks.includes('kelahiran bayi') || teks.includes('data buku terjual')
+        teks.includes('penjualan beras') || teks.includes('kelahiran bayi') || teks.includes('data buku terjual') ||
+        teks.includes('pengolahan data') || teks.includes('perhatikan diagram')
       ) {
         return BAB_SD_MTK[4];
       }
@@ -1147,7 +1159,7 @@ export function tentukanBabDanTopik(subtesKode, item, jenjang = 'SMP') {
         return BAB_SD_MTK[2];
       }
 
-      // 3. Bab 3: Geometri & Pengukuran (hanya jika benar-benar bangun, ukuran, volume, kecepatan, sudut, atau konversi satuan baku)
+      // 3. Bab 3: Geometri & Pengukuran
       const adaPecahanBidangTanah = teks.includes('bidang tanah') && (teks.includes('bagian untuk') || teks.includes('sisa tanah'));
       if (
         !adaPecahanBidangTanah && (
@@ -1159,7 +1171,7 @@ export function tentukanBabDanTopik(subtesKode, item, jenjang = 'SMP') {
           teks.includes('sudut') || teks.includes('busur') || teks.includes('jam dinding') ||
           teks.includes('kecepatan') || teks.includes('km/jam') || teks.includes('debit') ||
           teks.includes('skala peta') || teks.includes('menyalin peta') || teks.includes('taksiran') ||
-          (/\b(ton|kuintal|ons|dag|hm|dam|windu|dasawarsa)\b/.test(teks) && !teks.includes('urutan') && !teks.includes('senilai'))
+          (/\b(ton|kuintal|ons|dag|hm|dam|windu|dasawarsa|liter|mililiter)\b/.test(teks) && !teks.includes('urutan') && !teks.includes('senilai'))
         )
       ) {
         return BAB_SD_MTK[3];
@@ -1187,19 +1199,33 @@ export function tentukanBabDanTopik(subtesKode, item, jenjang = 'SMP') {
     }
 
     if (sk === 'BIN') {
+      const BAB_SD_BIN = {
+        1: { babNomor: 1, namaBab: 'Bab 1 · Pemahaman Tekstual (Informasi Tersurat & Fakta Teks)', ringkas: 'Bab 1: Pemahaman Tekstual' },
+        2: { babNomor: 2, namaBab: 'Bab 2 · Pemahaman Inferensial (Ide Pokok, Makna Kata & Simpulan)', ringkas: 'Bab 2: Pemahaman Inferensial' },
+        3: { babNomor: 3, namaBab: 'Bab 3 · Teks Fiksi, Fabel & Puisi Anak (Tokoh & Amanat)', ringkas: 'Bab 3: Teks Fiksi & Sastra' },
+        4: { babNomor: 4, namaBab: 'Bab 4 · Evaluasi Bacaan, Apresiasi & Kaidah Bahasa', ringkas: 'Bab 4: Evaluasi & Apresiasi' },
+      };
+      const babExplisitBin = Number(item.bab);
+      if (item.terverifikasiSdV2 && BAB_SD_BIN[babExplisitBin]) {
+        return BAB_SD_BIN[babExplisitBin];
+      }
+
       const mat = String(item.materi || '').toLowerCase();
       // Hormati kategori elemen TKA SD jika sudah eksplisit di metadata materi
       if (mat.includes('pemahaman inferensial') || mat.includes('inferensial')) {
-        return { babNomor: 2, namaBab: 'Bab 2 · Pemahaman Inferensial (Ide Pokok, Makna Kata & Simpulan)', ringkas: 'Bab 2: Pemahaman Inferensial' };
+        return BAB_SD_BIN[2];
       }
-      if (mat.includes('evaluasi') || mat.includes('apresiasi')) {
-        return { babNomor: 4, namaBab: 'Bab 4 · Evaluasi Bacaan, Apresiasi & Kaidah Bahasa', ringkas: 'Bab 4: Evaluasi & Apresiasi' };
+      if (mat.includes('evaluasi') || mat.includes('apresiasi') || mat.includes('kaidah bahasa')) {
+        return BAB_SD_BIN[4];
+      }
+      if (mat.includes('teks fiksi') || mat.includes('fabel') || mat.includes('puisi')) {
+        return BAB_SD_BIN[3];
       }
       if (mat.includes('pemahaman tekstual') || mat.includes('tekstual')) {
         if (teks.includes('fabel') || teks.includes('puisi')) {
-          return { babNomor: 3, namaBab: 'Bab 3 · Teks Fiksi, Fabel & Puisi Anak (Tokoh & Amanat)', ringkas: 'Bab 3: Teks Fiksi & Sastra' };
+          return BAB_SD_BIN[3];
         }
-        return { babNomor: 1, namaBab: 'Bab 1 · Pemahaman Tekstual (Informasi Tersurat & Fakta Teks)', ringkas: 'Bab 1: Pemahaman Tekstual' };
+        return BAB_SD_BIN[1];
       }
 
       // Bab 3: Teks Fiksi, Fabel & Puisi Anak
@@ -1208,7 +1234,7 @@ export function tentukanBabDanTopik(subtesKode, item, jenjang = 'SMP') {
         teks.includes('watak') || teks.includes('amanat') || teks.includes('kunang') ||
         teks.includes('konflik') || teks.includes('latar') || teks.includes('alur')
       ) {
-        return { babNomor: 3, namaBab: 'Bab 3 · Teks Fiksi, Fabel & Puisi Anak (Tokoh & Amanat)', ringkas: 'Bab 3: Teks Fiksi & Sastra' };
+        return BAB_SD_BIN[3];
       }
 
       // Bab 4: Evaluasi Teks, Fakta-Opini & Kaidah Bahasa
@@ -1216,9 +1242,9 @@ export function tentukanBabDanTopik(subtesKode, item, jenjang = 'SMP') {
         teks.includes('evaluasi') || teks.includes('apresiasi') || teks.includes('opini') ||
         teks.includes('fakta dan opini') || teks.includes('sikap') || teks.includes('relevansi') ||
         teks.includes('kalimat efektif') || teks.includes('eyd') || teks.includes('tanda baca') ||
-        teks.includes('tanggapan')
+        teks.includes('tanggapan') || teks.includes('keteladanan')
       ) {
-        return { babNomor: 4, namaBab: 'Bab 4 · Evaluasi Bacaan, Apresiasi & Kaidah Bahasa', ringkas: 'Bab 4: Evaluasi & Apresiasi' };
+        return BAB_SD_BIN[4];
       }
 
       // Bab 2: Pemahaman Inferensial (Ide Pokok, Simpulan & Makna Kata)
@@ -1226,13 +1252,14 @@ export function tentukanBabDanTopik(subtesKode, item, jenjang = 'SMP') {
         teks.includes('inferensial') || teks.includes('ide pokok') || teks.includes('gagasan pokok') ||
         teks.includes('kalimat utama') || teks.includes('simpulan') || teks.includes('kesimpulan') ||
         teks.includes('tersirat') || teks.includes('ungkapan') || teks.includes('peribahasa') ||
-        teks.includes('makna kata') || teks.includes('makna istilah') || teks.includes('tujuan penulis')
+        teks.includes('makna kata') || teks.includes('makna istilah') || teks.includes('tujuan penulis') ||
+        teks.includes('memiliki arti')
       ) {
-        return { babNomor: 2, namaBab: 'Bab 2 · Pemahaman Inferensial (Ide Pokok, Makna Kata & Simpulan)', ringkas: 'Bab 2: Pemahaman Inferensial' };
+        return BAB_SD_BIN[2];
       }
 
       // Bab 1: Pemahaman Tekstual (Informasi Tersurat, Fakta & Urutan Informasi)
-      return { babNomor: 1, namaBab: 'Bab 1 · Pemahaman Tekstual (Informasi Tersurat & Fakta Teks)', ringkas: 'Bab 1: Pemahaman Tekstual' };
+      return BAB_SD_BIN[1];
     }
   }
 
@@ -1803,17 +1830,33 @@ export function ekstrakSidikJariSoal(item) {
     ''
   ).toLowerCase();
 
-  // Bersihkan angka dan karakter khusus
-  const kataKunci = sumber
-    .replace(/[0-9]/g, '')
-    .replace(/[^a-z\s]/g, ' ')
+  // Sertakan awalan + akhiran kalimat soal (dengan angka tetap dipertahankan) + pembeda opsi/pernyataan pertama
+  // agar soal yang berbagi wacana, cerita, atau gambar diagram yang sama tidak dianggap duplikat palsu.
+  const tokenUtuh = sumber
+    .replace(/[^a-z0-9\s]/gi, ' ')
+    .toLowerCase()
     .trim()
     .split(/\s+/)
-    .filter((k) => k.length > 3)
-    .slice(0, 10)
+    .filter((k) => k.length > 0);
+  const awalStem = tokenUtuh.slice(0, 6).join('_');
+  const akhirStem = tokenUtuh.slice(-14).join('_');
+  const opsiPertama = Array.isArray(item?.opsiJawaban) && item.opsiJawaban[0]
+    ? (typeof item.opsiJawaban[0] === 'string' ? item.opsiJawaban[0] : (item.opsiJawaban[0].teks || item.opsiJawaban[0].label || ''))
+    : (Array.isArray(item?.opsi) && item.opsi[0] ? String(item.opsi[0]) : '');
+  const pernyataanPertama = Array.isArray(item?.pernyataan) && item.pernyataan[0]
+    ? (typeof item.pernyataan[0] === 'string' ? item.pernyataan[0] : (item.pernyataan[0].teks || item.pernyataan[0].pernyataan || ''))
+    : '';
+  const pembedaOpsi = `${opsiPertama} ${pernyataanPertama}`
+    .replace(/[^a-z0-9\s]/gi, ' ')
+    .toLowerCase()
+    .trim()
+    .split(/\s+/)
+    .slice(0, 6)
     .join('_');
+  const gambarId = typeof item?.gambar === 'string' ? item.gambar.split('/').pop() : '';
 
-  return kataKunci || `sidik_${item?.id || item?.kodeSoal || Math.random()}`;
+  const sidikGabungan = [awalStem, akhirStem, pembedaOpsi, gambarId].filter(Boolean).join('|');
+  return sidikGabungan || `sidik_${item?.id || item?.kodeSoal || Math.random()}`;
 }
 
 /**

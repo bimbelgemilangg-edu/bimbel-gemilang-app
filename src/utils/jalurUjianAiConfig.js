@@ -1112,12 +1112,12 @@ export async function pastikanPaketUnitTersedia(db, unit, jenjang = 'SMP') {
       return Array.isArray(ops) && ops.length >= 4 && Boolean(kunciStr);
     };
 
-    // Gunakan cache Firestore HANYA jika presetVersion >= 10 (dan sdBankVersion >= 4 untuk SD), durasi valid, dan seluruh soal lulus validasi
+    // Gunakan cache Firestore HANYA jika presetVersion >= 11 (dan sdBankVersion >= 5 untuk SD), durasi valid, dan seluruh soal lulus validasi
     if (snap.exists()) {
       const dataAda = snap.data();
       const daftarAda = Array.isArray(dataAda.daftarSoal) ? dataAda.daftarSoal : [];
-      const versiValid = Number(dataAda.presetVersion || 0) >= 10;
-      const sdVersionValid = !isSdMode || Number(dataAda.sdBankVersion || 0) >= 4;
+      const versiValid = Number(dataAda.presetVersion || 0) >= 11;
+      const sdVersionValid = !isSdMode || Number(dataAda.sdBankVersion || 0) >= 5;
       const durasiValid = Number(dataAda.durasiTotalMenit || dataAda.durasiMenit || 0) > 0;
       const semuaSoalValid = daftarAda.length === unit.jumlahSoal && daftarAda.length > 0 && daftarAda.every(isSoalValid);
       if (versiValid && sdVersionValid && durasiValid && semuaSoalValid) {
@@ -1146,8 +1146,8 @@ export async function pastikanPaketUnitTersedia(db, unit, jenjang = 'SMP') {
       modeTimer: 'total',
       durasiMenit: durasiFinal,
       durasiTotalMenit: durasiFinal,
-      presetVersion: 10,
-      ...(isSdMode ? { sdBankVersion: 4 } : {}),
+      presetVersion: 11,
+      ...(isSdMode ? { sdBankVersion: 5 } : {}),
       status: 'aktif',
       otomatis: false,
       jalurUjianAi: true,
