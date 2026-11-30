@@ -14749,6 +14749,14 @@ export async function generatePureAiHotsSoal({
       else if (mapelNorm === 'UTBK SNBT' && (s.subtesKode === 'PU' || s.subtesKode === 'PK' || s.subtesKode === 'PBM' || sm.includes('utbk'))) cocokMapel = true;
 
       if (cocokMapel) {
+        const opsiMentah = Array.isArray(s.opsiJawaban) ? s.opsiJawaban : (Array.isArray(s.opsi) ? s.opsi : []);
+        const adaOpsiGambarHilang = opsiMentah.some((o) => {
+          const tOpsi = String(o?.teks || o?.text || o || '');
+          const punyaG = Array.isArray(o?.gambar) ? o.gambar.length > 0 : Boolean(o?.gambar || o?.gambarUrl || (Array.isArray(o?.gambarRefs) && o.gambarRefs.length > 0));
+          return /lihat pilihan\s+[a-e]\s+pada gambar/i.test(tOpsi) && !punyaG;
+        });
+        if (adaOpsiGambarHilang) return;
+
         const fp = (s.soal || s.teksSoal || '').slice(0, 30);
         if (fp && !sidik.has(fp)) {
           sidik.add(fp);

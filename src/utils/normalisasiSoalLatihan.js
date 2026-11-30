@@ -10,7 +10,7 @@
 
 import { teksSoalDari, bacaanDari, gambarButirDari } from './fieldButirSoal.js';
 import { bersihkanTeksOpsi } from './bersihkanGlifKunci.js';
-import { lepasBungkusanSrcGambar } from './normalisasiSrcGambar.js';
+import { lepasBungkusanSrcGambar, ekstrakGambarOpsi } from './normalisasiSrcGambar.js';
 
 const HURUF_OPSI = ['A', 'B', 'C', 'D', 'E', 'F'];
 
@@ -88,35 +88,27 @@ export function ekstrakSemuaGambar(soal) {
  * @param {Array} opsiRaw Array opsi dari Firestore
  * @returns {Array<{ label: string, teks: string, gambar: Array }>}
  */
-export function normalisasiDaftarOpsi(opsiRaw, optionImagesRaw = []) {
+export function normalisasiDaftarOpsi(opsiRaw, optionImagesRaw = [], soalGambarUrls = []) {
   if (!Array.isArray(opsiRaw)) return [];
 
   return opsiRaw.map((item, idx) => {
     const labelBaku = HURUF_OPSI[idx] || String.fromCharCode(65 + idx);
     let label = labelBaku;
     let teks = '';
-    const gambar = [];
+    const gambar = ekstrakGambarOpsi(item, soalGambarUrls);
 
     if (typeof item === 'string') {
       teks = item;
     } else if (item && typeof item === 'object') {
       label = item.label || item.key || item.huruf || labelBaku;
       teks = item.teks || item.text || item.opsi || item.value || '';
-      if (Array.isArray(item.gambar)) {
-        item.gambar.forEach((g) => {
-          const u = typeof g === 'string' ? g : g?.url || g?.uploadedUrl;
-          if (u) gambar.push(u);
-        });
-      } else if (item.gambarUrl) {
-        gambar.push(item.gambarUrl);
-      }
     } else {
       teks = String(item ?? '');
     }
 
     if (Array.isArray(optionImagesRaw) && optionImagesRaw[idx]) {
       const optImg = optionImagesRaw[idx];
-      const u = typeof optImg === 'string' ? optImg : optImg?.url || optImg?.uploadedUrl;
+      const u = lepasBungkusanSrcGambar(typeof optImg === 'string' ? optImg : optImg?.url || optImg?.uploadedUrl || '');
       if (u && !gambar.includes(u)) gambar.push(u);
     }
 
@@ -145,7 +137,8 @@ export function normalisasiButirSoal(rawSoal, idx = 0) {
   const gambarUrls = ekstrakSemuaGambar(rawSoal);
   const opsiJawaban = normalisasiDaftarOpsi(
     rawSoal.opsiJawaban || rawSoal.opsi || rawSoal.pilihan || rawSoal.pernyataan || rawSoal.options,
-    rawSoal.optionImages || []
+    rawSoal.optionImages || [],
+    gambarUrls
   );
 
   const pernyataan = Array.isArray(rawSoal.pernyataan)

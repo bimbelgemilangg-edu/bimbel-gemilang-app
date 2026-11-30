@@ -22,7 +22,7 @@ import { teksKeHtml } from '../../utils/naskahSoal';
 import { pisahTeksDanGambar } from '../../utils/penempatanGambar';
 import { teksSoalDari, bacaanDari } from '../../utils/fieldButirSoal';
 import { opsiTampilDari } from '../../utils/bersihkanGlifKunci.js';
-import { lepasBungkusanSrcGambar } from '../../utils/normalisasiSrcGambar.js';
+import { lepasBungkusanSrcGambar, ekstrakGambarOpsi } from '../../utils/normalisasiSrcGambar.js';
 
 const gaya = {
   wadah: {
@@ -115,13 +115,13 @@ export default function KartuBacaSoalLengkap({ soal, tanpaKunci = false }) {
           {opsi.map((o, i) => {
             const huruf = String.fromCharCode(65 + i);
             const teks = typeof o === 'string' ? o : (o?.teks || '');
-            const gbr = (o && typeof o === 'object' && Array.isArray(o.gambar)) ? o.gambar : [];
+            const gbr = ekstrakGambarOpsi(o, soal?.gambarUrls);
             return (
               <div key={i} style={gaya.opsi}>
                 <b>({huruf})</b> <span dangerouslySetInnerHTML={{ __html: teksKeHtml(teks) }} />
-                {gbr.map((g, j) => (g?.uploadedUrl || g?.url
-                  ? <img key={j} src={g.uploadedUrl || g.url} alt={`Gambar pilihan ${huruf}`} style={{ ...gaya.gambar, maxHeight: 140, display: 'inline-block', verticalAlign: 'middle', marginLeft: 6 }} />
-                  : null))}
+                {gbr.map((src, j) => (
+                  <img key={j} src={src} alt={`Gambar pilihan ${huruf}`} style={{ ...gaya.gambar, maxHeight: 140, display: 'inline-block', verticalAlign: 'middle', marginLeft: 6 }} />
+                ))}
               </div>
             );
           })}

@@ -10,7 +10,7 @@
 //      dan gambar soal secara utuh di tempatnya.
 // ============================================================
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   X,
   CheckCircle2,
@@ -20,10 +20,30 @@ import {
   Award,
 } from 'lucide-react';
 import { db } from '../../firebase';
-import { doc, updateDoc, increment } from 'firebase/firestore';
+import { doc, updateDoc, setDoc, increment } from 'firebase/firestore';
 import RenderMath from '../RenderMath';
 import TeksSoalBergambar from '../TeksSoalBergambar';
 import { normalisasiButirSoal } from '../../utils/normalisasiSoalLatihan';
+import { ekstrakGambarOpsi } from '../../utils/normalisasiSrcGambar';
+
+function bersihkanUndefinedDeep(val) {
+  if (val === undefined) return null;
+  if (Array.isArray(val)) {
+    const out = [];
+    for (let i = 0; i < val.length; i++) {
+      out.push(val[i] === undefined ? null : bersihkanUndefinedDeep(val[i]));
+    }
+    return out;
+  }
+  if (val && typeof val === 'object') {
+    const obj = {};
+    Object.keys(val).forEach((k) => {
+      if (val[k] !== undefined) obj[k] = bersihkanUndefinedDeep(val[k]);
+    });
+    return obj;
+  }
+  return val;
+}
 
 /**
  * Hash string sederhana untuk seeding pseudo-random deterministic
@@ -91,10 +111,30 @@ export default function ModalKerjakanLatihanSesi({
     });
   }, [latihan, cleanStudentId, studentId, schedule]);
 
+  const draftKey = `gemilang_latihan_sesi_${schedule?.id || 'umum'}_${cleanStudentId}`;
   const [nomorAktif, setNomorAktif] = useState(0);
-  const [jawabanUser, setJawabanUser] = useState({}); // { [soalId]: labelOpsi | array }
+  const [jawabanUser, setJawabanUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem(draftKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch { /* ignore */ }
+    return {};
+  }); // { [soalId]: labelOpsi | array }
   const [submitting, setSubmitting] = useState(false);
   const [selesaiTerkirim, setSelesaiTerkirim] = useState(false);
+  const [errorKirim, setErrorKirim] = useState('');
+
+  useEffect(() => {
+    if (selesaiTerkirim) return;
+    try {
+      if (Object.keys(jawabanUser).length > 0) {
+        localStorage.setItem(draftKey, JSON.stringify(bersihkanUndefinedDeep(jawabanUser)));
+      }
+    } catch { /* ignore */ }
+  }, [jawabanUser, draftKey, selesaiTerkirim]);
 
   const getTipeSoal = (s) => {
     if (!s) return 'pg';
@@ -200,6 +240,7 @@ export default function ModalKerjakanLatihanSesi({
       const skor = totalSoal > 0 ? Math.round((benar / totalSoal) * 100) : 100;
       const waktuSelesai = new Date().toISOString();
 
+      const jawabanBersih = bersihkanUndefinedDeep(jawabanUser) || {};
       const recordHasil = {
         studentId: cleanStudentId,
         studentName: studentName || 'Siswa',
@@ -207,13 +248,27 @@ export default function ModalKerjakanLatihanSesi({
         benar,
         total: totalSoal,
         selesaiPada: waktuSelesai,
-        jawaban: jawabanUser,
+        jawaban: jawabanBersih,
       };
 
-      // 2. Simpan ke Firestore jadwal_bimbel
+      // 2. Simpan ke Firestore jadwal_bimbel per studentId (updateDoc, fallback setDoc merge bila map hasil belum ada)
+      setErrorKirim('');
       const updateObj = {};
       updateObj[`latihanSesi.hasil.${cleanStudentId}`] = recordHasil;
-      await updateDoc(doc(db, 'jadwal_bimbel', schedule.id), updateObj);
+      try {
+        await updateDoc(doc(db, 'jadwal_bimbel', schedule.id), updateObj);
+      } catch (errUpdate) {
+        await setDoc(
+          doc(db, 'jadwal_bimbel', schedule.id),
+          { latihanSesi: { hasil: { [cleanStudentId]: recordHasil } } },
+          { merge: true }
+        );
+        void errUpdate;
+      }
+
+      try {
+        localStorage.removeItem(draftKey);
+      } catch { /* ignore */ }
 
       // 3. Tambahkan bonus XP belajar ke profile siswa jika ada dokumen
       try {
@@ -231,7 +286,9 @@ export default function ModalKerjakanLatihanSesi({
       if (onSuccess) onSuccess(recordHasil);
     } catch (err) {
       console.error('Gagal mengirim jawaban latihan sesi:', err);
-      alert('Gagal mengirim jawaban: ' + (err.message || 'Koneksi bermasalah'));
+      const msg = err?.message || 'Koneksi bermasalah';
+      setErrorKirim(`Jawabanmu AMAN tersimpan di perangkat, tetapi gagal terkirim ke server (${msg}). Tekan tombol Kirim ulang begitu koneksi stabil.`);
+      alert('Gagal mengirim jawaban: ' + msg + '\n\nTenang, jawabanmu tetap tersimpan aman — silakan coba kirim lagi.');
     } finally {
       setSubmitting(false);
     }
@@ -624,6 +681,21 @@ export default function ModalKerjakanLatihanSesi({
                                   </div>
                                   <div style={{ fontSize: 13.5, color: isSelected ? '#15803d' : '#1e293b', fontWeight: isSelected ? 600 : 400, flex: 1, minWidth: 0 }}>
                                     <RenderMath text={teks} />
+                                    {(() => {
+                                      const gbrList = ekstrakGambarOpsi(op, soalSekarang?.gambarUrls);
+                                      return gbrList.length > 0 && (
+                                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                                          {gbrList.map((src, gi) => (
+                                            <img
+                                              key={gi}
+                                              src={src}
+                                              alt={`Gambar opsi ${label}`}
+                                              style={{ maxHeight: 120, maxWidth: '100%', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff' }}
+                                            />
+                                          ))}
+                                        </div>
+                                      );
+                                    })()}
                                   </div>
                                 </div>
                               );
@@ -676,18 +748,21 @@ export default function ModalKerjakanLatihanSesi({
                               </div>
                               <div style={{ fontSize: 13.5, color: isSelected ? '#15803d' : '#1e293b', fontWeight: isSelected ? 600 : 400, flex: 1, minWidth: 0 }}>
                                 <RenderMath text={teks} />
-                                {Array.isArray(op.gambar) && op.gambar.length > 0 && (
-                                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-                                    {op.gambar.map((g, gi) => (
-                                      <img
-                                        key={gi}
-                                        src={typeof g === 'string' ? g : g?.url}
-                                        alt={`Gambar opsi ${label}`}
-                                        style={{ maxHeight: 100, borderRadius: 6, border: '1px solid #cbd5e1' }}
-                                      />
-                                    ))}
-                                  </div>
-                                )}
+                                {(() => {
+                                  const gbrList = ekstrakGambarOpsi(op, soalSekarang?.gambarUrls);
+                                  return gbrList.length > 0 && (
+                                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                                      {gbrList.map((src, gi) => (
+                                        <img
+                                          key={gi}
+                                          src={src}
+                                          alt={`Gambar opsi ${label}`}
+                                          style={{ maxHeight: 120, maxWidth: '100%', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff' }}
+                                        />
+                                      ))}
+                                    </div>
+                                  );
+                                })()}
                               </div>
                             </div>
                           );

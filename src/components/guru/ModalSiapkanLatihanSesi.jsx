@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { db } from '../../firebase';
 import { doc, updateDoc, collection, getDocs, query, where, limit } from 'firebase/firestore';
+import { ekstrakGambarOpsi } from '../../utils/normalisasiSrcGambar';
 import {
   daftarBabSilabus,
   semesterKalenderAktif,
@@ -2490,18 +2491,21 @@ export default function ModalSiapkanLatihanSesi({
                                     ✓ (Kunci)
                                   </span>
                                 )}
-                                {Array.isArray(op.gambar) && op.gambar.length > 0 && (
-                                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
-                                    {op.gambar.map((g, gi) => (
-                                      <img
-                                        key={gi}
-                                        src={typeof g === 'string' ? g : g?.url}
-                                        alt={`Gambar opsi ${op.label}`}
-                                        style={{ maxHeight: 90, borderRadius: 6, border: '1px solid #cbd5e1' }}
-                                      />
-                                    ))}
-                                  </div>
-                                )}
+                                {(() => {
+                                  const gbrList = ekstrakGambarOpsi(op, q?.gambarUrls);
+                                  return gbrList.length > 0 && (
+                                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                                      {gbrList.map((src, gi) => (
+                                        <img
+                                          key={gi}
+                                          src={src}
+                                          alt={`Gambar opsi ${op.label}`}
+                                          style={{ maxHeight: 90, borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff' }}
+                                        />
+                                      ))}
+                                    </div>
+                                  );
+                                })()}
                               </div>
                             </div>
                           );

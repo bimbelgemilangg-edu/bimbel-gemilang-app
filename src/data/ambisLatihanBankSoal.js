@@ -777,12 +777,14 @@ export function normalisasiButir(item, fallbackSubtes = 'PU', fallbackTopik = 'U
   if (!teksWacana && typeof item.pengantar === 'string') teksWacana = item.pengantar.trim();
   if (!teksWacana && typeof item.teksBacaan === 'string') teksWacana = item.teksBacaan.trim();
 
-  // 1. Ekstraksi opsi jawaban mentah (gunakan bersihkanHtmlDanArtefak tanpa pemotongan nomor urut agar "(1) dan (2)" atau "2 siswa" tetap utuh)
+  // 1. Ekstraksi opsi jawaban mentah (gunakan bersihkanHtmlDanArtefak tanpa pemotongan nomor urut agar "(1) dan (2)" atau "2 siswa" tetap utuh, serta pertahankan gambar/gambarRefs)
   let opsiArray = [];
   if (Array.isArray(item.opsiJawaban) && item.opsiJawaban.length > 0) {
     opsiArray = item.opsiJawaban.map((o, oIdx) => ({
       label: String(o.key || o.label || ['A', 'B', 'C', 'D', 'E'][oIdx] || 'A').toUpperCase(),
       text: bersihkanHtmlDanArtefak(String(o.teks || o.text || '')).trim(),
+      ...(o?.gambar ? { gambar: o.gambar } : {}),
+      ...(Array.isArray(o?.gambarRefs) ? { gambarRefs: o.gambarRefs } : {}),
     }));
   } else if (Array.isArray(item.pilihan) && item.pilihan.length > 0) {
     opsiArray = item.pilihan.map((o, oIdx) => {
@@ -793,6 +795,8 @@ export function normalisasiButir(item, fallbackSubtes = 'PU', fallbackTopik = 'U
       return {
         label: String(o.key || o.label || ['A', 'B', 'C', 'D', 'E'][oIdx] || 'A').toUpperCase(),
         text: bersihkanHtmlDanArtefak(String(o.teks || o.text || '')).trim(),
+        ...(o?.gambar ? { gambar: o.gambar } : {}),
+        ...(Array.isArray(o?.gambarRefs) ? { gambarRefs: o.gambarRefs } : {}),
       };
     });
   } else if (item.opsi && typeof item.opsi === 'object' && !Array.isArray(item.opsi)) {
@@ -804,6 +808,8 @@ export function normalisasiButir(item, fallbackSubtes = 'PU', fallbackTopik = 'U
     opsiArray = item.opsi.map((o, oIdx) => ({
       label: String(o.label || o.key || ['A', 'B', 'C', 'D', 'E'][oIdx] || 'A').toUpperCase(),
       text: bersihkanHtmlDanArtefak(String(o.text || o.teks || '')).trim(),
+      ...(o?.gambar ? { gambar: o.gambar } : {}),
+      ...(Array.isArray(o?.gambarRefs) ? { gambarRefs: o.gambarRefs } : {}),
     }));
   }
 

@@ -11,6 +11,7 @@ import { cariIndexBenar } from '../../../utils/skoringSoalKompleks';
 import { soalBelumDijawab } from '../../../utils/skorSoalTryOut';
 import RenderMath from '../../../components/RenderMath';
 import { opsiTampilDari } from '../../../utils/bersihkanGlifKunci.js';
+import { ekstrakGambarOpsi } from '../../../utils/normalisasiSrcGambar.js';
 import { GAYA_TEKS_OPSI } from '../../../styles/naskahSoal';
 
 export default function RendererPgSederhana({ soal, jawabanTerpilih = null, onChange, modeTinjau = false, disabled = false, onKlikGambar = null, sembunyikanKunci = false }) {
@@ -33,7 +34,7 @@ export default function RendererPgSederhana({ soal, jawabanTerpilih = null, onCh
         // grafik berbeda-beda. SEBELUMNYA gambar ini gak pernah
         // dirender sama sekali, cuma teksnya doang -- kalau opsi itu
         // MURNI gambar tanpa teks, siswa liat opsi kosong.
-        const gambarOpsi = typeof opt === 'object' ? (opt?.gambar || []) : [];
+        const gambarOpsi = ekstrakGambarOpsi(opt, soal?.gambarUrls);
         const dipilih = jawabanTerpilih === i;
 
         // 🔥 (2026-10-10, restyle mockup owner): format menjawab diubah --
@@ -85,20 +86,16 @@ export default function RendererPgSederhana({ soal, jawabanTerpilih = null, onCh
               </span>
               {gambarOpsi.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {gambarOpsi.map((g, gi) => {
-                    const src = g.uploadedUrl || g.url || '';
-                    if (!src) return null;
-                    return (
-                      <img
-                        key={gi}
-                        src={src}
-                        alt={`Gambar opsi ${huruf}`}
-                        onClick={onKlikGambar ? () => onKlikGambar(src) : undefined}
-                        title={onKlikGambar ? 'Klik untuk memperbesar' : undefined}
-                        style={{ maxWidth: 160, maxHeight: 120, borderRadius: 8, border: '1px solid #e2e8f0', cursor: onKlikGambar ? 'zoom-in' : 'default' }}
-                      />
-                    );
-                  })}
+                  {gambarOpsi.map((src, gi) => (
+                    <img
+                      key={gi}
+                      src={src}
+                      alt={`Gambar opsi ${huruf}`}
+                      onClick={onKlikGambar ? (e) => { e.stopPropagation(); onKlikGambar(src); } : undefined}
+                      title={onKlikGambar ? 'Klik untuk memperbesar' : undefined}
+                      style={{ maxWidth: 220, maxHeight: 130, borderRadius: 8, border: '1px solid #e2e8f0', background: '#fff', cursor: onKlikGambar ? 'zoom-in' : 'default' }}
+                    />
+                  ))}
                 </div>
               )}
             </span>

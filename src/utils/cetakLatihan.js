@@ -37,6 +37,7 @@ import { escapeHtml, teksKeHtml, kertasDariKode, gayaWatermark, watermarkHtml, b
 // ini dulu membaca `soal?.soal || soal?.teks_soal` saja dan TIDAK merender
 // wacana sama sekali -- soal literasi tercetak tanpa teks yang harus dibaca.
 import { teksSoalDari, bacaanDari } from './fieldButirSoal.js';
+import { ekstrakGambarOpsi } from './normalisasiSrcGambar.js';
 
 export { escapeHtml, teksKeHtml };
 
@@ -182,12 +183,9 @@ function opsiHtml(soal) {
     .map((o, i) => {
       const huruf = o?.label || String.fromCharCode(65 + i);
       const teks = typeof o === 'string' ? o : o?.text || o?.teks || '';
-      const gambar = (o && typeof o === 'object' && Array.isArray(o.gambar)) ? o.gambar : [];
+      const gambar = ekstrakGambarOpsi(o, soal?.gambarUrls);
       const gambarHtml = gambar
-        .map((g) => {
-          const src = g?.uploadedUrl || g?.url || '';
-          return src ? `<img class="gbr" src="${escapeHtml(src)}" alt="Gambar opsi ${huruf}" />` : '';
-        })
+        .map((src) => `<img class="gbr" src="${escapeHtml(src)}" alt="Gambar opsi ${huruf}" />`)
         .join('');
       return `<div class="opsi"><b>${huruf}.</b> ${teksKeHtml(teks)}${gambarHtml}</div>`;
     })

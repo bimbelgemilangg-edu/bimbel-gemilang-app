@@ -35,7 +35,7 @@ import { pisahTeksDanGambar } from '../../utils/penempatanGambar';
 import { benderaButir } from '../../utils/keranjangSoalGuru';
 import { opsiTampilDari } from '../../utils/bersihkanGlifKunci.js';
 import { teksSoalDari, identitasDari, bacaanDari, WATERMARK } from '../../utils/fieldButirSoal';
-import { lepasBungkusanSrcGambar } from '../../utils/normalisasiSrcGambar.js';
+import { lepasBungkusanSrcGambar, ekstrakGambarOpsi } from '../../utils/normalisasiSrcGambar.js';
 
 const LOGO = WATERMARK.logo;
 
@@ -228,14 +228,14 @@ export default function KartuKeranjangSoal({ soal, nomor, jumlah = 0, tanpaKunci
             {opsi.map((o, i) => {
               const huruf = String.fromCharCode(65 + i);
               const teks = typeof o === 'string' ? o : (o?.teks || '');
-              const gambarOpsi = (o && typeof o === 'object' && Array.isArray(o.gambar)) ? o.gambar : [];
+              const gambarOpsi = ekstrakGambarOpsi(o, soal?.gambarUrls);
               return (
                 <div key={i} style={gaya.opsi}>
                   <b>({huruf})</b>{' '}
                   <span dangerouslySetInnerHTML={{ __html: teksKeHtml(teks) }} />
-                  {gambarOpsi.map((g, j) => (g?.uploadedUrl || g?.url
-                    ? <img key={j} src={g.uploadedUrl || g.url} alt={`Gambar pilihan ${huruf}`} style={{ ...gaya.gambar, maxHeight: 160, display: 'inline-block', verticalAlign: 'middle', marginLeft: 6 }} />
-                    : null))}
+                  {gambarOpsi.map((src, j) => (
+                    <img key={j} src={src} alt={`Gambar pilihan ${huruf}`} style={{ ...gaya.gambar, maxHeight: 160, display: 'inline-block', verticalAlign: 'middle', marginLeft: 6 }} />
+                  ))}
                 </div>
               );
             })}

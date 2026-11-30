@@ -21,6 +21,7 @@
 // ============================================================
 
 import katex from 'katex';
+import { ekstrakGambarOpsi } from './normalisasiSrcGambar.js';
 
 const RE_MENUNJUK_VISUAL = /\b(perhatikan|lihat|sesuai|berdasarkan|grafik|gambar|diagram)\b[^.\n]{0,40}\b(berikut|tersebut|di atas|ini)\b/i;
 
@@ -40,10 +41,13 @@ function latexSahih(teks) {
   return true;
 }
 
-function opsiBermakna(o) {
+function opsiBermakna(o, soalGambarUrls = []) {
   const teks = String(typeof o === 'string' ? o : (o?.teks ?? '')).trim();
-  const gambar = Array.isArray(o?.gambar) ? o.gambar.filter((g) => g && (g.url || g.uploadedUrl)) : [];
+  const gambar = ekstrakGambarOpsi(o, soalGambarUrls);
   const tabel = Array.isArray(o?.tabel) ? o.tabel : [];
+  if (/lihat pilihan\s+[a-e]\s+pada gambar/i.test(teks) && gambar.length === 0) {
+    return false;
+  }
   return Boolean(teks) || gambar.length > 0 || tabel.length > 0;
 }
 
@@ -61,11 +65,11 @@ export function alasanKelayakan(soal) {
 
   const tipe = String(soal.tipe || 'pg_sederhana');
   const opsi = Array.isArray(soal.opsi_jawaban) ? soal.opsi_jawaban : [];
-  const bermakna = opsi.filter(opsiBermakna);
+  const bermakna = opsi.filter((o) => opsiBermakna(o, soal?.gambarUrls));
   if (['pg_sederhana', 'pg_kompleks'].includes(tipe)) {
     if (bermakna.length < 2) {
       alasan.push(`opsi bermakna hanya ${bermakna.length} (minimal 2) -- kemungkinan opsi berupa gambar/grafik yang tidak ikut terbawa impor`);
-    } else if (new Set(bermakna.map((o) => String(typeof o === 'string' ? o : o.teks).trim())).size === 1 && bermakna.every((o) => typeof o === 'string' || !((o.gambar || []).length))) {
+    } else if (new Set(bermakna.map((o) => String(typeof o === 'string' ? o : o.teks).trim())).size === 1 && bermakna.every((o) => typeof o === 'string' || ekstrakGambarOpsi(o, soal?.gambarUrls).length === 0)) {
       alasan.push('seluruh opsi identik -- butir tidak membedakan jawaban');
     }
     if (opsi.length > 0 && bermakna.length < opsi.length) {
@@ -82,7 +86,7 @@ export function alasanKelayakan(soal) {
 
   if (teks && RE_MENUNJUK_VISUAL.test(teks)) {
     const punyaGambar = (Array.isArray(soal.gambar) && soal.gambar.some((g) => g && (g.url || g.uploadedUrl || g.dataUrl)))
-      || bermakna.some((o) => (typeof o === 'object' && (o.gambar || []).length));
+      || bermakna.some((o) => ekstrakGambarOpsi(o, soal?.gambarUrls).length > 0);
     const punyaTabel = (Boolean(soal.tabel_soal) && (Array.isArray(soal.tabel_soal) ? soal.tabel_soal.length > 0 : Boolean(soal.tabel_soal.header || soal.tabel_soal.baris)))
       || (Boolean(soal.tabelSoal) && (Array.isArray(soal.tabelSoal) ? soal.tabelSoal.length > 0 : Boolean(soal.tabelSoal.header || soal.tabelSoal.baris)))
       || bermakna.some((o) => (typeof o === 'object' && (o.tabel || []).length));

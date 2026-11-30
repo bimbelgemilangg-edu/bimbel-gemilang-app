@@ -68,4 +68,42 @@ export function lepasBungkusanSrcGambar(srcMentah) {
   return src;
 }
 
+/**
+ * Ekstrak daftar URL gambar bersih dari satu opsi jawaban dalam berbagai format
+ * (string URL, objek {url, uploadedUrl, src}, array campuran, maupun gambarRefs 1-based).
+ * @param {unknown} opsi
+ * @param {string[]} [soalGambarUrls]
+ * @returns {string[]}
+ */
+export function ekstrakGambarOpsi(opsi, soalGambarUrls = []) {
+  if (!opsi || typeof opsi !== 'object') return [];
+  const hasil = [];
+  const tambah = (val) => {
+    if (!val) return;
+    const raw = typeof val === 'string'
+      ? val
+      : (typeof val === 'object' ? (val.uploadedUrl || val.url || val.src || val.dataUrl || '') : '');
+    const bersih = lepasBungkusanSrcGambar(raw);
+    if (bersih && !hasil.includes(bersih)) hasil.push(bersih);
+  };
+
+  if (Array.isArray(opsi.gambar)) {
+    opsi.gambar.forEach(tambah);
+  } else if (opsi.gambar) {
+    tambah(opsi.gambar);
+  }
+  if (opsi.gambarUrl) tambah(opsi.gambarUrl);
+  if (opsi.image) tambah(opsi.image);
+
+  if (hasil.length === 0 && Array.isArray(opsi.gambarRefs) && Array.isArray(soalGambarUrls)) {
+    opsi.gambarRefs.forEach((refIdx) => {
+      const i = Number(refIdx) - 1;
+      if (Number.isInteger(i) && i >= 0 && i < soalGambarUrls.length) {
+        tambah(soalGambarUrls[i]);
+      }
+    });
+  }
+  return hasil;
+}
+
 export default lepasBungkusanSrcGambar;

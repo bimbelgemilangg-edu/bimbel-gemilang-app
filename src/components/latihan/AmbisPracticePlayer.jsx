@@ -24,6 +24,7 @@ import { cetakLewatIframe } from '../../utils/kwitansi.js';
 import RenderTable from '../RenderTable';
 import RenderMath from '../RenderMath';
 import { normalisasiTeksMatematika } from '../../utils/segmenMatematika.js';
+import { ekstrakGambarOpsi } from '../../utils/normalisasiSrcGambar.js';
 
 // Renderer rumus KaTeX matematika & fisika universal (mendukung pecahan vertikal, tabel Markdown, derajat, & pangkat)
 function renderMath(text) {
@@ -1185,7 +1186,24 @@ export default function AmbisPracticePlayer({
                     style={gayaTombol}
                   >
                     <div style={gayaKotak}>{isDipilih ? '✓' : label}</div>
-                    <div style={st.teksOpsi}>{renderMath(opsi.text)}</div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={st.teksOpsi}>{renderMath(opsi.text)}</div>
+                      {(() => {
+                        const gbrList = ekstrakGambarOpsi(opsi, soalSekarang?.gambarUrls);
+                        return gbrList.length > 0 && (
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                            {gbrList.map((src, gi) => (
+                              <img
+                                key={gi}
+                                src={src}
+                                alt={`Gambar opsi ${label}`}
+                                style={{ maxWidth: 220, maxHeight: 130, borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff' }}
+                              />
+                            ))}
+                          </div>
+                        );
+                      })()}
+                    </div>
                   </button>
                 );
               })}
@@ -1334,7 +1352,24 @@ export default function AmbisPracticePlayer({
                   style={gayaTombol}
                 >
                   <div style={gayaHuruf}>{label}</div>
-                  <div style={st.teksOpsi}>{renderMath(opsi.text)}</div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={st.teksOpsi}>{renderMath(opsi.text)}</div>
+                    {(() => {
+                      const gbrList = ekstrakGambarOpsi(opsi, soalSekarang?.gambarUrls);
+                      return gbrList.length > 0 && (
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                          {gbrList.map((src, gi) => (
+                            <img
+                              key={gi}
+                              src={src}
+                              alt={`Gambar opsi ${label}`}
+                              style={{ maxWidth: 220, maxHeight: 130, borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff' }}
+                            />
+                          ))}
+                        </div>
+                      );
+                    })()}
+                  </div>
                 </button>
               );
             })}

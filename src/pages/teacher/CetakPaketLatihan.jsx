@@ -78,6 +78,7 @@ import {
 } from '../../utils/keranjangSoalGuru';
 import KartuKeranjangSoal from '../../components/guru/KartuKeranjangSoal';
 import KartuBacaSoalLengkap from '../../components/admin/KartuBacaSoalLengkap';
+import { ekstrakGambarOpsi } from '../../utils/normalisasiSrcGambar';
 import { saringPaketTerbit } from '../../utils/statusTryOutPaket';
 import {
   DAFTAR_KERTAS,
@@ -418,7 +419,7 @@ function KartuBacaSoal({ soal, nomor, tercentang, onCentang, bacaSaja, modeKunci
               {opsi.map((o, i) => {
                 const huruf = String.fromCharCode(65 + i);
                 const teks = typeof o === 'string' ? o : o?.teks || o?.pernyataan || '';
-                const gbr = (o && typeof o === 'object' && Array.isArray(o.gambar)) ? o.gambar : [];
+                const gbr = ekstrakGambarOpsi(o, soal?.gambarUrls);
                 const isKunci = Array.isArray(soal?.kunciJawaban)
                   ? soal.kunciJawaban.includes(huruf) || soal.kunciJawaban.includes(String(i + 1))
                   : String(soal?.kunciJawaban || '').includes(huruf);
@@ -446,9 +447,9 @@ function KartuBacaSoal({ soal, nomor, tercentang, onCentang, bacaSaja, modeKunci
                     )}
                     <div>
                       <b>({huruf})</b> <span dangerouslySetInnerHTML={{ __html: teksKeHtml(teks) }} />
-                      {gbr.map((g, j) => (g?.uploadedUrl || g?.url
-                        ? <img key={j} src={g.uploadedUrl || g.url} alt={`Gambar pilihan ${huruf}`} style={{ maxHeight: 90, border: '1px solid #cbd5e1', borderRadius: 6, marginLeft: 6, verticalAlign: 'middle' }} />
-                        : null))}
+                      {gbr.map((src, j) => (
+                        <img key={j} src={src} alt={`Gambar pilihan ${huruf}`} style={{ maxHeight: 90, border: '1px solid #cbd5e1', borderRadius: 6, marginLeft: 6, verticalAlign: 'middle', background: '#fff' }} />
+                      ))}
                     </div>
                   </div>
                 );

@@ -24,6 +24,7 @@ import RenderMath from '../../../components/RenderMath';
 // yang terbawa impor -- dulu siswa melihat kotak sudah tercentang
 // persis di opsi yang benar (kunci bocor sebelum dijawab).
 import { opsiTampilDari } from '../../../utils/bersihkanGlifKunci.js';
+import { ekstrakGambarOpsi } from '../../../utils/normalisasiSrcGambar.js';
 
 // 🛡️ AUDIT 2026-10-13: safeArray kini DIIMPOR dari sumber kanonik
 // skoringSoalKompleks.js (dulu salinan lokal per-huruf yang membuat
@@ -65,7 +66,7 @@ export default function RendererPgKompleks({ soal, jawabanTerpilih = [], onChang
       {opsi.map((opt, i) => {
         const huruf = String.fromCharCode(65 + i);
         const teksOpsi = typeof opt === 'string' ? opt : (opt?.teks || '');
-        const gambarOpsi = typeof opt === 'object' ? (opt?.gambar || []) : [];
+        const gambarOpsi = ekstrakGambarOpsi(opt, soal?.gambarUrls);
         const siswaCentang = dipilih.has(huruf);
         const iniKunci = kunci.includes(huruf);
 
@@ -113,20 +114,16 @@ export default function RendererPgKompleks({ soal, jawabanTerpilih = [], onChang
               {teksOpsi && <RenderMath text={teksOpsi} />}
               {gambarOpsi.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {gambarOpsi.map((g, gi) => {
-                    const src = g.uploadedUrl || g.url || '';
-                    if (!src) return null;
-                    return (
-                      <img
-                        key={gi}
-                        src={src}
-                        alt={`Gambar opsi ${huruf}`}
-                        onClick={onKlikGambar ? () => onKlikGambar(src) : undefined}
-                        title={onKlikGambar ? 'Klik untuk memperbesar' : undefined}
-                        style={{ maxWidth: 160, maxHeight: 120, borderRadius: 8, border: '1px solid #e2e8f0', cursor: onKlikGambar ? 'zoom-in' : 'default' }}
-                      />
-                    );
-                  })}
+                  {gambarOpsi.map((src, gi) => (
+                    <img
+                      key={gi}
+                      src={src}
+                      alt={`Gambar opsi ${huruf}`}
+                      onClick={onKlikGambar ? (e) => { e.stopPropagation(); onKlikGambar(src); } : undefined}
+                      title={onKlikGambar ? 'Klik untuk memperbesar' : undefined}
+                      style={{ maxWidth: 220, maxHeight: 130, borderRadius: 8, border: '1px solid #e2e8f0', background: '#fff', cursor: onKlikGambar ? 'zoom-in' : 'default' }}
+                    />
+                  ))}
                 </div>
               )}
             </span>
