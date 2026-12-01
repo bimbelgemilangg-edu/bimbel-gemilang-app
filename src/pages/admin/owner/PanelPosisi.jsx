@@ -21,7 +21,7 @@ const PanelPosisi = ({ logs, students, tagihanList, teacherLogs, settings, rp, i
     const now = new Date();
     const saldo = hitungSaldo(logs);
     const siswaInfo = analisisSiswa(students, now);
-    const tagihanInfo = analisisTagihan(tagihanList, tanggalLokalHariIni());
+    const tagihanInfo = analisisTagihan(tagihanList, tanggalLokalHariIni(), students);
     const bulanIni = keyBulanIni();
     const akrual = labaRugiAkrual({ students, teacherLogs, settings }, [bulanIni]);
     const feed = [...logs].sort(urutTanggalTerbaru).slice(0, 12);
@@ -133,13 +133,47 @@ const PanelPosisi = ({ logs, students, tagihanList, teacherLogs, settings, rp, i
         </div>
         <div style={styles.warnCard('#fef2f2', '#ef4444')}>
           <AlertCircle size={18} color="#ef4444" />
-          <span style={styles.warnLabel}>Piutang (Belum Dibayar Siswa)</span>
+          <span style={styles.warnLabel}>Piutang Siswa Aktif (Bisa Ditagih)</span>
           <h3 style={{ ...styles.warnValue, color: '#ef4444' }}>{rp(siswaInfo.totalPiutang)}</h3>
           <p style={styles.warnDesc}>
-            Tagihan yang belum dilunasi siswa — duit yang belum masuk sama sekali.
+            Tagihan siswa aktif yang belum lunas — duit belum masuk kas.
             {siswaInfo.rinciPiutang.length > 0 && <> Terbesar: <b>{siswaInfo.rinciPiutang[0].nama}</b> ({rp(siswaInfo.rinciPiutang[0].sisa)}).</>}
+            {siswaInfo.totalPiutangArsip > 0 && (
+              <span style={{ display: 'block', marginTop: 4, color: '#64748b' }}>
+                ℹ️ Arsip siswa Keluar/Lulus ({siswaInfo.rinciPiutangArsip.length} anak, {rp(siswaInfo.totalPiutangArsip)}) dipisahkan agar tidak mencemari piutang aktif.
+              </span>
+            )}
           </p>
         </div>
+      </div>
+
+      {/* ===== 🛡️ PEMERIKSA KESEHATAN & SINKRONISASI PIUTANG SISWA ===== */}
+      <div style={{
+        background: tagihanInfo.piutangTidakSinkron.length === 0 ? '#f0fdf4' : '#fffbeb',
+        border: tagihanInfo.piutangTidakSinkron.length === 0 ? '1px solid #86efac' : '1.5px solid #f59e0b',
+        borderRadius: 14, padding: '12px 16px', marginBottom: 16,
+      }}>
+        {tagihanInfo.piutangTidakSinkron.length === 0 ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#166534', fontWeight: 700 }}>
+            <ShieldCheck size={17} color="#16a34a" />
+            <span>✅ Audit Piutang Otomatis: Seluruh data tagihan siswa aktif &amp; jadwal cicilan 100% sinkron.</span>
+          </div>
+        ) : (
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: '#92400e', fontWeight: 800, marginBottom: 6 }}>
+              <AlertCircle size={17} color="#d97706" />
+              <span>⚠️ Terdeteksi {tagihanInfo.piutangTidakSinkron.length} Siswa dengan Piutang &amp; Jadwal Cicilan Belum Sinkron:</span>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              {tagihanInfo.piutangTidakSinkron.slice(0, 6).map((item) => (
+                <div key={item.studentId} style={{ fontSize: 11.5, color: '#78350f', background: '#ffffff', border: '1px solid #fde68a', borderRadius: 8, padding: '6px 10px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                  <span><b>{item.nama}</b> — {item.alasan}</span>
+                  <span>Data Siswa: <b>{rp(item.sisaDiSiswa)}</b> vs Cicilan: <b>{rp(item.sisaDiTagihan)}</b></span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ===== LIVE FEED + CICILAN JATUH TEMPO ===== */}

@@ -43,16 +43,19 @@ import PanelManajemenEksekutif from './owner/PanelManajemenEksekutif';
 import PanelSimulasiKelas from './owner/PanelSimulasiKelas';
 import PanelAuditMutasiOwner from './owner/PanelAuditMutasiOwner';
 
-const TABS = [
-  { id: 'mutasi', label: '💳 Mutasi Bank (m-Banking)' },
-  { id: 'manajemen', label: '🏛️ Ringkasan Eksekutif' },
-  { id: 'simulasi', label: '⚖️ Simulasi Pecah Kelas' },
-  { id: 'posisi', label: '📡 Posisi Kas & Bank' },
-  { id: 'transaksi', label: '🧾 Semua Transaksi' },
-  { id: 'honor', label: '👩‍🏫 Rekap Honor Guru' },
-  { id: 'rekonsiliasi', label: '✅ Rekonsiliasi' },
+const TABS_UTAMA = [
+  { id: 'posisi', label: '📡 Posisi Kas & Piutang' },
+  { id: 'mutasi', label: '💳 Mutasi Bank & Balance' },
+  { id: 'honor', label: '👩‍🏫 Honor Tentor' },
+  { id: 'simulasi', label: '⚖️ Simulasi Kelas' },
+];
+
+const TABS_LANJUTAN = [
   { id: 'analisis', label: '📈 Analisis Laba Rugi' },
+  { id: 'transaksi', label: '🧾 Semua Transaksi' },
+  { id: 'rekonsiliasi', label: '✅ Rekonsiliasi' },
   { id: 'neraca', label: '🏦 Neraca & Laporan' },
+  { id: 'manajemen', label: '🏛️ Ringkasan Eksekutif' },
   { id: 'audit', label: '🔍 Audit & Unduh' },
 ];
 
@@ -60,11 +63,15 @@ const OwnerFinance = () => {
   const navigate = useNavigate();
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [privacyMode, setPrivacyMode] = useState(false);
-  // Dukung deep-link ?tab=mutasi dll. Tab yang tidak dikenal jatuh ke 'mutasi'
+  // Dukung deep-link ?tab=...; default jatuh ke 'posisi' (tenang & hanya baca)
   const [tab, setTab] = useState(() => {
     const diminta = new URLSearchParams(window.location.search).get('tab');
-    const sah = ['mutasi', 'manajemen', 'simulasi', 'posisi', 'transaksi', 'rekonsiliasi', 'honor', 'analisis', 'neraca', 'audit'];
-    return sah.includes(diminta) ? diminta : 'mutasi';
+    const sah = [...TABS_UTAMA, ...TABS_LANJUTAN].map((t) => t.id);
+    return sah.includes(diminta) ? diminta : 'posisi';
+  });
+  const [bukaMenuLanjutan, setBukaMenuLanjutan] = useState(() => {
+    const diminta = new URLSearchParams(window.location.search).get('tab');
+    return TABS_LANJUTAN.some((t) => t.id === diminta);
   });
   const [terakhirUpdate, setTerakhirUpdate] = useState(null);
 
@@ -192,13 +199,39 @@ const OwnerFinance = () => {
           </button>
         </div>
 
-        {/* SUB-TAB */}
-        <div style={styles.subTabBar}>
-          {TABS.map(t => (
-            <button key={t.id} onClick={() => setTab(t.id)} style={styles.subTab(tab === t.id)}>
-              {t.label}
+        {/* SUB-TAB UTAMA (4 TAB TENANG) + MENU LANJUTAN */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 18 }}>
+          <div style={{ ...styles.subTabBar, marginBottom: 0 }}>
+            {TABS_UTAMA.map(t => (
+              <button key={t.id} onClick={() => setTab(t.id)} style={styles.subTab(tab === t.id)}>
+                {t.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setBukaMenuLanjutan((v) => !v)}
+              style={{
+                ...styles.subTab(bukaMenuLanjutan || TABS_LANJUTAN.some((x) => x.id === tab)),
+                borderStyle: 'dashed',
+                background: bukaMenuLanjutan ? '#f1f5f9' : '#ffffff',
+                color: '#475569',
+              }}
+            >
+              {bukaMenuLanjutan ? '▲ Tutup Menu Lanjutan' : '📂 Menu Lanjutan (6)'}
             </button>
-          ))}
+          </div>
+          {bukaMenuLanjutan && (
+            <div style={{
+              display: 'flex', gap: 6, flexWrap: 'wrap',
+              padding: '10px 12px', borderRadius: 12, background: '#f1f5f9', border: '1px solid #e2e8f0',
+            }}>
+              {TABS_LANJUTAN.map(t => (
+                <button key={t.id} onClick={() => setTab(t.id)} style={styles.subTab(tab === t.id)}>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* PANEL AKTIF */}

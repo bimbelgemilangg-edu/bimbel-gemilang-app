@@ -86,7 +86,7 @@ export function hitungKapasitasSemuaKelas(students = [], kapasitasIdeal = 11) {
 export function simulasiPecahKelas(kelasItem, params = {}) {
   const totalSiswa = kelasItem?.totalSiswa || 0;
   const sppPerSiswa = Number(params.sppPerBulan) || kelasItem?.rataSpp || 350000;
-  const honorPerSesi = Number(params.honorPerSesi) || 65000;
+  const honorPerSesi = Number(params.honorPerSesi) || 30000;
   const sesiPerMinggu = Number(params.sesiPerMinggu) || 3;
   const sesiPerBulan = sesiPerMinggu * 4;
 

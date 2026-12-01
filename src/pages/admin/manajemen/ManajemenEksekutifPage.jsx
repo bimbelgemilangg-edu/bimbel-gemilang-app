@@ -74,7 +74,7 @@ export default function ManajemenEksekutifPage() {
   const [kelasTerpilihKey, setKelasTerpilihKey] = useState('Kelas 7 SMP');
   const [simulasiConfig, setSimulasiConfig] = useState({
     sppPerBulan: 350000,
-    honorPerSesi: 65000,
+    honorPerSesi: 30000,
     sesiPerMinggu: 3,
   });
 

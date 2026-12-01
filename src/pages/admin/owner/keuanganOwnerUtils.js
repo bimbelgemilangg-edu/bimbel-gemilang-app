@@ -633,6 +633,7 @@ export const labaRugiAkrual = (ctx, bulanKeys) => {
 export const analisisSiswa = (students, now) => {
   const bulanIni = keyBulanDariDate(now);
   let totalPiutang = 0;
+  let totalPiutangArsip = 0;
   let totalPendapatanKepake = 0;
   let totalKewajiban = 0;
   let aktifCount = 0;
@@ -640,18 +641,27 @@ export const analisisSiswa = (students, now) => {
   let totalMasihTitipan = 0;
   const siswaDetail = [];
   const rinciPiutang = [];
+  const rinciPiutangArsip = [];
 
   for (const d of students) {
     const s = d;
+    const statusLc = String(s.status || '').toLowerCase();
+    const isArsip = statusLc === 'keluar' || statusLc === 'lulus';
     const totalTagihan = parseInt(s.totalTagihan || 0);
     const totalBayar = parseInt(s.totalBayar || 0);
     const sisa = totalTagihan - totalBayar;
     if (sisa > 0) {
-      totalPiutang += sisa;
-      rinciPiutang.push({
+      const itemPiutang = {
         id: s.id, nama: s.nama || 'Siswa', sisa,
         status: s.status || '-', noHp: s.ortu?.hp || '',
-      });
+      };
+      if (isArsip) {
+        totalPiutangArsip += sisa;
+        rinciPiutangArsip.push(itemPiutang);
+      } else {
+        totalPiutang += sisa;
+        rinciPiutang.push(itemPiutang);
+      }
     }
 
     if (s.status === 'Aktif' && s.tanggalMulai && s.durasiBulan && totalBayar > 0) {
@@ -702,10 +712,12 @@ export const analisisSiswa = (students, now) => {
   }
 
   rinciPiutang.sort((a, b) => b.sisa - a.sisa);
+  rinciPiutangArsip.sort((a, b) => b.sisa - a.sisa);
   siswaDetail.sort((a, b) => b.masihTitipan - a.masihTitipan);
 
   return {
     totalPiutang, rinciPiutang,
+    totalPiutangArsip, rinciPiutangArsip,
     totalKewajiban,
     totalPendapatanKepake, jumlahSiswaAktif: aktifCount,
     totalSudahJadiHak, totalMasihTitipan, siswaDetail,
@@ -714,17 +726,43 @@ export const analisisSiswa = (students, now) => {
 
 // ==================== JADWAL CICILAN (finance_tagihan) ====================
 
-export const analisisTagihan = (tagihanList, hariIniStr) => {
+export const analisisTagihan = (tagihanList, hariIniStr, students = []) => {
   let belumDiterima = 0;
+  let belumDiterimaArsip = 0;
   let jumlahJadwal = 0;
   const rinci = [];
+
+  const mapSiswaById = new Map();
+  const mapSiswaByNama = new Map();
+  for (const s of (students || [])) {
+    if (s?.id) mapSiswaById.set(s.id, s);
+    if (s?.nama) mapSiswaByNama.set(String(s.nama).trim().toLowerCase(), s);
+  }
+
+  const sisaTagihanPerSiswa = new Map();
+  const cariSiswa = (t) => {
+    if (t.studentId && mapSiswaById.has(t.studentId)) return mapSiswaById.get(t.studentId);
+    const nm = String(t.namaSiswa || '').trim().toLowerCase();
+    return nm && mapSiswaByNama.has(nm) ? mapSiswaByNama.get(nm) : null;
+  };
+
   for (const t of tagihanList) {
+    const siswaTerkait = cariSiswa(t);
+    const statusLc = String(siswaTerkait?.status || '').toLowerCase();
+    const isArsip = statusLc === 'keluar' || statusLc === 'lulus';
     const details = Array.isArray(t.detailCicilan) ? t.detailCicilan : [];
     for (const c of details) {
       if (c.status === 'Lunas') continue;
       const nominal = parseInt(c.nominal || 0) || 0;
+      if (isArsip) {
+        belumDiterimaArsip += nominal;
+        continue;
+      }
       belumDiterima += nominal;
       jumlahJadwal += 1;
+      if (siswaTerkait?.id) {
+        sisaTagihanPerSiswa.set(siswaTerkait.id, (sisaTagihanPerSiswa.get(siswaTerkait.id) || 0) + nominal);
+      }
       rinci.push({
         namaSiswa: t.namaSiswa || 'Siswa',
         bulanKe: c.bulanKe || '-',
@@ -734,10 +772,41 @@ export const analisisTagihan = (tagihanList, hariIniStr) => {
       });
     }
   }
+
+  // Detektor otomatis Piutang Tidak Sinkron antara data `students` vs jadwal `finance_tagihan`
+  const piutangTidakSinkron = [];
+  for (const s of (students || [])) {
+    const statusLc = String(s.status || '').toLowerCase();
+    if (statusLc === 'keluar' || statusLc === 'lulus') continue;
+    const sisaDiSiswa = Math.max(0, (parseInt(s.totalTagihan || 0) || 0) - (parseInt(s.totalBayar || 0) || 0));
+    const sisaDiTagihan = sisaTagihanPerSiswa.get(s.id) || 0;
+    if (sisaDiTagihan > 0 && Math.abs(sisaDiSiswa - sisaDiTagihan) >= 1000) {
+      piutangTidakSinkron.push({
+        studentId: s.id,
+        nama: s.nama || 'Siswa',
+        sisaDiSiswa,
+        sisaDiTagihan,
+        selisih: sisaDiSiswa - sisaDiTagihan,
+        alasan: sisaDiSiswa === 0
+          ? 'Di data siswa sudah LUNAS, tapi jadwal cicilan masih terbuka'
+          : 'Nominal sisa tagihan di data siswa berbeda dengan jadwal cicilan',
+      });
+    } else if (sisaDiSiswa > 0 && sisaDiTagihan === 0 && s.metodeBayar === 'Cicilan') {
+      piutangTidakSinkron.push({
+        studentId: s.id,
+        nama: s.nama || 'Siswa',
+        sisaDiSiswa,
+        sisaDiTagihan: 0,
+        selisih: sisaDiSiswa,
+        alasan: 'Punya sisa piutang Cicilan di data siswa, tapi belum ada jadwal cicilan aktif',
+      });
+    }
+  }
+
   rinci.sort((a, b) => String(a.jatuhTempo).localeCompare(String(b.jatuhTempo)));
   const batas30 = tambahHari(hariIniStr, 30);
   const jatuhTempo30 = rinci.filter(r => r.jatuhTempo && r.jatuhTempo <= batas30);
-  return { belumDiterima, jumlahJadwal, rinci, jatuhTempo30 };
+  return { belumDiterima, belumDiterimaArsip, jumlahJadwal, rinci, jatuhTempo30, piutangTidakSinkron };
 };
 
 // ==================== ALARM DANA KERAMAT (TITIPAN) ====================
