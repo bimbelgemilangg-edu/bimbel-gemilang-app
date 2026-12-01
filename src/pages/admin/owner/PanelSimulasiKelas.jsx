@@ -34,7 +34,7 @@ export default function PanelSimulasiKelas({
   // Parameter Interaktif Simulasi
   const [simulasiConfig, setSimulasiConfig] = useState({
     sppPerBulan: 350000,
-    honorPerSesi: 25000,
+    honorPerSesi: 30000,
     sesiPerMinggu: 5,
   });
 
@@ -77,16 +77,16 @@ export default function PanelSimulasiKelas({
     const omzet7Normal = hitungSppBulanan(siswa7, 300000);
 
     // Kelas 9: Senin TKA Switch (2 tentor x 2 kelas x 25rb = 100rb/Senin = 400rb/bln)
-    // Selasa-Jumat (4 hari: MTK, B.Ing, IPA, B.Indo) x (2 kelas atau 1 kelas) x 25rb x 4 minggu
+    // Selasa-Jumat Reguler SMP (4 hari: MTK, B.Ing, IPA, B.Indo) x (2 kelas atau 1 kelas) x 30rb (90 mnt) x 4 minggu
     const biaya9SeninTka = 100000 * 4; // Rp 400.000/bln
-    const biaya9SelJum = (kelas9RegulerPecah ? 2 : 1) * 4 * 25000 * 4; // Rp 800.000/bln (2 kelas) atau Rp 400.000/bln (1 kelas)
+    const biaya9SelJum = (kelas9RegulerPecah ? 2 : 1) * 4 * 30000 * 4; // Rp 960.000/bln (2 kelas) atau Rp 480.000/bln (1 kelas)
     const biaya9Total = biaya9SeninTka + biaya9SelJum;
-    const biaya9Lama = 5 * 2 * 25000 * 4; // 5 mapel biasa (termasuk IPS) x 2 kelas = Rp 1.000.000/bln
-    const selisihTka9 = biaya9Total - biaya9Lama; // +Rp 200.000/bln
+    const biaya9Lama = 5 * 2 * 30000 * 4; // 5 mapel reguler SMP (termasuk IPS) x 2 kelas x 30rb = Rp 1.200.000/bln
+    const selisihTka9 = biaya9Total - biaya9Lama; // +Rp 160.000/bln
 
-    // Kelas 7 Pecah (7A & 7B): sesiKelas7PerMinggu x 2 kelas x 25rb x 4 minggu
-    const biaya7Pecah = sesiKelas7PerMinggu * 2 * 25000 * 4;
-    const biaya7Gabung = sesiKelas7PerMinggu * 1 * 25000 * 4;
+    // Kelas 7 Pecah (7A & 7B, SMP Reguler Rp 30.000 / 90 mnt): sesiKelas7PerMinggu x 2 kelas x 30rb x 4 minggu
+    const biaya7Pecah = sesiKelas7PerMinggu * 2 * 30000 * 4;
+    const biaya7Gabung = sesiKelas7PerMinggu * 1 * 30000 * 4;
 
     // TSP Musim Ujian: tspSesiPerMinggu x Rp 20.000 x 4 minggu
     const biayaTspBulanan = tspSesiPerMinggu * 20000 * 4;
@@ -212,8 +212,8 @@ export default function PanelSimulasiKelas({
               onChange={(e) => setKelas9RegulerPecah(e.target.value === '2')}
               style={{ width: '100%', padding: '7px 8px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12, fontWeight: 700 }}
             >
-              <option value="2">Dipecah 9A &amp; 9B (Rp 800rb/bln)</option>
-              <option value="1">Gabung 1 Kelas (Rp 400rb/bln)</option>
+              <option value="2">Dipecah 9A &amp; 9B (Rp 960rb/bln)</option>
+              <option value="1">Gabung 1 Kelas (Rp 480rb/bln)</option>
             </select>
           </div>
           <div>

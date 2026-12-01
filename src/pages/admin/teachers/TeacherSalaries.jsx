@@ -14,6 +14,7 @@ import {
 } from "firebase/firestore";
 import { ArrowLeft, RefreshCw, Download, Eye, X, ChevronRight, Home, DollarSign, FileText, Calendar, Save, Globe } from 'lucide-react';
 import InputRupiah from '../../../components/InputRupiah';
+import { TARIF_STANDAR_GEMILANG } from '../../../utils/tarifHonorGuru';
 
 const TeacherSalaries = () => {
   const navigate = useNavigate();
@@ -716,11 +717,19 @@ const TeacherSalaries = () => {
               </button>
             </div>
             <p style={styles.formSettingsDesc}>
-              Tarif per jam per kategori, berlaku otomatis saat guru menyelesaikan kelas. Bisa tambah kategori
-              sespesifik apa pun (mis. "Kelas 6 SD" beda dari "SD" umum) -- nama kategori ini yang dicocokkan
-              ke kelas siswa yang hadir waktu guru menutup kelas. Nominal per sesi tetap bisa diedit manual
-              di rincian untuk kasus khusus.
+              Tarif <b>per sesi</b> per kategori, berlaku otomatis saat guru menutup kelas.
+              Jika tentor hadir tetapi <b>0 siswa hadir (kosong/izin semua)</b>, sistem otomatis menghitung <b>50% dibulatkan ke bawah ke ribuan</b> (mis. Rp 25.000 → Rp 12.000, Rp 27.000 → Rp 13.000, Rp 30.000 → Rp 15.000, Rp 20.000 → Rp 10.000).
             </p>
+            <button
+              type="button"
+              onClick={() => setKomisiRates(TARIF_STANDAR_GEMILANG.map((r) => ({ id: r.id, label: r.label, pricePerHour: r.pricePerHour })))}
+              style={{
+                marginBottom: 12, padding: '8px 12px', borderRadius: 8, border: '1px solid #2563eb',
+                background: '#eff6ff', color: '#1d4ed8', fontSize: 12, fontWeight: 700, cursor: 'pointer',
+              }}
+            >
+              📋 Isi Tarif Standar Gemilang (SD 25rb · Kls 6 27rb · SMP/SMA 30rb · TKA 25rb · TSP 20rb)
+            </button>
 
             {/* 🔥 BARU: daftar dinamis, bisa tambah/hapus kategori bebas */}
             {komisiRates.map((r, idx) => (
@@ -742,7 +751,7 @@ const TeacherSalaries = () => {
                     placeholder="0"
                     style={styles.komisiPriceInput}
                   />
-                  <span style={styles.komisiPriceSuffix}>/jam</span>
+                  <span style={styles.komisiPriceSuffix}>/sesi</span>
                 </div>
                 <button onClick={() => removeKomisiRate(idx)} style={styles.btnRemove}>
                   <X size={14} />

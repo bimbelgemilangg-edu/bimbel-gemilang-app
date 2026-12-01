@@ -1778,7 +1778,7 @@ export default function SesiGuruPage() {
                   Pilihan Cepat Nominal Standar Bimbel:
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {[25000, 30000, 35000, 40000, 50000, 60000, 70000, 80000, 100000].map(
+                  {[10000, 12000, 13000, 15000, 20000, 25000, 27000, 30000, 35000, 40000, 45000, 50000].map(
                     (nom) => (
                       <button
                         key={nom}

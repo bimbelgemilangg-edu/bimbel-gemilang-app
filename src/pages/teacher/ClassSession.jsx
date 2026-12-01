@@ -28,6 +28,7 @@ import {
   namaMapelLengkap,
 } from '../../utils/silabusKurikulumMerdeka';
 import ModalSiapkanLatihanSesi from '../../components/guru/ModalSiapkanLatihanSesi';
+import { TARIF_STANDAR_GEMILANG, hitungHonorSesiMengajar } from '../../utils/tarifHonorGuru';
 
 const ClassSession = () => {
   const { id } = useParams();
@@ -188,16 +189,15 @@ const ClassSession = () => {
         if (sr.exists() && sr.data().salaryRules) {
           const rules = sr.data().salaryRules;
           setSalaryRules(Array.isArray(rules.rates) ? { rates: rules.rates } : { rates: [
-            { id: 'sd', label: 'SD', pricePerHour: rules.honorSD ?? 35000 },
-            { id: 'smp', label: 'SMP', pricePerHour: rules.honorSMP ?? 40000 },
-            { id: 'sma', label: 'SMA', pricePerHour: rules.honorSMA ?? 50000 },
+            { id: 'sd', label: 'SD', pricePerHour: rules.honorSD ?? 25000 },
+            { id: 'kelas6sd', label: 'Kelas 6 SD', pricePerHour: 27000 },
+            { id: 'smp', label: 'SMP', pricePerHour: rules.honorSMP ?? 30000 },
+            { id: 'sma', label: 'SMA', pricePerHour: rules.honorSMA ?? 30000 },
+            { id: 'tka', label: 'TKA', pricePerHour: 25000 },
+            { id: 'tsp', label: 'TSP', pricePerHour: 20000 },
           ] });
         } else {
-          setSalaryRules({ rates: [
-            { id: 'sd', label: 'SD', pricePerHour: 35000 },
-            { id: 'smp', label: 'SMP', pricePerHour: 40000 },
-            { id: 'sma', label: 'SMA', pricePerHour: 50000 },
-          ] });
+          setSalaryRules({ rates: TARIF_STANDAR_GEMILANG });
         }
         // settings/google_forms tidak dibaca lagi (fitur dihapus). Bonus:
         // satu read Firestore hilang tiap kali guru membuka halaman kelas --
@@ -296,21 +296,12 @@ const ClassSession = () => {
   const hitungHonor = () => {
     if (!salaryRules) return { nominal: 0, detailTxt: ' ', statusGaji: 'Menunggu Validasi' };
     const hadir = (schedule.students || []).filter((s) => attendanceMap[s.id] === 'Hadir');
-    const [sh, sm] = schedule.start.split(':');
-    const [eh, em] = schedule.end.split(':');
-    const diff = (new Date(0, 0, 0, eh, em) - new Date(0, 0, 0, sh, sm)) / 36e5;
-    const level = schedule.level || 'SD';
-    const rates = salaryRules.rates || [];
-    const kelasUnik = [...new Set(hadir.map((s) => s.kelas || s.kelasSekolah).filter(Boolean))];
-    let match = null;
-    for (const kv of kelasUnik) {
-      const label = `kelas ${kv} ${level}`.toLowerCase().trim();
-      const f = rates.find((r) => (r.label || '').toLowerCase().trim() === label);
-      if (f) { match = f; break; }
-    }
-    if (!match) match = rates.find((r) => (r.id || '').toLowerCase() === level.toLowerCase() || (r.label || '').toLowerCase() === level.toLowerCase());
-    const rate = match ? (match.pricePerHour || 0) : (rates[0]?.pricePerHour || 35000);
-    return { nominal: Math.round(rate * diff), detailTxt: (schedule.program || 'Reguler') + ' - ' + (match?.label || level) + ' - ' + materiAktual, statusGaji: 'Menunggu Validasi' };
+    return hitungHonorSesiMengajar({
+      schedule,
+      rates: salaryRules.rates || TARIF_STANDAR_GEMILANG,
+      siswaHadirList: hadir,
+      materiAktual,
+    });
   };
 
   const jumlahSiswaRoster = (schedule?.students || []).length;
