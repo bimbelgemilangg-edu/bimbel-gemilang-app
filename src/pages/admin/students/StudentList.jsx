@@ -395,17 +395,26 @@ const StudentList = () => {
   };
 
   // === HANDLERS ===
-  const handleDelete = async (id, nama) => {
+  const handleDelete = async (id, nama, kodeUnik = '') => {
     if (!window.confirm(`Yakin ingin menghapus "${nama}"?`)) return;
     setDeleting(id);
     try {
       const batch = writeBatch(db);
       batch.delete(doc(db, "students", id));
-      // Bersihkan jadwal cicilan (finance_tagihan) milik siswa ini agar tidak jadi "tagihan hantu" di Portal Owner
+      // Bersihkan jadwal cicilan (finance_tagihan) milik siswa ini -- cek lewat kode STD-... MAUPUN doc ID!
       try {
-        const qTagihan = query(collection(db, "finance_tagihan"), where("studentId", "==", id));
-        const snapTagihan = await getDocs(qTagihan);
-        snapTagihan.forEach((d) => batch.delete(d.ref));
+        const kunciDicari = [...new Set([kodeUnik, id].filter(Boolean))];
+        const sudahHapus = new Set();
+        for (const k of kunciDicari) {
+          const qTagihan = query(collection(db, "finance_tagihan"), where("studentId", "==", k));
+          const snapTagihan = await getDocs(qTagihan);
+          snapTagihan.forEach((d) => {
+            if (!sudahHapus.has(d.id)) {
+              sudahHapus.add(d.id);
+              batch.delete(d.ref);
+            }
+          });
+        }
       } catch (e) {
         console.warn("Gagal cek finance_tagihan saat hapus siswa:", e);
       }
@@ -1349,7 +1358,7 @@ const StudentList = () => {
                               {s.isBlocked ? <CheckCircle size={14} /> : <UserX size={14} />}
                             </button>
                             <button 
-                              onClick={() => handleDelete(s.id, s.nama)} 
+                              onClick={() => handleDelete(s.id, s.nama, s.studentId)} 
                               disabled={deleting === s.id}
                               style={{...styles.btnAction, background: '#fee2e2', color: '#ef4444', opacity: deleting === s.id ? 0.5 : 1}}
                               title="Hapus"

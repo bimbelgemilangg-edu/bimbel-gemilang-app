@@ -38,13 +38,15 @@ const PanelPosisi = ({ logs, students, tagihanList, teacherLogs, settings, rp, i
   const danaKeramat = alarmDanaKeramat(saldo, siswaInfo);
   const jmlTagihanHantu = (tagihanInfo.tagihanYatimIds || []).length;
   const jmlTagihanTutup = (tagihanInfo.tagihanTutupIds || []).length;
-  const totalBisaDibersihkan = jmlTagihanHantu + jmlTagihanTutup;
+  const jmlTagihanDuplikat = (tagihanInfo.tagihanDuplikatIds || []).length;
+  const totalBisaDibersihkan = jmlTagihanHantu + jmlTagihanTutup + jmlTagihanDuplikat;
 
   const handleBersihkanTagihanHantu = async () => {
     if (totalBisaDibersihkan === 0) return;
     const konfirmasi = window.confirm(
-      `Bersihkan ${totalBisaDibersihkan} jadwal cicilan hantu/basi sekarang?\n\n` +
+      `Bersihkan ${totalBisaDibersihkan} jadwal cicilan hantu/basi/ganda sekarang?\n\n` +
       `• ${jmlTagihanHantu} jadwal milik siswa yang SUDAH DIHAPUS (mis. akun tes CONTOH IPIN) akan dihapus bersih.\n` +
+      `• ${jmlTagihanDuplikat} dokumen tagihan lama GANDA (siswa punya 2 jadwal dari bulan lama & baru) akan dihapus yang lamanya.\n` +
       `• ${jmlTagihanTutup} jadwal lama milik siswa yang SUDAH LUNAS / Keluar akan ditutup (Lunas).\n\n` +
       `✅ AMAN: Tidak menyentuh akun siswa aktif, tidak mengubah saldo kas/bank, dan tidak menghapus tunggakan asli.`
     );
@@ -56,6 +58,9 @@ const PanelPosisi = ({ logs, students, tagihanList, teacherLogs, settings, rp, i
       (tagihanInfo.tagihanYatimIds || []).forEach((id) => {
         batch.delete(doc(db, 'finance_tagihan', id));
       });
+      (tagihanInfo.tagihanDuplikatIds || []).forEach((id) => {
+        batch.delete(doc(db, 'finance_tagihan', id));
+      });
       (tagihanInfo.tagihanTutupIds || []).forEach((item) => {
         const closedDetails = (item.detailCicilan || []).map((c) => ({ ...c, status: 'Lunas' }));
         batch.update(doc(db, 'finance_tagihan', item.id), {
@@ -65,7 +70,7 @@ const PanelPosisi = ({ logs, students, tagihanList, teacherLogs, settings, rp, i
         });
       });
       await batch.commit();
-      alert(`✅ Selesai! ${jmlTagihanHantu} tagihan hantu dihapus & ${jmlTagihanTutup} tagihan basi ditutup. Daftar Cicilan Jatuh Tempo kini bersih!`);
+      alert(`✅ Selesai! ${jmlTagihanHantu} tagihan hantu & ${jmlTagihanDuplikat} ganda lama dihapus, serta ${jmlTagihanTutup} tagihan basi ditutup. Daftar Cicilan Jatuh Tempo kini bersih!`);
     } catch (err) {
       console.error('Gagal bersihkan tagihan hantu:', err);
       alert('❌ Gagal membersihkan tagihan: ' + err.message);
@@ -203,10 +208,10 @@ const PanelPosisi = ({ logs, students, tagihanList, teacherLogs, settings, rp, i
             {totalBisaDibersihkan > 0 && (
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, background: '#fef3c7', border: '1px solid #fbbf24', borderRadius: 10, padding: '8px 12px' }}>
                 <div style={{ fontSize: 12, color: '#78350f', lineHeight: 1.5 }}>
-                  <b>🧹 Ditemukan {totalBisaDibersihkan} Jadwal Cicilan Hantu / Basi</b> (sudah otomatis disembunyikan dari daftar jatuh tempo):
+                  <b>🧹 Ditemukan {totalBisaDibersihkan} Jadwal Cicilan Hantu / Basi / Ganda</b> (sudah otomatis disembunyikan dari daftar jatuh tempo):
                   {jmlTagihanHantu > 0 && <> <b>{jmlTagihanHantu}</b> dari siswa yang sudah dihapus ({(tagihanInfo.tagihanYatimNama || []).slice(0, 3).join(', ')}{jmlTagihanHantu > 3 ? ', dll.' : ''})</>}
-                  {jmlTagihanHantu > 0 && jmlTagihanTutup > 0 && ' · '}
-                  {jmlTagihanTutup > 0 && <><b>{jmlTagihanTutup}</b> jadwal lama milik siswa yang sudah LUNAS/Keluar.</>}
+                  {jmlTagihanDuplikat > 0 && <> · <b>{jmlTagihanDuplikat}</b> dokumen ganda lama</>}
+                  {jmlTagihanTutup > 0 && <> · <b>{jmlTagihanTutup}</b> jadwal lama milik siswa yang sudah LUNAS/Keluar.</>}
                 </div>
                 <button
                   type="button"

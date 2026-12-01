@@ -168,6 +168,10 @@ export const normalisasiLog = (d) => {
       : methodAsli === 'Cicilan' ? '' : 'tanpaMetode'),
     kanalDari: data.kanalDari || '',
     kanalKe: data.kanalKe || '',
+    rekeningBank: data.rekeningBank || '',
+    rekeningBankDari: data.rekeningBankDari || '',
+    rekeningBankKe: data.rekeningBankKe || '',
+    rekonsiliasiBatchId: data.rekonsiliasiBatchId || '',
     noKwitansi: data.noKwitansi || '',
     refTransfer: data.refTransfer || '',
     buktiUrl: data.buktiUrl || '',
@@ -734,23 +738,39 @@ export const analisisTagihan = (tagihanList, hariIniStr, students = []) => {
   const tagihanYatimIds = []; // Dokumen finance_tagihan milik siswa yang sudah DIHAPUS (mis. akun tes CONTOH IPIN)
   const tagihanYatimNama = [];
   const tagihanTutupIds = []; // Dokumen finance_tagihan siswa yang sudah LUNAS atau Keluar tapi jadwal cicilannya masih terbuka
+  const tagihanDuplikatIds = []; // Dokumen finance_tagihan lama/ganda milik siswa aktif yang punya >1 dokumen tagihan
 
   const punyaDaftarSiswa = Array.isArray(students) && students.length > 0;
   const mapSiswaById = new Map();
   const mapSiswaByNama = new Map();
   for (const s of (students || [])) {
     if (s?.id) mapSiswaById.set(s.id, s);
+    // FIX BUG: finance_tagihan.studentId menyimpan kode STD-... (s.studentId), bukan cuma Firestore doc ID!
+    if (s?.studentId) mapSiswaById.set(String(s.studentId).trim(), s);
     if (s?.nama) mapSiswaByNama.set(String(s.nama).trim().toLowerCase(), s);
   }
 
   const sisaTagihanPerSiswa = new Map();
   const cariSiswa = (t) => {
-    if (t.studentId && mapSiswaById.has(t.studentId)) return mapSiswaById.get(t.studentId);
+    const sid = String(t.studentId || '').trim();
+    if (sid && mapSiswaById.has(sid)) return mapSiswaById.get(sid);
     const nm = String(t.namaSiswa || '').trim().toLowerCase();
     return nm && mapSiswaByNama.has(nm) ? mapSiswaByNama.get(nm) : null;
   };
 
-  for (const t of tagihanList) {
+  // Urutkan tagihan terbaru dulu agar bila 1 siswa punya >1 dokumen finance_tagihan (lama Feb 2026 + baru),
+  // yang dipertahankan adalah dokumen terbaru dan dokumen ganda lama ditandai untuk dibersihkan.
+  const skorWaktuTagihan = (t) => {
+    const ms = t.createdAt?.toMillis?.() || (typeof t.createdAt === 'number' ? t.createdAt : 0);
+    if (ms > 0) return ms;
+    const details = Array.isArray(t.detailCicilan) ? t.detailCicilan : [];
+    const maxJatuh = details.reduce((mx, c) => (String(c.jatuhTempo || '') > mx ? String(c.jatuhTempo || '') : mx), '');
+    return maxJatuh ? new Date(maxJatuh).getTime() || 0 : 0;
+  };
+  const tagihanUrut = [...tagihanList].sort((a, b) => skorWaktuTagihan(b) - skorWaktuTagihan(a));
+  const siswaSudahPunyaTagihanAktif = new Set();
+
+  for (const t of tagihanUrut) {
     const siswaTerkait = cariSiswa(t);
     const details = Array.isArray(t.detailCicilan) ? t.detailCicilan : [];
     const adaBelumLunas = details.some((c) => c.status !== 'Lunas');
@@ -781,6 +801,13 @@ export const analisisTagihan = (tagihanList, hariIniStr, students = []) => {
       }
       continue;
     }
+
+    // 3. Jika siswa aktif ini SUDAH punya dokumen tagihan yang lebih baru -> ini dokumen ganda lama (mis. sisa Feb 2026)
+    if (siswaTerkait?.id && siswaSudahPunyaTagihanAktif.has(siswaTerkait.id)) {
+      if (t.id) tagihanDuplikatIds.push(t.id);
+      continue;
+    }
+    if (siswaTerkait?.id) siswaSudahPunyaTagihanAktif.add(siswaTerkait.id);
 
     for (const c of details) {
       if (c.status === 'Lunas') continue;
@@ -841,6 +868,7 @@ export const analisisTagihan = (tagihanList, hariIniStr, students = []) => {
     tagihanYatimIds,
     tagihanYatimNama,
     tagihanTutupIds,
+    tagihanDuplikatIds,
   };
 };
 

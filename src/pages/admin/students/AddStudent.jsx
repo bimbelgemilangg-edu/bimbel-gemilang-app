@@ -245,9 +245,9 @@ const AddStudent = () => {
       return prefix + String(nextUrut).padStart(4, '0');
     } catch (e) {
       console.error("Error generate ID:", e);
-      const timestamp = Date.now().toString(36).toUpperCase();
-      const random = Math.random().toString(36).substring(2, 6).toUpperCase();
-      return 'STD-' + timestamp + random;
+      // FIX: Fallback tetap angka murni (bukan base36 huruf+angka) agar format STD- selalu seragam!
+      const acakAngka = String((Date.now() % 9000) + 1000);
+      return prefix + acakAngka;
     }
   };
 

@@ -263,7 +263,15 @@ const StudentFinance = () => {
       );
       const tagihanSnap = await getDocs(qTagihan);
       if (!tagihanSnap.empty) {
-        setTagihan({ id: tagihanSnap.docs[0].id, ...tagihanSnap.docs[0].data() });
+        // Jika siswa punya >1 dokumen finance_tagihan (sisa data lama), selalu pilih dokumen TERBARU!
+        const semuaTagihan = tagihanSnap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => {
+            const msA = a.createdAt?.toMillis?.() || (typeof a.createdAt === 'number' ? a.createdAt : 0);
+            const msB = b.createdAt?.toMillis?.() || (typeof b.createdAt === 'number' ? b.createdAt : 0);
+            return msB - msA;
+          });
+        setTagihan(semuaTagihan[0]);
       } else {
         setTagihan(null);
       }
