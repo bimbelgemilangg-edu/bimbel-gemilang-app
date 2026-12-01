@@ -252,6 +252,7 @@ export default function PanelAuditMutasiOwner({
   const rekapBulanBank = useMemo(() => {
     let totalMasuk = 0;
     let totalKeluar = 0;
+    let nonOperasionalKeluar = 0;
     let gajiTentorTerbuku = 0;
     let gajiAdminTerbuku = 0;
     let priveOwnerTerbuku = 0;
@@ -263,21 +264,26 @@ export default function PanelAuditMutasiOwner({
       } else if (l.type === 'Pengeluaran' || (l.type === 'Transfer' && l.kanalDari === KANAL.BANK)) {
         totalKeluar += amt;
         const kat = String(l.category || '').toLowerCase();
+        const noteLc = String(l.note || '').toLowerCase();
         if (kat.includes('gaji guru') || kat.includes('tentor') || kat.includes('gaji staf')) {
           gajiTentorTerbuku += amt;
         } else if (kat.includes('gaji admin')) {
           gajiAdminTerbuku += amt;
-        } else if (kat.includes('prive') || kat.includes('gaji owner')) {
+        } else if (kat.includes('prive') || kat.includes('gaji owner') || kat.includes('penyesuaian saldo') || noteLc.includes('pinjam')) {
           priveOwnerTerbuku += amt;
+          nonOperasionalKeluar += amt;
         }
       }
     });
 
     const netProfitBulan = totalMasuk - totalKeluar;
+    const keluarOperasional = Math.max(0, totalKeluar - nonOperasionalKeluar);
 
     return {
       totalMasuk,
       totalKeluar,
+      keluarOperasional,
+      nonOperasionalKeluar,
       netProfitBulan,
       gajiTentorTerbuku,
       gajiAdminTerbuku,
@@ -1146,11 +1152,15 @@ export default function PanelAuditMutasiOwner({
           </div>
 
           <div>
-            <span style={{ fontSize: 11, color: '#94a3b8' }}>4. Laba Bersih Rekening:</span>
+            <span style={{ fontSize: 11, color: '#94a3b8' }}>4. Arus Kas Bersih Bank (Bukan Laba Rugi):</span>
             <div style={{ fontSize: 16, fontWeight: 800, color: rekapBulanBank.netProfitBulan >= 0 ? '#34d399' : '#f87171', marginTop: 2 }}>
               {formatRp(rekapBulanBank.netProfitBulan)}
             </div>
-            <span style={{ fontSize: 10, color: '#64748b' }}>Masuk - Keluar Bulan Ini</span>
+            <span style={{ fontSize: 10, color: '#94a3b8' }}>
+              {rekapBulanBank.nonOperasionalKeluar > 0
+                ? `Termasuk non-ops (pinjaman/prive) ${formatRp(rekapBulanBank.nonOperasionalKeluar)}. Cek Laba Rugi di tab Analisis.`
+                : 'Mutasi masuk - keluar bank bulan ini (belum termasuk tunai/saldo lalu)'}
+            </span>
           </div>
         </div>
       </div>
