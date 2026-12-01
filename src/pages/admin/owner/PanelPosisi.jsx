@@ -74,6 +74,10 @@ const PanelPosisi = ({ logs, students, tagihanList, teacherLogs, settings, rp, i
             <span>└ 🏠 Kas owner: {rp(saldo.kasOwner)}</span>
             {saldo.setorKas > 0 && <span>🔁 Total sudah disetor admin: {rp(saldo.setorKas)}</span>}
           </div>
+          <div style={styles.heroDetail}>
+            <span>&nbsp;&nbsp;&nbsp;├ 🟢 Bank BSI (Utama): {rp(saldo.bankBSI)}</span>
+            <span>└ 🔵 Bank BCA: {rp(saldo.bankBCA)}</span>
+          </div>
           {tagihanInfo.belumDiterima > 0 && (
             <p style={{ ...styles.heroNote, color: '#fde68a' }}>
               📋 Cicilan terjadwal yang BELUM diterima: {rp(tagihanInfo.belumDiterima)} ({tagihanInfo.jumlahJadwal} tagihan) — TIDAK dihitung sebagai kas. Baru masuk kas saat tiap cicilannya dibayar.

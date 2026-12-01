@@ -17,6 +17,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
+import { rekeningBankDariLog } from '../../../utils/kanalUang';
 
 // ==================== HELPERS TANGGAL & FORMAT ====================
 
@@ -403,30 +404,29 @@ export const urutTanggalTerbaru = (a, b) =>
 // - Log dengan field `kanal` eksplisit (input owner) masuk kantong
 //   sesuai kanal, bukan sekadar dari method.
 export const hitungSaldo = (logs) => {
-  let kasAdmin = 0, kasOwner = 0, bank = 0, tanpaMetode = 0;
+  let kasAdmin = 0, kasOwner = 0, bank = 0, bankBSI = 0, bankBCA = 0, tanpaMetode = 0;
   let komitmenCicilan = 0, setorKas = 0;
   for (const l of logs) {
     if (l.type === 'Transfer') {
       setorKas += l.amount;
       const dari = l.kanalDari || 'kasAdmin';
       const ke = l.kanalKe || 'kasOwner';
-      // 🔥 FIX BUG (ditemukan tests/keuangan.test.mjs): kedua rantai if di
-      // bawah dulu TIDAK punya cabang else. Akibatnya log Transfer dengan
-      // kanalDari tak dikenal (mis. 'tanpaMetode' dari data lama) tidak
-      // mengurangi kantong APA PUN, sementara kanalKe tetap menambah --
-      // saldo total MEMBESAR dari ketiadaan. Pada uji, satu setor kas
-      // Rp 50.000 membuat total naik jadi Rp 150.000 dari modal Rp 100.000.
-      //
-      // Invarian setor kas: uang hanya PINDAH kantong, total harus tetap.
-      // Kanal yang tidak dikenali diarahkan ke ember `tanpaMetode` supaya
-      // invarian itu selalu terjaga.
       if (dari === 'kasAdmin') kasAdmin -= l.amount;
       else if (dari === 'kasOwner') kasOwner -= l.amount;
-      else if (dari === 'bankBimbel') bank -= l.amount;
-      else tanpaMetode -= l.amount;
+      else if (dari === 'bankBimbel') {
+        bank -= l.amount;
+        const bDari = l.rekeningBankDari || rekeningBankDariLog(l) || 'BSI';
+        if (bDari === 'BCA') bankBCA -= l.amount;
+        else bankBSI -= l.amount;
+      } else tanpaMetode -= l.amount;
+
       if (ke === 'kasOwner') kasOwner += l.amount;
-      else if (ke === 'bankBimbel') bank += l.amount;
-      else if (ke === 'kasAdmin') kasAdmin += l.amount;
+      else if (ke === 'bankBimbel') {
+        bank += l.amount;
+        const bKe = l.rekeningBankKe || rekeningBankDariLog(l) || 'BSI';
+        if (bKe === 'BCA') bankBCA += l.amount;
+        else bankBSI += l.amount;
+      } else if (ke === 'kasAdmin') kasAdmin += l.amount;
       else tanpaMetode += l.amount;
       continue;
     }
@@ -438,12 +438,16 @@ export const hitungSaldo = (logs) => {
     const kanal = l.kanal || '';
     if (kanal === 'kasAdmin') kasAdmin += signed;
     else if (kanal === 'kasOwner') kasOwner += signed;
-    else if (kanal === 'bankBimbel') bank += signed;
-    else tanpaMetode += signed;
+    else if (kanal === 'bankBimbel') {
+      bank += signed;
+      const b = rekeningBankDariLog(l) || 'BSI';
+      if (b === 'BCA') bankBCA += signed;
+      else bankBSI += signed;
+    } else tanpaMetode += signed;
   }
   const tunai = kasAdmin + kasOwner;
   return {
-    tunai, kasAdmin, kasOwner, bank, tanpaMetode,
+    tunai, kasAdmin, kasOwner, bank, bankBSI, bankBCA, tanpaMetode,
     komitmenCicilan, setorKas,
     total: tunai + bank + tanpaMetode,
   };
