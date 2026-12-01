@@ -868,7 +868,7 @@ const TeacherDashboard = () => {
           <div style={{ fontSize: 13, fontWeight: 800, color: '#3730a3', marginBottom: 8 }}>
             🎯 Try Out yang Dipercayakan Kepada Anda ({tryoutTerhubung.length})
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(260px,1fr))', gap: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(260px, 100%),1fr))', gap: 8 }}>
             {tryoutTerhubung.map((p) => (
               <button
                 key={p.id}
@@ -1785,7 +1785,7 @@ const styles = {
   container: {
     maxWidth: '1200px',
     margin: '0 auto',
-    padding: '12px 16px 32px',
+    padding: '4px 2px 28px',
     width: '100%',
     boxSizing: 'border-box',
     background: '#f8fafc',
@@ -1855,8 +1855,8 @@ const styles = {
     position: 'absolute',
     top: 'calc(100% + 8px)',
     right: 0,
-    width: 320,
-    maxHeight: 400,
+    width: 'min(320px, calc(100vw - 24px))',
+    maxHeight: '70vh',
     overflowY: 'auto',
     background: 'white',
     borderRadius: 14,
@@ -1864,6 +1864,7 @@ const styles = {
     border: '1px solid #f1f5f9',
     zIndex: 100,
     padding: 8,
+    boxSizing: 'border-box',
   },
   notifHeader: {
     display: 'flex',
@@ -1942,18 +1943,20 @@ const styles = {
   },
   banner: {
     background: 'linear-gradient(135deg, #1A237E 0%, #283593 100%)',
-    padding: '20px 24px',
+    padding: '16px 16px',
     borderRadius: 16,
     color: 'white',
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 16,
     flexWrap: 'wrap',
-    gap: 16,
+    gap: 12,
     boxShadow: '0 4px 20px rgba(26,35,126,0.3)',
+    boxSizing: 'border-box',
+    width: '100%',
   },
-  bannerLeft: { flex: 1 },
+  bannerLeft: { flex: '1 1 200px', minWidth: 0 },
   bannerBadge: {
     display: 'inline-flex',
     alignItems: 'center',
@@ -1988,26 +1991,28 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center',
   },
-  bannerProgress: { width: 160 },
+  bannerProgress: { width: '100%', minWidth: 140, maxWidth: 200 },
   bannerProgressLabel: { display: 'flex', justifyContent: 'space-between', fontSize: 11, opacity: 0.8, marginBottom: 2 },
   bannerProgressValue: { fontWeight: 700 },
   bannerProgressBar: { height: 4, background: 'rgba(255,255,255,0.2)', borderRadius: 2, overflow: 'hidden' },
   bannerProgressFill: { height: '100%', background: 'linear-gradient(90deg, #fbbf24, #10b981)', borderRadius: 2, transition: 'width 0.8s ease' },
   statsGrid: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-    gap: 12,
-    marginBottom: 20,
+    gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 46%), 1fr))',
+    gap: 10,
+    marginBottom: 16,
   },
   statCard: {
     background: 'white',
-    padding: '14px 16px',
+    padding: '12px 12px',
     borderRadius: 14,
     border: '1px solid #f1f5f9',
     display: 'flex',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     boxShadow: '0 2px 4px rgba(0,0,0,0.02)',
+    minWidth: 0,
+    boxSizing: 'border-box',
   },
   statIcon: (color) => ({
     width: 40,
@@ -2162,12 +2167,13 @@ const styles = {
   },
   studentMore: { fontSize: 11, color: '#4B5563' },
   startBtn: {
-    padding: '8px 16px',
-    borderRadius: 8,
+    padding: '10px 16px',
+    minHeight: 42,
+    borderRadius: 10,
     border: 'none',
     color: 'white',
-    fontSize: 12,
-    fontWeight: 600,
+    fontSize: 13,
+    fontWeight: 700,
     display: 'flex',
     alignItems: 'center',
     gap: 6,

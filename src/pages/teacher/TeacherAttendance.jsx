@@ -737,8 +737,9 @@ const styles = {
   container: {
     maxWidth: '1200px',
     margin: '0 auto',
-    padding: '20px',
-    width: '100%'
+    padding: '8px 4px 28px',
+    width: '100%',
+    boxSizing: 'border-box',
   },
   
   loadingContainer: {
@@ -1023,12 +1024,12 @@ const styles = {
   modal: {
     background: 'white',
     borderRadius: '16px',
-    padding: '24px',
-    width: '90%',
-    maxWidth: '700px',
-    maxHeight: '80vh',
+    padding: '16px',
+    width: 'min(95%, 700px)',
+    maxHeight: '90vh',
     display: 'flex',
     flexDirection: 'column',
+    boxSizing: 'border-box',
     boxShadow: '0 20px 50px rgba(0,0,0,0.3)',
     animation: 'slideUp 0.3s ease'
   },

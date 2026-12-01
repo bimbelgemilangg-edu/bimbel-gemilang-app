@@ -58,7 +58,7 @@ const DEFAULT_ACADEMIC_EVENTS = [
 // ============================================================
 const TeacherSchedule = () => {
   const _navigate = useNavigate(); // Fase-1 lint: belum dipakai UI
-  const [_isMobile, setIsMobile] = useState(window.innerWidth <= 768);
+  const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   // Fase-1 lint: teacherData dibaca SEKALI lewat lazy initializer (bukan
   // setState sinkron di efek); loading mengikuti ada/tidaknya data guru.
   const [teacherData, _setTeacherData] = useState(() => {
@@ -75,7 +75,7 @@ const TeacherSchedule = () => {
   const [customEvents, setCustomEvents] = useState(DEFAULT_ACADEMIC_EVENTS);
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [currentMonth, setCurrentMonth] = useState(new Date());
-  const [viewMode, setViewMode] = useState('monthly');
+  const [viewMode, setViewMode] = useState(() => (window.innerWidth <= 768 ? 'daily' : 'monthly'));
   const [selectedSchedule, setSelectedSchedule] = useState(null);
   const [teacherStats, setTeacherStats] = useState({
     totalStudents: 0,
@@ -236,7 +236,8 @@ const TeacherSchedule = () => {
     const selectedStr = getDateStr(selectedDate);
 
     return (
-      <div style={styles.monthGrid}>
+      <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', width: '100%' }}>
+      <div style={{ ...styles.monthGrid, minWidth: isMobile ? 560 : 'auto' }}>
         {DAYS_ID.map((d, i) => (
           <div key={i} style={styles.monthDayHeader(i === 0)}>
             {d}
@@ -331,6 +332,7 @@ const TeacherSchedule = () => {
             </div>
           );
         })}
+      </div>
       </div>
     );
   };
@@ -730,10 +732,11 @@ const TeacherSchedule = () => {
 // ============================================================
 const styles = {
   container: { 
-    padding: '20px',
+    padding: '8px 4px 28px',
     maxWidth: '1400px',
     margin: '0 auto',
-    width: '100%'
+    width: '100%',
+    boxSizing: 'border-box',
   },
 
   header: { 
@@ -850,8 +853,10 @@ const styles = {
   content: { 
     background: 'white', 
     borderRadius: 16, 
-    padding: 20, 
-    border: '1px solid #f1f5f9' 
+    padding: 12, 
+    border: '1px solid #f1f5f9',
+    boxSizing: 'border-box',
+    width: '100%',
   },
 
   monthGrid: { 

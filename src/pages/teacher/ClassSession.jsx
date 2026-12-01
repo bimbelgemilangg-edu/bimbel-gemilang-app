@@ -690,7 +690,7 @@ const ClassSession = () => {
               <div style={st.card(isMobile)}>
                 <h4 style={st.cardTitle}><QrCode size={18} /> Scan Absensi</h4>
                 <div style={st.qrWrapper}>
-                  <QRCodeSVG value={JSON.stringify({ type: 'ABSENSI_BIMBEL', scheduleId: schedule.id, mapel: schedule.title || 'Umum', teacher: teacher.nama, date: tanggalLokalStr(), level: schedule.level || 'SD' })} size={isMobile ? 140 : 180} style={{ width: '100%', height: 'auto', maxWidth: isMobile ? 140 : 180 }} />
+                  <QRCodeSVG value={JSON.stringify({ type: 'ABSENSI_BIMBEL', scheduleId: schedule.id, mapel: schedule.title || 'Umum', teacher: teacher.nama, date: tanggalLokalStr(), level: schedule.level || 'SD' })} size={isMobile ? 190 : 180} style={{ width: '100%', height: 'auto', maxWidth: isMobile ? 190 : 180 }} />
                 </div>
                 <p style={st.qrHint(isMobile)}>Siswa silakan scan</p>
               </div>
@@ -1210,29 +1210,29 @@ const ClassSession = () => {
 };
 
 const st = {
-  container: (m) => ({ padding: m ? 10 : 15, width: '100%', boxSizing: 'border-box', maxWidth: m ? '100%' : 1200, margin: '0 auto' }),
+  container: (m) => ({ padding: m ? '4px 2px 28px' : 15, width: '100%', boxSizing: 'border-box', maxWidth: m ? '100%' : 1200, margin: '0 auto' }),
   spinner: { width: 40, height: 40, border: '4px solid #e2e8f0', borderTop: '4px solid #652D90', borderRadius: '50%', animation: 'spin 0.8s linear infinite', margin: '0 auto 12px' },
-  btnBack: (m) => ({ background: 'none', border: 'none', color: '#7f8c8d', cursor: 'pointer', marginBottom: m ? 10 : 15, display: 'flex', alignItems: 'center', gap: 5, fontSize: m ? 12 : 14 }),
-  headerCard: (m) => ({ background: 'white', padding: m ? 15 : 20, borderRadius: m ? 12 : 15, border: '1px solid #eee', marginBottom: m ? 12 : 20 }),
+  btnBack: (m) => ({ background: 'none', border: 'none', color: '#475569', cursor: 'pointer', marginBottom: m ? 10 : 15, display: 'flex', alignItems: 'center', gap: 5, fontSize: m ? 13.5 : 14, fontWeight: 600, padding: '6px 2px' }),
+  headerCard: (m) => ({ background: 'white', padding: m ? '14px 12px' : 20, borderRadius: m ? 12 : 15, border: '1px solid #eee', marginBottom: m ? 12 : 20, boxSizing: 'border-box', width: '100%' }),
   headerFlex: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
-  headerTitle: (m) => ({ margin: 0, fontSize: m ? 15 : 18, color: '#2c3e50' }),
-  headerTime: (m) => ({ margin: 0, color: '#7f8c8d', fontSize: m ? 11 : 13 }),
-  badge: (m) => ({ background: '#ebf5fb', color: '#3498db', padding: m ? '4px 10px' : '5px 12px', borderRadius: 20, fontSize: m ? 10 : 11, fontWeight: 'bold' }),
+  headerTitle: (m) => ({ margin: 0, fontSize: m ? 16 : 18, color: '#2c3e50' }),
+  headerTime: (m) => ({ margin: '2px 0 0', color: '#64748b', fontSize: m ? 12.5 : 13 }),
+  badge: (m) => ({ background: '#ebf5fb', color: '#3498db', padding: m ? '4px 10px' : '5px 12px', borderRadius: 20, fontSize: 11.5, fontWeight: 'bold' }),
   gridContainer: (m) => ({ display: 'flex', flexWrap: 'wrap', gap: m ? 12 : 20, width: '100%', flexDirection: m ? 'column' : 'row' }),
-  card: (m) => ({ background: 'white', padding: m ? 15 : 20, borderRadius: m ? 12 : 15, border: '1px solid #eee', flex: m ? '1 1 100%' : '1 1 350px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', marginBottom: 12 }),
-  cardTitle: { margin: '0 0 15px', fontSize: 15, display: 'flex', alignItems: 'center', gap: 8 },
-  qrWrapper: { textAlign: 'center', padding: 15, border: '1px dashed #ddd', borderRadius: 10, alignSelf: 'center' },
-  qrHint: (m) => ({ fontSize: m ? 10 : 11, color: '#7f8c8d', marginTop: 10, textAlign: 'center' }),
-  studentScrollArea: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 10, marginBottom: 20, maxHeight: 400, overflowY: 'auto' },
-  studentItem: (m) => ({ padding: m ? 10 : 12, borderRadius: 10, cursor: 'pointer', textAlign: 'center', transition: '0.2s' }),
-  studentName: (m) => ({ fontWeight: 'bold', fontSize: m ? 11 : 13 }),
-  studentStatus: { fontSize: 10, opacity: 0.8 },
-  step2Title: (m) => ({ marginTop: 0, color: '#e67e22', fontSize: m ? 14 : 16 }),
-  textarea: (m) => ({ width: '100%', padding: 15, borderRadius: 10, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: m ? 13 : 14, marginBottom: 20, outline: 'none', resize: 'vertical' }),
+  card: (m) => ({ background: 'white', padding: m ? '14px 12px' : 20, borderRadius: m ? 12 : 15, border: '1px solid #eee', flex: m ? '1 1 100%' : '1 1 350px', width: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', marginBottom: 12 }),
+  cardTitle: { margin: '0 0 12px', fontSize: 15.5, display: 'flex', alignItems: 'center', gap: 8 },
+  qrWrapper: { textAlign: 'center', padding: 14, border: '1px dashed #cbd5e1', borderRadius: 12, alignSelf: 'center', width: '100%', maxWidth: 230, boxSizing: 'border-box' },
+  qrHint: (m) => ({ fontSize: m ? 12 : 11.5, color: '#64748b', marginTop: 10, textAlign: 'center' }),
+  studentScrollArea: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: 10, marginBottom: 16 },
+  studentItem: (m) => ({ padding: m ? '12px 10px' : 12, minHeight: 54, borderRadius: 10, cursor: 'pointer', textAlign: 'center', transition: '0.2s', display: 'flex', flexDirection: 'column', justifyContent: 'center', boxSizing: 'border-box' }),
+  studentName: (m) => ({ fontWeight: 'bold', fontSize: m ? 13 : 13.5, lineHeight: 1.3 }),
+  studentStatus: { fontSize: 11.5, opacity: 0.9, marginTop: 3, fontWeight: 600 },
+  step2Title: (m) => ({ marginTop: 0, color: '#e67e22', fontSize: m ? 15 : 16 }),
+  textarea: (m) => ({ width: '100%', padding: 14, borderRadius: 10, border: '1px solid #ddd', boxSizing: 'border-box', fontSize: m ? 14 : 14, marginBottom: 18, outline: 'none', resize: 'vertical' }),
   footerBtns: (m) => ({ display: 'flex', gap: 10, flexDirection: m ? 'column' : 'row' }),
-  btnMain: (m) => ({ flex: 1, padding: m ? 12 : 14, background: '#3498db', color: 'white', border: 'none', borderRadius: 10, fontWeight: 'bold', cursor: 'pointer', fontSize: m ? 12 : 14, width: '100%' }),
-  btnSecondary: (m) => ({ padding: m ? 12 : '14px 25px', background: '#f1f5f9', color: '#64748b', border: 'none', borderRadius: 10, fontWeight: 'bold', cursor: 'pointer', fontSize: m ? 12 : 14, textAlign: 'center' }),
-  btnSave: (m, l) => ({ flex: 1, padding: m ? 12 : 14, background: l ? '#bdc3c7' : '#2c3e50', color: 'white', border: 'none', borderRadius: 10, fontWeight: 'bold', cursor: l ? 'not-allowed' : 'pointer', fontSize: m ? 12 : 14 }),
+  btnMain: (m) => ({ flex: 1, minHeight: 46, padding: m ? '13px 14px' : 14, background: '#3498db', color: 'white', border: 'none', borderRadius: 10, fontWeight: 'bold', cursor: 'pointer', fontSize: 14, width: '100%', boxSizing: 'border-box' }),
+  btnSecondary: (m) => ({ minHeight: 44, padding: m ? '12px 14px' : '14px 25px', background: '#f1f5f9', color: '#475569', border: 'none', borderRadius: 10, fontWeight: 'bold', cursor: 'pointer', fontSize: 13.5, textAlign: 'center' }),
+  btnSave: (m, l) => ({ flex: 1, minHeight: 46, padding: m ? '13px 14px' : 14, background: l ? '#bdc3c7' : '#2c3e50', color: 'white', border: 'none', borderRadius: 10, fontWeight: 'bold', cursor: l ? 'not-allowed' : 'pointer', fontSize: 14 }),
   uploadOptionsRow: (m) => ({ display: 'flex', gap: 8, flexDirection: m ? 'column' : 'row' }),
   uploadBoxImport: (m, l) => ({ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: m ? 14 : 16, borderRadius: 10, border: '2px dashed #94a3b8', color: '#64748b', fontWeight: 'bold', fontSize: m ? 12 : 13, cursor: l ? 'not-allowed' : 'pointer', opacity: l ? 0.6 : 1, background: '#f8fafc', flex: 1 }),
   step1TabRow: (_m) => ({ display: 'flex', gap: 8, marginBottom: 12 }),

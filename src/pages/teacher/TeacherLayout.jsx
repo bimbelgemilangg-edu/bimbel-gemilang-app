@@ -31,34 +31,38 @@ const TeacherLayout = ({ children }) => { // ← PAKAI children, BUKAN Outlet
       <SidebarGuru />
       <main style={{
         flex: 1,
+        minWidth: 0,
         marginLeft: isMobile ? 0 : '216px',
         transition: 'margin-left 0.3s ease',
         width: isMobile ? '100%' : 'calc(100% - 216px)',
-        maxWidth: '100vw',
-        overflowX: 'hidden'
+        maxWidth: '100%',
+        overflowX: 'clip'
       }}>
         <header style={{
           background: 'white',
-          padding: '12px 20px',
+          padding: isMobile ? '10px 12px 10px 64px' : '12px 20px',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
+          gap: 10,
           borderBottom: '1px solid #eee',
           position: 'sticky',
           top: 0,
-          zIndex: 99
+          zIndex: 99,
+          boxSizing: 'border-box',
+          width: '100%'
         }}>
-          <div style={{ paddingLeft: isMobile ? '50px' : '0px' }}>
-            <h4 style={{ margin: 0, fontSize: 13, color: '#1e293b' }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <h4 style={{ margin: 0, fontSize: isMobile ? 14 : 13, color: '#1e293b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               Halo, {guru?.nama || 'Pengajar'} ✨
             </h4>
-            <small style={{ color: '#7f8c8d', fontSize: 10 }}>
+            <small style={{ color: '#7f8c8d', fontSize: isMobile ? 11 : 10, display: 'block' }}>
               Bimbel Gemilang - Portal Akademik
             </small>
           </div>
           <div style={{
-            width: 32,
-            height: 32,
+            width: 34,
+            height: 34,
             background: '#3498db',
             borderRadius: '50%',
             display: 'flex',
@@ -66,13 +70,14 @@ const TeacherLayout = ({ children }) => { // ← PAKAI children, BUKAN Outlet
             justifyContent: 'center',
             fontWeight: 'bold',
             color: 'white',
-            fontSize: 12
+            fontSize: 13,
+            flexShrink: 0
           }}>
             {guru?.nama?.charAt(0) || 'G'}
           </div>
         </header>
         <div style={{
-          padding: isMobile ? 10 : 20,
+          padding: isMobile ? '8px 8px 28px' : 20,
           width: '100%',
           boxSizing: 'border-box',
           minHeight: 'calc(100vh - 60px)'
