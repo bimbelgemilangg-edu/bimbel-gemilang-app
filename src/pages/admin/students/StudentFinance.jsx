@@ -101,6 +101,7 @@ const StudentFinance = () => {
   // 🔥 BARU: log buku besar yang sedang dikoreksi nominal/metodenya lewat
   // pintu baru (DialogKoreksiTransaksi) -- null = dialog tertutup.
   const [koreksiTransaksiLog, setKoreksiTransaksiLog] = useState(null);
+  const [rekeningBankTransfer, setRekeningBankTransfer] = useState('BSI');
   // Keringanan / Janji Bayar (buka akses belajar sementara tanpa mengubah status keuangan)
   const [showKeringananModal, setShowKeringananModal] = useState(false);
   const [keringananSampai, setKeringananSampai] = useState('');
@@ -1040,6 +1041,7 @@ const StudentFinance = () => {
         // status rekonsiliasi pending buat transfer.
         kanal: perpanjangData.metodeBayar === 'Tunai' ? KANAL.KAS_ADMIN
           : perpanjangData.metodeBayar === 'Transfer' ? KANAL.BANK : '',
+        rekeningBank: perpanjangData.metodeBayar === 'Transfer' ? rekeningBankTransfer : '',
         refTransfer: perpanjangRef.trim(),
         buktiUrl: buktiUrlPerpanjang,
         noKwitansi: noKwitansiPerpanjang,
@@ -1386,6 +1388,7 @@ const StudentFinance = () => {
           method: upgradeData.metodeBayarHariIni,
           note: `Upgrade Paket ${durasi} Bulan: ${student?.nama} (Bayar Selisih/Angsuran)` + (upgradeData.refTransfer.trim() ? ` [Rek. Pengirim: ${upgradeData.refTransfer.trim()}]` : ''),
           kanal: upgradeData.metodeBayarHariIni === 'Tunai' ? KANAL.KAS_ADMIN : KANAL.BANK,
+          rekeningBank: upgradeData.metodeBayarHariIni === 'Transfer' ? rekeningBankTransfer : '',
           refTransfer: upgradeData.refTransfer.trim(),
           buktiUrl,
           noKwitansi,
@@ -1663,6 +1666,7 @@ const StudentFinance = () => {
         // jejak transfer, nomor kwitansi resmi, dan status rekonsiliasi
         // 'pending' buat transfer (menunggu dicocokkan owner).
         kanal: payMethod === 'Tunai' ? KANAL.KAS_ADMIN : payMethod === 'Transfer' ? KANAL.BANK : '',
+        rekeningBank: payMethod === 'Transfer' ? rekeningBankTransfer : '',
         refTransfer: payRef.trim(),
         buktiUrl,
         noKwitansi,
@@ -2531,6 +2535,13 @@ const StudentFinance = () => {
                   {payMethod === 'Transfer' && (
                     <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: '12px 12px 2px', marginBottom: 12 }}>
                       <div style={styles.inputGroup}>
+                        <label style={styles.label}>🏦 Masuk ke Rekening Bimbel</label>
+                        <select style={styles.input} value={rekeningBankTransfer} onChange={e => setRekeningBankTransfer(e.target.value)}>
+                          <option value="BSI">🟢 BSI — Rekening Utama Bimbel (7373265521)</option>
+                          <option value="BCA">🔵 BCA — Rekening BCA (8620553205)</option>
+                        </select>
+                      </div>
+                      <div style={styles.inputGroup}>
                         <label style={styles.label}>
                           🏦 Atas Nama Rekening Pengirim (di Mutasi Bank) <span style={{ color: '#ef4444' }}>*sangat penting</span>
                         </label>
@@ -2653,6 +2664,13 @@ const StudentFinance = () => {
                       wajib meninggalkan jejak (no. struk / foto bukti). */}
                   {perpanjangData.metodeBayar === 'Transfer' && (
                     <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: '12px 12px 2px', marginBottom: 12 }}>
+                      <div style={styles.inputGroup}>
+                        <label style={styles.label}>🏦 Masuk ke Rekening Bimbel</label>
+                        <select style={styles.input} value={rekeningBankTransfer} onChange={e => setRekeningBankTransfer(e.target.value)}>
+                          <option value="BSI">🟢 BSI — Rekening Utama Bimbel (7373265521)</option>
+                          <option value="BCA">🔵 BCA — Rekening BCA (8620553205)</option>
+                        </select>
+                      </div>
                       <div style={styles.inputGroup}>
                         <label style={styles.label}>
                           🏦 Atas Nama Rekening Pengirim (di Mutasi Bank) <span style={{ color: '#ef4444' }}>*sangat penting</span>
@@ -2934,6 +2952,13 @@ const StudentFinance = () => {
                   {/* JIKA ADA PEMBAYARAN VIA TRANSFER */}
                   {(upgradeData.metodeBayar === 'Transfer' || (upgradeData.metodeBayar === 'Cicilan' && parseInt(upgradeData.bayarHariIni) > 0 && upgradeData.metodeBayarHariIni === 'Transfer')) && (
                     <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: 12, marginBottom: 14 }}>
+                      <div style={styles.inputGroup}>
+                        <label style={styles.label}>🏦 Masuk ke Rekening Bimbel</label>
+                        <select style={styles.input} value={rekeningBankTransfer} onChange={e => setRekeningBankTransfer(e.target.value)}>
+                          <option value="BSI">🟢 BSI — Rekening Utama Bimbel (7373265521)</option>
+                          <option value="BCA">🔵 BCA — Rekening BCA (8620553205)</option>
+                        </select>
+                      </div>
                       <div style={styles.inputGroup}>
                         <label style={styles.label}>
                           🏦 Atas Nama Rekening Pengirim (di Mutasi Bank) <span style={{ color: '#ef4444' }}>*Wajib</span>

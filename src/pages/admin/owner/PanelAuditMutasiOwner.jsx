@@ -22,7 +22,7 @@ import {
   ChevronLeft, ChevronRight, Check, Search, Filter, Layers, CreditCard,
   Download, FileText, Copy, Bot, FileSpreadsheet
 } from 'lucide-react';
-import { KANAL } from '../../../utils/kanalUang';
+import { KANAL, REKENING_BANK, LABEL_REKENING_BANK_PENDEK, rekeningBankDariLog } from '../../../utils/kanalUang';
 import { rp as defaultRp } from '../manajemen/manajemenUtils';
 import InputRupiah from '../../../components/InputRupiah';
 import { hapusLogDanSinkronkanSiswa } from '../../../utils/sinkronKeuanganSiswa';
@@ -50,7 +50,8 @@ const KATEGORI_PILIHAN = [
   { id: 'WiFi & Internet', label: '📶 WiFi & Internet', defaultKeluar: true },
   { id: 'Sewa Tempat', label: '🏢 Sewa Tempat', defaultKeluar: true },
   { id: 'Marketing/Iklan', label: '📢 Marketing & Iklan', defaultKeluar: true },
-  { id: 'Setor Kas dari Brankas', label: '💵 Setoran Tunai Brankas ke Bank', defaultKeluar: false },
+  { id: 'Setor Kas dari Brankas', label: '💵 Setoran Tunai Brankas ke Bank (Pindah Kas)', defaultKeluar: false },
+  { id: 'Pindah Saldo Antar Bank (BCA -> BSI)', label: '🔁 Pindah Saldo BCA → BSI (Pindah Kas)', defaultKeluar: false },
   { id: 'SPP Siswa (Transfer)', label: '🎓 SPP Siswa (Transfer Bank)', defaultKeluar: false },
   { id: 'Perlengkapan / ATK', label: '📦 Modul & ATK', defaultKeluar: true },
   { id: 'Konsumsi & Snack', label: '☕ Konsumsi / Snack', defaultKeluar: true },
@@ -74,6 +75,7 @@ export default function PanelAuditMutasiOwner({
 
   // Filter Metode Transaksi: 'bank' (m-Banking) | 'tunai' (Kasir) | 'semua'
   const [filterKanal, setFilterKanal] = useState('bank');
+  const [filterBank, setFilterBank] = useState('semua'); // 'semua' | 'BSI' | 'BCA'
   const [searchQuery, setSearchQuery] = useState('');
 
   // State Form Cepat Mutasi
@@ -84,6 +86,7 @@ export default function PanelAuditMutasiOwner({
   const [formNominal, setFormNominal] = useState('');
   const [formKeterangan, setFormKeterangan] = useState('');
   const [formRekening, setFormRekening] = useState('');
+  const [formRekeningBank, setFormRekeningBank] = useState(REKENING_BANK.BSI);
   const [savingLog, setSavingLog] = useState(false);
 
   // State 1-Klik Pembukuan Gaji
@@ -162,7 +165,17 @@ export default function PanelAuditMutasiOwner({
   // Transaksi yang ditampilkan sesuai Tab Filter
   const logsDitampilkan = useMemo(() => {
     let list = semuaLogsBulanIni;
-    if (filterKanal === 'bank') list = bankLogsBulanIni;
+    if (filterKanal === 'bank') {
+      list = bankLogsBulanIni;
+      if (filterBank !== 'semua') {
+        list = list.filter((l) => {
+          if (l.rekeningBankDari && l.rekeningBankKe) {
+            return l.rekeningBankDari === filterBank || l.rekeningBankKe === filterBank;
+          }
+          return rekeningBankDariLog(l) === filterBank;
+        });
+      }
+    }
     if (filterKanal === 'tunai') list = tunaiLogsBulanIni;
 
     if (searchQuery.trim()) {
@@ -171,11 +184,54 @@ export default function PanelAuditMutasiOwner({
         (l.note || '').toLowerCase().includes(q) ||
         (l.category || '').toLowerCase().includes(q) ||
         (l.namaSiswa || '').toLowerCase().includes(q) ||
+        (l.rekeningBank || '').toLowerCase().includes(q) ||
         String(l.amount || '').includes(q)
       );
     }
     return list;
-  }, [semuaLogsBulanIni, bankLogsBulanIni, tunaiLogsBulanIni, filterKanal, searchQuery]);
+  }, [semuaLogsBulanIni, bankLogsBulanIni, tunaiLogsBulanIni, filterKanal, filterBank, searchQuery]);
+
+  // 2B. Rekap Per Rekening Bank (BSI vs BCA) Bulan Terpilih
+  const rekapPerBank = useMemo(() => {
+    const hasil = {
+      BSI: { masuk: 0, keluar: 0, jumlah: 0 },
+      BCA: { masuk: 0, keluar: 0, jumlah: 0 },
+    };
+
+    bankLogsBulanIni.forEach((l) => {
+      const amt = parseInt(l.amount || 0, 10) || 0;
+      if (amt <= 0) return;
+
+      // Pindah saldo antar bank (misal BCA -> BSI)
+      if (l.type === 'Transfer' && l.rekeningBankDari && l.rekeningBankKe) {
+        if (hasil[l.rekeningBankDari]) {
+          hasil[l.rekeningBankDari].keluar += amt;
+          hasil[l.rekeningBankDari].jumlah += 1;
+        }
+        if (hasil[l.rekeningBankKe]) {
+          hasil[l.rekeningBankKe].masuk += amt;
+          hasil[l.rekeningBankKe].jumlah += 1;
+        }
+        return;
+      }
+
+      const bank = rekeningBankDariLog(l) || REKENING_BANK.BSI;
+      if (!hasil[bank]) return;
+
+      if (l.type === 'Pemasukan' || (l.type === 'Transfer' && l.kanalKe === KANAL.BANK)) {
+        hasil[bank].masuk += amt;
+        hasil[bank].jumlah += 1;
+      } else if (l.type === 'Pengeluaran' || (l.type === 'Transfer' && l.kanalDari === KANAL.BANK)) {
+        hasil[bank].keluar += amt;
+        hasil[bank].jumlah += 1;
+      }
+    });
+
+    return {
+      BSI: { ...hasil.BSI, net: hasil.BSI.masuk - hasil.BSI.keluar },
+      BCA: { ...hasil.BCA, net: hasil.BCA.masuk - hasil.BCA.keluar },
+    };
+  }, [bankLogsBulanIni]);
 
   // 3. Rekap Finansial Bank Bulan Terpilih (Dasar Audit Rekening)
   const rekapBulanBank = useMemo(() => {
@@ -276,22 +332,71 @@ export default function PanelAuditMutasiOwner({
 
     setSavingLog(true);
     try {
-      const kanalDipilih = formMetode === 'Transfer' ? KANAL.BANK : KANAL.KAS_ADMIN;
+      const isSetorBrankas = formKategori === 'Setor Kas dari Brankas';
+      const isPindahAntarBank = formKategori === 'Pindah Saldo Antar Bank (BCA -> BSI)';
       const namaRek = formRekening.trim();
-      await addDoc(collection(db, 'finance_logs'), {
-        type: formTipe,
-        date: formTanggal,
-        category: formKategori,
-        amount: nominal,
-        method: formMetode,
-        kanal: kanalDipilih,
-        refTransfer: namaRek,
-        note: (formKeterangan.trim() || `${formKategori} (${formMetode === 'Transfer' ? 'm-Banking Owner' : 'Kasir Tunai'})`) + (namaRek ? ` [Rek: ${namaRek}]` : ''),
-        statusAudit: 'cocok', // Otomatis cocok karena langsung disalin dari mutasi bank riil
-        statusRekonsiliasi: 'cocok',
-        dicatatOleh: 'Owner (Audit Mandiri)',
-        createdAt: serverTimestamp(),
-      });
+
+      let payload;
+      if (isSetorBrankas) {
+        // FIX: Setor tunai brankas ke bank adalah PINDAH KAS (Transfer), bukan omzet baru!
+        payload = {
+          type: 'Transfer',
+          date: formTanggal,
+          category: formKategori,
+          amount: nominal,
+          method: 'Tunai',
+          kanal: KANAL.KAS_ADMIN,
+          kanalDari: KANAL.KAS_ADMIN,
+          kanalKe: KANAL.BANK,
+          rekeningBank: formRekeningBank || REKENING_BANK.BSI,
+          refTransfer: namaRek || `Setor Brankas ke ${formRekeningBank || 'BSI'}`,
+          note: (formKeterangan.trim() || `Setoran Tunai Brankas ke Bank ${formRekeningBank || 'BSI'}`) + (namaRek ? ` [Rek: ${namaRek}]` : ''),
+          statusAudit: 'cocok',
+          statusRekonsiliasi: 'cocok',
+          dicatatOleh: 'Owner (Audit Mandiri)',
+          createdAt: serverTimestamp(),
+        };
+      } else if (isPindahAntarBank) {
+        // Pindah saldo antar bank (BCA -> BSI): bukan pemasukan & bukan pengeluaran
+        payload = {
+          type: 'Transfer',
+          date: formTanggal,
+          category: formKategori,
+          amount: nominal,
+          method: 'Transfer',
+          kanal: KANAL.BANK,
+          kanalDari: KANAL.BANK,
+          kanalKe: KANAL.BANK,
+          rekeningBankDari: REKENING_BANK.BCA,
+          rekeningBankKe: REKENING_BANK.BSI,
+          rekeningBank: REKENING_BANK.BSI,
+          refTransfer: namaRek || 'Pindah Saldo BCA -> BSI',
+          note: (formKeterangan.trim() || 'Pindah Saldo BCA ke BSI Bimbel') + (namaRek ? ` [Rek: ${namaRek}]` : ''),
+          statusAudit: 'cocok',
+          statusRekonsiliasi: 'cocok',
+          dicatatOleh: 'Owner (Audit Mandiri)',
+          createdAt: serverTimestamp(),
+        };
+      } else {
+        const kanalDipilih = formMetode === 'Transfer' ? KANAL.BANK : KANAL.KAS_ADMIN;
+        payload = {
+          type: formTipe,
+          date: formTanggal,
+          category: formKategori,
+          amount: nominal,
+          method: formMetode,
+          kanal: kanalDipilih,
+          rekeningBank: formMetode === 'Transfer' ? (formRekeningBank || REKENING_BANK.BSI) : '',
+          refTransfer: namaRek,
+          note: (formKeterangan.trim() || `${formKategori} (${formMetode === 'Transfer' ? `m-Banking ${formRekeningBank || 'BSI'}` : 'Kasir Tunai'})`) + (namaRek ? ` [Rek: ${namaRek}]` : ''),
+          statusAudit: 'cocok', // Otomatis cocok karena langsung disalin dari mutasi bank riil
+          statusRekonsiliasi: 'cocok',
+          dicatatOleh: 'Owner (Audit Mandiri)',
+          createdAt: serverTimestamp(),
+        };
+      }
+
+      await addDoc(collection(db, 'finance_logs'), payload);
 
       setFormNominal('');
       setFormKeterangan('');
@@ -656,17 +761,21 @@ export default function PanelAuditMutasiOwner({
   const handleUnduhCSV = () => {
     const isRange = exportMode === 'rentang';
     const targetLogs = isRange ? logsDalamRentang : semuaLogsBulanIni;
-    let csv = `No,Tanggal,Bulan,Jenis,Metode,Kanal,Kategori,Nominal,Keterangan,Siswa,Rekening,StatusAudit\n`;
+    let csv = `No,Tanggal,Bulan,Jenis,Metode,Kanal,Bank,Kategori,Nominal,Keterangan,Siswa,Rekening,StatusAudit\n`;
     targetLogs.forEach((l, idx) => {
       const isMasuk = l.type === 'Pemasukan' || (l.type === 'Transfer' && l.kanalKe === KANAL.BANK);
-      const jenis = isMasuk ? 'Pemasukan' : 'Pengeluaran';
+      const jenis = l.type === 'Transfer' ? 'Transfer (Pindah Kas)' : (isMasuk ? 'Pemasukan' : 'Pengeluaran');
+      const isBankLog = l.kanal === KANAL.BANK || l.method === 'Transfer' || (l.type === 'Transfer' && l.kanalKe === KANAL.BANK);
+      const bankLabel = l.rekeningBankDari && l.rekeningBankKe
+        ? `${l.rekeningBankDari}->${l.rekeningBankKe}`
+        : (isBankLog ? (rekeningBankDariLog(l) || 'BSI') : '-');
       const status = (l.statusAudit === 'cocok' || l.statusRekonsiliasi === 'cocok') ? 'Cocok' : 'Belum';
       const bln = String(l.date || '').slice(0, 7);
       const cleanNote = `"${String(l.note || '').replace(/"/g, '""')}"`;
       const cleanSiswa = `"${String(l.namaSiswa || '').replace(/"/g, '""')}"`;
       const cleanKat = `"${String(l.category || '').replace(/"/g, '""')}"`;
       const cleanRek = `"${String(l.refTransfer || '').replace(/"/g, '""')}"`;
-      csv += `${idx + 1},${l.date},${bln},${jenis},${l.method || ''},${l.kanal || ''},${cleanKat},${l.amount || 0},${cleanNote},${cleanSiswa},${cleanRek},${status}\n`;
+      csv += `${idx + 1},${l.date},${bln},${jenis},${l.method || ''},${l.kanal || ''},${bankLabel},${cleanKat},${l.amount || 0},${cleanNote},${cleanSiswa},${cleanRek},${status}\n`;
     });
 
     const namaFile = isRange
@@ -848,6 +957,95 @@ export default function PanelAuditMutasiOwner({
               {formatRp(rekapBulanBank.netProfitBulan)}
             </div>
             <span style={{ fontSize: 10, color: '#64748b' }}>Masuk - Keluar Bulan Ini</span>
+          </div>
+        </div>
+      </div>
+
+      {/* 2B. LAPORAN PER REKENING BANK (BSI UTAMA BIMBEL vs BCA) */}
+      <div style={{
+        display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 14,
+      }}>
+        {/* KARTU BSI */}
+        <div style={{
+          background: '#f0fdf4', border: '1.5px solid #86efac', borderRadius: 16, padding: '16px 20px',
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <div>
+              <div style={{ fontSize: 13.5, fontWeight: 900, color: '#166534' }}>
+                🟢 Bank BSI — Rekening Utama Bimbel
+              </div>
+              <div style={{ fontSize: 11, color: '#15803d', fontWeight: 600 }}>
+                No. Rek: 7373265521 · {rekapPerBank.BSI.jumlah} transaksi ({bulanPilihan})
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => { setFilterKanal('bank'); setFilterBank('BSI'); }}
+              style={{
+                padding: '5px 10px', borderRadius: 8, border: '1px solid #16a34a',
+                background: filterKanal === 'bank' && filterBank === 'BSI' ? '#16a34a' : '#ffffff',
+                color: filterKanal === 'bank' && filterBank === 'BSI' ? '#ffffff' : '#166534',
+                fontSize: 11, fontWeight: 800, cursor: 'pointer',
+              }}
+            >
+              Filter BSI
+            </button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+            <div style={{ background: '#ffffff', borderRadius: 10, padding: '8px 10px', border: '1px solid #dcfce7' }}>
+              <div style={{ fontSize: 10, color: '#64748b', fontWeight: 700 }}>Masuk (+)</div>
+              <div style={{ fontSize: 13.5, fontWeight: 900, color: '#16a34a' }}>{formatRp(rekapPerBank.BSI.masuk)}</div>
+            </div>
+            <div style={{ background: '#ffffff', borderRadius: 10, padding: '8px 10px', border: '1px solid #dcfce7' }}>
+              <div style={{ fontSize: 10, color: '#64748b', fontWeight: 700 }}>Keluar (-)</div>
+              <div style={{ fontSize: 13.5, fontWeight: 900, color: '#dc2626' }}>{formatRp(rekapPerBank.BSI.keluar)}</div>
+            </div>
+            <div style={{ background: '#ffffff', borderRadius: 10, padding: '8px 10px', border: '1px solid #dcfce7' }}>
+              <div style={{ fontSize: 10, color: '#64748b', fontWeight: 700 }}>Net Bulan Ini</div>
+              <div style={{ fontSize: 13.5, fontWeight: 900, color: rekapPerBank.BSI.net >= 0 ? '#0f172a' : '#dc2626' }}>{formatRp(rekapPerBank.BSI.net)}</div>
+            </div>
+          </div>
+        </div>
+
+        {/* KARTU BCA */}
+        <div style={{
+          background: '#eff6ff', border: '1.5px solid #93c5fd', borderRadius: 16, padding: '16px 20px',
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <div>
+              <div style={{ fontSize: 13.5, fontWeight: 900, color: '#1e3a8a' }}>
+                🔵 Bank BCA — Operasional / Pribadi
+              </div>
+              <div style={{ fontSize: 11, color: '#1d4ed8', fontWeight: 600 }}>
+                No. Rek: 8620553205 · {rekapPerBank.BCA.jumlah} transaksi ({bulanPilihan})
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => { setFilterKanal('bank'); setFilterBank('BCA'); }}
+              style={{
+                padding: '5px 10px', borderRadius: 8, border: '1px solid #2563eb',
+                background: filterKanal === 'bank' && filterBank === 'BCA' ? '#2563eb' : '#ffffff',
+                color: filterKanal === 'bank' && filterBank === 'BCA' ? '#ffffff' : '#1e40af',
+                fontSize: 11, fontWeight: 800, cursor: 'pointer',
+              }}
+            >
+              Filter BCA
+            </button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+            <div style={{ background: '#ffffff', borderRadius: 10, padding: '8px 10px', border: '1px solid #dbeafe' }}>
+              <div style={{ fontSize: 10, color: '#64748b', fontWeight: 700 }}>Masuk (+)</div>
+              <div style={{ fontSize: 13.5, fontWeight: 900, color: '#16a34a' }}>{formatRp(rekapPerBank.BCA.masuk)}</div>
+            </div>
+            <div style={{ background: '#ffffff', borderRadius: 10, padding: '8px 10px', border: '1px solid #dbeafe' }}>
+              <div style={{ fontSize: 10, color: '#64748b', fontWeight: 700 }}>Keluar (-)</div>
+              <div style={{ fontSize: 13.5, fontWeight: 900, color: '#dc2626' }}>{formatRp(rekapPerBank.BCA.keluar)}</div>
+            </div>
+            <div style={{ background: '#ffffff', borderRadius: 10, padding: '8px 10px', border: '1px solid #dbeafe' }}>
+              <div style={{ fontSize: 10, color: '#64748b', fontWeight: 700 }}>Net Bulan Ini</div>
+              <div style={{ fontSize: 13.5, fontWeight: 900, color: rekapPerBank.BCA.net >= 0 ? '#0f172a' : '#dc2626' }}>{formatRp(rekapPerBank.BCA.net)}</div>
+            </div>
           </div>
         </div>
       </div>
@@ -1092,22 +1290,38 @@ export default function PanelAuditMutasiOwner({
             </div>
           </div>
 
-          {/* Baris Tambahan Khusus Transfer: Nama Pemilik Rekening Bank */}
-          {formMetode === 'Transfer' && (
-            <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          {/* Baris Tambahan Khusus Transfer: Pilih Bank (BSI vs BCA) & Nama Pemilik Rekening */}
+          {(formMetode === 'Transfer' || formKategori === 'Setor Kas dari Brankas') && (
+            <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 8, padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              {formKategori === 'Pindah Saldo Antar Bank (BCA -> BSI)' ? (
+                <span style={{ fontSize: 11.5, fontWeight: 800, color: '#0f766e', background: '#ccfbf1', padding: '4px 10px', borderRadius: 6 }}>
+                  🔁 Pindah Kas Internal: 🔵 BCA → 🟢 BSI (Tidak dihitung omzet/biaya)
+                </span>
+              ) : (
+                <>
+                  <span style={{ fontSize: 11, fontWeight: 800, color: '#0f172a', whiteSpace: 'nowrap' }}>
+                    🏦 Rekening Bank:
+                  </span>
+                  <select
+                    value={formRekeningBank}
+                    onChange={(e) => setFormRekeningBank(e.target.value)}
+                    style={{ padding: '6px 10px', borderRadius: 6, border: '1.5px solid #2563eb', background: '#ffffff', fontSize: 12, fontWeight: 800, color: '#1e3a8a' }}
+                  >
+                    <option value={REKENING_BANK.BSI}>🟢 BSI — Utama Bimbel (7373265521)</option>
+                    <option value={REKENING_BANK.BCA}>🔵 BCA — Operasional/Pribadi (8620553205)</option>
+                  </select>
+                </>
+              )}
               <span style={{ fontSize: 11, fontWeight: 800, color: '#1e40af', whiteSpace: 'nowrap' }}>
-                🏦 Atas Nama Rekening di Bank:
+                Atas Nama di Mutasi:
               </span>
               <input
                 type="text"
-                placeholder={formTipe === 'Pemasukan' ? "Contoh: BCA a.n. Ibu Astatik / Utji Istanti / Bobby Lazuardi" : "Contoh: BCA a.n. Rani Erlitasari / Jeremy Sugiarto"}
+                placeholder={formTipe === 'Pemasukan' ? "Contoh: BCA a.n. Ibu Astatik / BSI a.n. Orang Tua" : "Contoh: BSI a.n. Rani / Jeremy / Listrik"}
                 value={formRekening}
                 onChange={(e) => setFormRekening(e.target.value)}
-                style={{ flex: 1, minWidth: 240, padding: '6px 10px', borderRadius: 6, border: '1px solid #93c5fd', background: '#eff6ff', fontSize: 12, fontWeight: 700 }}
+                style={{ flex: 1, minWidth: 200, padding: '6px 10px', borderRadius: 6, border: '1px solid #93c5fd', background: '#eff6ff', fontSize: 12, fontWeight: 700 }}
               />
-              <span style={{ fontSize: 10.5, color: '#64748b' }}>
-                (Nama persis di mutasi bank agar langsung cocok saat audit)
-              </span>
             </div>
           )}
         </form>
@@ -1377,6 +1591,32 @@ export default function PanelAuditMutasiOwner({
           </div>
         </div>
 
+        {/* Sub-Filter Rekening Bank: Semua Bank | BSI | BCA */}
+        {filterKanal === 'bank' && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+            <span style={{ fontSize: 11.5, fontWeight: 700, color: '#64748b' }}>Pilih Rekening:</span>
+            {[
+              { id: 'semua', label: `Semua Bank (${bankLogsBulanIni.length})` },
+              { id: 'BSI', label: `🟢 BSI Utama (${rekapPerBank.BSI.jumlah})` },
+              { id: 'BCA', label: `🔵 BCA (${rekapPerBank.BCA.jumlah})` },
+            ].map((b) => (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => setFilterBank(b.id)}
+                style={{
+                  padding: '4px 10px', borderRadius: 8, fontSize: 11.5, fontWeight: 800, cursor: 'pointer',
+                  border: filterBank === b.id ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                  background: filterBank === b.id ? '#eff6ff' : '#ffffff',
+                  color: filterBank === b.id ? '#1d4ed8' : '#475569',
+                }}
+              >
+                {b.label}
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* Bar Progres Audit Khusus Bank */}
         {filterKanal === 'bank' && bankLogsBulanIni.length > 0 && (
           <div style={{
@@ -1481,12 +1721,34 @@ export default function PanelAuditMutasiOwner({
 
                       <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
                         {isBank ? (
-                          <span style={{
-                            padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700,
-                            background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe',
-                          }}>
-                            🏦 Transfer
-                          </span>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'flex-start' }}>
+                            <span style={{
+                              padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700,
+                              background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe',
+                            }}>
+                              🏦 Transfer
+                            </span>
+                            {(() => {
+                              if (l.rekeningBankDari && l.rekeningBankKe) {
+                                return (
+                                  <span style={{ fontSize: 10, fontWeight: 800, color: '#0f766e', background: '#ccfbf1', padding: '1px 6px', borderRadius: 5 }}>
+                                    🔁 {l.rekeningBankDari} → {l.rekeningBankKe}
+                                  </span>
+                                );
+                              }
+                              const bankKode = rekeningBankDariLog(l) || 'BSI';
+                              const isBsi = bankKode === 'BSI';
+                              return (
+                                <span style={{
+                                  fontSize: 10, fontWeight: 800, padding: '1px 6px', borderRadius: 5,
+                                  background: isBsi ? '#dcfce7' : '#dbeafe',
+                                  color: isBsi ? '#166534' : '#1e40af',
+                                }}>
+                                  {LABEL_REKENING_BANK_PENDEK[bankKode] || bankKode}
+                                </span>
+                              );
+                            })()}
+                          </div>
                         ) : (
                           <span style={{
                             padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700,

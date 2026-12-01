@@ -56,4 +56,39 @@ export const kanalDariLog = (data) => {
 // Apakah log ini setoran kas antar-kanal (bukan pemasukan/pengeluaran)?
 export const isSetorKas = (data) => data?.type === 'Transfer';
 
-export default { KANAL, LABEL_KANAL, LABEL_KANAL_PENDEK, kanalDariLog, isSetorKas };
+export const REKENING_BANK = {
+  BSI: 'BSI',
+  BCA: 'BCA',
+};
+
+export const LABEL_REKENING_BANK = {
+  BSI: '🟢 BSI (Rekening Utama Bimbel · 7373265521)',
+  BCA: '🔵 BCA (Rekening Operasional/Pribadi · 8620553205)',
+};
+
+export const LABEL_REKENING_BANK_PENDEK = {
+  BSI: '🟢 BSI',
+  BCA: '🔵 BCA',
+};
+
+// Deteksi rekening bank ('BSI' | 'BCA') dari dokumen finance_logs (mendukung data lama)
+export const rekeningBankDariLog = (data) => {
+  if (!data) return null;
+  if (data.rekeningBank === 'BSI' || data.rekeningBank === 'BCA') return data.rekeningBank;
+  const teks = `${data.refTransfer || ''} ${data.note || ''}`.toLowerCase();
+  if (teks.includes('ke bsi') || teks.includes('dari bsi') || teks.includes('bsi')) return 'BSI';
+  if (teks.includes('bca')) return 'BCA';
+  return 'BSI';
+};
+
+export default {
+  KANAL,
+  LABEL_KANAL,
+  LABEL_KANAL_PENDEK,
+  REKENING_BANK,
+  LABEL_REKENING_BANK,
+  LABEL_REKENING_BANK_PENDEK,
+  kanalDariLog,
+  isSetorKas,
+  rekeningBankDariLog,
+};

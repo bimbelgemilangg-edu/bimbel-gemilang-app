@@ -134,6 +134,7 @@ const BagianInput = ({ rpFmt }) => {
         // 🔥 kanal EKSPLISIT -- termasuk kasOwner yang tidak bisa dipilih
         // dari form admin. hitungSaldo memasukkan uang ke kantong ini.
         kanal: form.kanal,
+        rekeningBank: form.kanal === KANAL.BANK ? (form.rekeningBank || 'BSI') : '',
         note: form.note.trim() || `${form.category} (input owner)`,
         namaSiswa: form.namaSiswa.trim(),
         studentId: '',
@@ -215,6 +216,13 @@ const BagianInput = ({ rpFmt }) => {
 
         {form.kanal === KANAL.BANK && (
           <div style={styles.buktiBox}>
+            <div style={styles.inputGroup}>
+              <label style={styles.label}>Rekening Bank (Masuk / Keluar)</label>
+              <select value={form.rekeningBank || 'BSI'} onChange={e => update('rekeningBank', e.target.value)} style={styles.input}>
+                <option value="BSI">🟢 BSI — Rekening Utama Bimbel (7373265521)</option>
+                <option value="BCA">🔵 BCA — Rekening BCA (8620553205)</option>
+              </select>
+            </div>
             <div style={styles.grid2}>
               <div style={styles.inputGroup}>
                 <label style={styles.label}>No. Referensi / Struk Bank {form.type === 'Pemasukan' && <span style={{ color: '#ef4444' }}>*wajib (jika tanpa foto)</span>}</label>

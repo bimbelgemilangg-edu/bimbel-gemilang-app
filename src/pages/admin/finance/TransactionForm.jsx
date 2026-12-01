@@ -52,7 +52,8 @@ const TransactionForm = () => {
     amount: '',
     method: 'Tunai',
     note: '',
-    tujuanKanal: 'bankBimbel'
+    tujuanKanal: 'bankBimbel',
+    rekeningBank: 'BSI'
   });
 
   const showAlert = (msg, duration = 3000) => {
@@ -141,10 +142,16 @@ const TransactionForm = () => {
         logPayload.kanalDari = KANAL.KAS_ADMIN;
         logPayload.kanalKe = form.tujuanKanal || KANAL.BANK;
         logPayload.refTransfer = refTransfer.trim() || 'Setor Kas Brankas Admin';
+        if ((form.tujuanKanal || KANAL.BANK) === KANAL.BANK) {
+          logPayload.rekeningBank = form.rekeningBank || 'BSI';
+        }
       } else {
         logPayload.refTransfer = refTransfer.trim();
         logPayload.noKwitansi = noKwitansi;
         logPayload.statusRekonsiliasi = (form.type === 'Pemasukan' && form.method === 'Transfer') ? 'pending' : '';
+        if (form.method === 'Transfer') {
+          logPayload.rekeningBank = form.rekeningBank || 'BSI';
+        }
       }
 
       await addDoc(collection(db, "finance_logs"), logPayload);
@@ -344,6 +351,19 @@ const TransactionForm = () => {
               <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600, marginTop: 5 }}>
                 💵 Sumber uang: <b>Kas Tunai Fisik di Brankas Admin (Laci Kasir)</b>
               </div>
+              {(form.tujuanKanal || 'bankBimbel') === 'bankBimbel' && (
+                <div style={{ marginTop: 10 }}>
+                  <label style={styles.label}>Rekening Bank Tujuan Setoran</label>
+                  <select
+                    value={form.rekeningBank || 'BSI'}
+                    onChange={e => setForm(prev => ({...prev, rekeningBank: e.target.value}))}
+                    style={styles.input}
+                  >
+                    <option value="BSI">🟢 BSI — Rekening Utama Bimbel (7373265521)</option>
+                    <option value="BCA">🔵 BCA — Rekening BCA (8620553205)</option>
+                  </select>
+                </div>
+              )}
             </div>
           ) : (
             <div style={styles.inputGroup}>
@@ -359,8 +379,21 @@ const TransactionForm = () => {
               <div style={{ fontSize: 11, color: '#64748b', fontWeight: 700, marginTop: 6 }}>
                 {form.method === 'Tunai'
                   ? '→ Uang masuk ke: 💵 KAS TUNAI DI ADMIN (brankas kasir). Diserahkan ke owner lewat tombol Setor Kas.'
-                  : '→ Uang masuk ke: 🏦 REKENING BANK BIMBEL. Wajib isi bukti di bawah supaya lolos rekonsiliasi owner.'}
+                  : '→ Uang masuk/keluar lewat: 🏦 REKENING BANK. Pilih bank (BSI atau BCA) di bawah.'}
               </div>
+              {form.method === 'Transfer' && (
+                <div style={{ marginTop: 10 }}>
+                  <label style={styles.label}>Rekening Bank ({isPemasukan ? 'Masuk ke' : 'Keluar dari'})</label>
+                  <select
+                    value={form.rekeningBank || 'BSI'}
+                    onChange={e => setForm(prev => ({...prev, rekeningBank: e.target.value}))}
+                    style={styles.input}
+                  >
+                    <option value="BSI">🟢 BSI — Rekening Utama Bimbel (7373265521)</option>
+                    <option value="BCA">🔵 BCA — Rekening BCA (8620553205)</option>
+                  </select>
+                </div>
+              )}
             </div>
           )}
 
