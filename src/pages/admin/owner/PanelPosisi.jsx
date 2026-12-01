@@ -5,7 +5,9 @@
 // begitu admin mencatat transaksi di halaman Keuangan, angka di sini
 // ikut berubah TANPA perlu refresh.
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
+import { db } from '../../../firebase';
+import { doc, writeBatch } from 'firebase/firestore';
 import {
   Wallet, ShieldCheck, AlertCircle, PiggyBank, Activity,
   CalendarClock, ArrowUpRight, ArrowDownRight, ArrowLeftRight, Siren,
@@ -17,6 +19,7 @@ import {
 } from './keuanganOwnerUtils';
 
 const PanelPosisi = ({ logs, students, tagihanList, teacherLogs, settings, rp, isMobile, terakhirUpdate }) => {
+  const [cleaningTagihan, setCleaningTagihan] = useState(false);
   const data = useMemo(() => {
     const now = new Date();
     const saldo = hitungSaldo(logs);
@@ -33,6 +36,43 @@ const PanelPosisi = ({ logs, students, tagihanList, teacherLogs, settings, rp, i
   // 🔥 BARU (modul Dana Keramat): alarm keras -- kas tersedia tidak boleh
   // turun di bawah sisa titipan paket siswa aktif.
   const danaKeramat = alarmDanaKeramat(saldo, siswaInfo);
+  const jmlTagihanHantu = (tagihanInfo.tagihanYatimIds || []).length;
+  const jmlTagihanTutup = (tagihanInfo.tagihanTutupIds || []).length;
+  const totalBisaDibersihkan = jmlTagihanHantu + jmlTagihanTutup;
+
+  const handleBersihkanTagihanHantu = async () => {
+    if (totalBisaDibersihkan === 0) return;
+    const konfirmasi = window.confirm(
+      `Bersihkan ${totalBisaDibersihkan} jadwal cicilan hantu/basi sekarang?\n\n` +
+      `• ${jmlTagihanHantu} jadwal milik siswa yang SUDAH DIHAPUS (mis. akun tes CONTOH IPIN) akan dihapus bersih.\n` +
+      `• ${jmlTagihanTutup} jadwal lama milik siswa yang SUDAH LUNAS / Keluar akan ditutup (Lunas).\n\n` +
+      `✅ AMAN: Tidak menyentuh akun siswa aktif, tidak mengubah saldo kas/bank, dan tidak menghapus tunggakan asli.`
+    );
+    if (!konfirmasi) return;
+
+    setCleaningTagihan(true);
+    try {
+      const batch = writeBatch(db);
+      (tagihanInfo.tagihanYatimIds || []).forEach((id) => {
+        batch.delete(doc(db, 'finance_tagihan', id));
+      });
+      (tagihanInfo.tagihanTutupIds || []).forEach((item) => {
+        const closedDetails = (item.detailCicilan || []).map((c) => ({ ...c, status: 'Lunas' }));
+        batch.update(doc(db, 'finance_tagihan', item.id), {
+          detailCicilan: closedDetails,
+          sisaTagihan: 0,
+          status: 'Lunas',
+        });
+      });
+      await batch.commit();
+      alert(`✅ Selesai! ${jmlTagihanHantu} tagihan hantu dihapus & ${jmlTagihanTutup} tagihan basi ditutup. Daftar Cicilan Jatuh Tempo kini bersih!`);
+    } catch (err) {
+      console.error('Gagal bersihkan tagihan hantu:', err);
+      alert('❌ Gagal membersihkan tagihan: ' + err.message);
+    } finally {
+      setCleaningTagihan(false);
+    }
+  };
 
   return (
     <div>
@@ -149,29 +189,55 @@ const PanelPosisi = ({ logs, students, tagihanList, teacherLogs, settings, rp, i
 
       {/* ===== 🛡️ PEMERIKSA KESEHATAN & SINKRONISASI PIUTANG SISWA ===== */}
       <div style={{
-        background: tagihanInfo.piutangTidakSinkron.length === 0 ? '#f0fdf4' : '#fffbeb',
-        border: tagihanInfo.piutangTidakSinkron.length === 0 ? '1px solid #86efac' : '1.5px solid #f59e0b',
+        background: (tagihanInfo.piutangTidakSinkron.length === 0 && totalBisaDibersihkan === 0) ? '#f0fdf4' : '#fffbeb',
+        border: (tagihanInfo.piutangTidakSinkron.length === 0 && totalBisaDibersihkan === 0) ? '1px solid #86efac' : '1.5px solid #f59e0b',
         borderRadius: 14, padding: '12px 16px', marginBottom: 16,
       }}>
-        {tagihanInfo.piutangTidakSinkron.length === 0 ? (
+        {(tagihanInfo.piutangTidakSinkron.length === 0 && totalBisaDibersihkan === 0) ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#166534', fontWeight: 700 }}>
             <ShieldCheck size={17} color="#16a34a" />
-            <span>✅ Audit Piutang Otomatis: Seluruh data tagihan siswa aktif &amp; jadwal cicilan 100% sinkron.</span>
+            <span>✅ Audit Piutang Otomatis: Seluruh data tagihan siswa aktif &amp; jadwal cicilan 100% bersih dan sinkron.</span>
           </div>
         ) : (
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: '#92400e', fontWeight: 800, marginBottom: 6 }}>
-              <AlertCircle size={17} color="#d97706" />
-              <span>⚠️ Terdeteksi {tagihanInfo.piutangTidakSinkron.length} Siswa dengan Piutang &amp; Jadwal Cicilan Belum Sinkron:</span>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-              {tagihanInfo.piutangTidakSinkron.slice(0, 6).map((item) => (
-                <div key={item.studentId} style={{ fontSize: 11.5, color: '#78350f', background: '#ffffff', border: '1px solid #fde68a', borderRadius: 8, padding: '6px 10px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-                  <span><b>{item.nama}</b> — {item.alasan}</span>
-                  <span>Data Siswa: <b>{rp(item.sisaDiSiswa)}</b> vs Cicilan: <b>{rp(item.sisaDiTagihan)}</b></span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {totalBisaDibersihkan > 0 && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, background: '#fef3c7', border: '1px solid #fbbf24', borderRadius: 10, padding: '8px 12px' }}>
+                <div style={{ fontSize: 12, color: '#78350f', lineHeight: 1.5 }}>
+                  <b>🧹 Ditemukan {totalBisaDibersihkan} Jadwal Cicilan Hantu / Basi</b> (sudah otomatis disembunyikan dari daftar jatuh tempo):
+                  {jmlTagihanHantu > 0 && <> <b>{jmlTagihanHantu}</b> dari siswa yang sudah dihapus ({(tagihanInfo.tagihanYatimNama || []).slice(0, 3).join(', ')}{jmlTagihanHantu > 3 ? ', dll.' : ''})</>}
+                  {jmlTagihanHantu > 0 && jmlTagihanTutup > 0 && ' · '}
+                  {jmlTagihanTutup > 0 && <><b>{jmlTagihanTutup}</b> jadwal lama milik siswa yang sudah LUNAS/Keluar.</>}
                 </div>
-              ))}
-            </div>
+                <button
+                  type="button"
+                  disabled={cleaningTagihan}
+                  onClick={handleBersihkanTagihanHantu}
+                  style={{
+                    padding: '7px 12px', borderRadius: 8, border: 'none',
+                    background: '#0f172a', color: '#ffffff', fontSize: 11.5, fontWeight: 800,
+                    cursor: cleaningTagihan ? 'wait' : 'pointer', whiteSpace: 'nowrap',
+                  }}
+                >
+                  {cleaningTagihan ? 'Membersihkan...' : `🧹 Bersihkan ${totalBisaDibersihkan} Tagihan Hantu`}
+                </button>
+              </div>
+            )}
+            {tagihanInfo.piutangTidakSinkron.length > 0 && (
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: '#92400e', fontWeight: 800, marginBottom: 6 }}>
+                  <AlertCircle size={17} color="#d97706" />
+                  <span>⚠️ {tagihanInfo.piutangTidakSinkron.length} Siswa Aktif dengan Selisih Data Siswa vs Jadwal Cicilan:</span>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  {tagihanInfo.piutangTidakSinkron.slice(0, 6).map((item) => (
+                    <div key={item.studentId} style={{ fontSize: 11.5, color: '#78350f', background: '#ffffff', border: '1px solid #fde68a', borderRadius: 8, padding: '6px 10px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                      <span><b>{item.nama}</b> — {item.alasan}</span>
+                      <span>Data Siswa: <b>{rp(item.sisaDiSiswa)}</b> vs Cicilan: <b>{rp(item.sisaDiTagihan)}</b></span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

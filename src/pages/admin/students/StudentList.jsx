@@ -399,8 +399,18 @@ const StudentList = () => {
     if (!window.confirm(`Yakin ingin menghapus "${nama}"?`)) return;
     setDeleting(id);
     try {
-      await deleteDoc(doc(db, "students", id));
-      showAlert(`🗑️ "${nama}" berhasil dihapus!`);
+      const batch = writeBatch(db);
+      batch.delete(doc(db, "students", id));
+      // Bersihkan jadwal cicilan (finance_tagihan) milik siswa ini agar tidak jadi "tagihan hantu" di Portal Owner
+      try {
+        const qTagihan = query(collection(db, "finance_tagihan"), where("studentId", "==", id));
+        const snapTagihan = await getDocs(qTagihan);
+        snapTagihan.forEach((d) => batch.delete(d.ref));
+      } catch (e) {
+        console.warn("Gagal cek finance_tagihan saat hapus siswa:", e);
+      }
+      await batch.commit();
+      showAlert(`🗑️ "${nama}" beserta jadwal tagihannya berhasil dihapus!`);
       fetchStudents();
     } catch (error) { 
       showAlert("❌ Gagal menghapus: " + error.message); 

@@ -731,7 +731,11 @@ export const analisisTagihan = (tagihanList, hariIniStr, students = []) => {
   let belumDiterimaArsip = 0;
   let jumlahJadwal = 0;
   const rinci = [];
+  const tagihanYatimIds = []; // Dokumen finance_tagihan milik siswa yang sudah DIHAPUS (mis. akun tes CONTOH IPIN)
+  const tagihanYatimNama = [];
+  const tagihanTutupIds = []; // Dokumen finance_tagihan siswa yang sudah LUNAS atau Keluar tapi jadwal cicilannya masih terbuka
 
+  const punyaDaftarSiswa = Array.isArray(students) && students.length > 0;
   const mapSiswaById = new Map();
   const mapSiswaByNama = new Map();
   for (const s of (students || [])) {
@@ -748,16 +752,39 @@ export const analisisTagihan = (tagihanList, hariIniStr, students = []) => {
 
   for (const t of tagihanList) {
     const siswaTerkait = cariSiswa(t);
+    const details = Array.isArray(t.detailCicilan) ? t.detailCicilan : [];
+    const adaBelumLunas = details.some((c) => c.status !== 'Lunas');
+
+    // 1. Jika daftar siswa tersedia dan siswa TIDAK DITEMUKAN -> Tagihan Hantu (siswa sudah dihapus)
+    if (punyaDaftarSiswa && !siswaTerkait) {
+      if (t.id) {
+        tagihanYatimIds.push(t.id);
+        tagihanYatimNama.push(t.namaSiswa || 'Tanpa Nama');
+      }
+      continue;
+    }
+
     const statusLc = String(siswaTerkait?.status || '').toLowerCase();
     const isArsip = statusLc === 'keluar' || statusLc === 'lulus';
-    const details = Array.isArray(t.detailCicilan) ? t.detailCicilan : [];
+    const sisaSiswaIni = siswaTerkait
+      ? Math.max(0, (parseInt(siswaTerkait.totalTagihan || 0) || 0) - (parseInt(siswaTerkait.totalBayar || 0) || 0))
+      : 1;
+    const sudahLunasDiSiswa = Boolean(siswaTerkait) && !isArsip && sisaSiswaIni <= 0;
+
+    // 2. Jika siswa sudah Keluar/Lulus ATAU sudah LUNAS di data siswa, jangan tampilkan di Cicilan Jatuh Tempo aktif!
+    if (isArsip || sudahLunasDiSiswa) {
+      if (adaBelumLunas && t.id) {
+        tagihanTutupIds.push({ id: t.id, nama: t.namaSiswa || siswaTerkait?.nama || 'Siswa', detailCicilan: details });
+      }
+      for (const c of details) {
+        if (c.status !== 'Lunas') belumDiterimaArsip += (parseInt(c.nominal || 0) || 0);
+      }
+      continue;
+    }
+
     for (const c of details) {
       if (c.status === 'Lunas') continue;
       const nominal = parseInt(c.nominal || 0) || 0;
-      if (isArsip) {
-        belumDiterimaArsip += nominal;
-        continue;
-      }
       belumDiterima += nominal;
       jumlahJadwal += 1;
       if (siswaTerkait?.id) {
@@ -773,7 +800,7 @@ export const analisisTagihan = (tagihanList, hariIniStr, students = []) => {
     }
   }
 
-  // Detektor otomatis Piutang Tidak Sinkron antara data `students` vs jadwal `finance_tagihan`
+  // Detektor otomatis Piutang Tidak Sinkron antara data `students` vs jadwal `finance_tagihan` (khusus siswa aktif)
   const piutangTidakSinkron = [];
   for (const s of (students || [])) {
     const statusLc = String(s.status || '').toLowerCase();
@@ -787,9 +814,7 @@ export const analisisTagihan = (tagihanList, hariIniStr, students = []) => {
         sisaDiSiswa,
         sisaDiTagihan,
         selisih: sisaDiSiswa - sisaDiTagihan,
-        alasan: sisaDiSiswa === 0
-          ? 'Di data siswa sudah LUNAS, tapi jadwal cicilan masih terbuka'
-          : 'Nominal sisa tagihan di data siswa berbeda dengan jadwal cicilan',
+        alasan: 'Nominal sisa tagihan di data siswa berbeda dengan jadwal cicilan',
       });
     } else if (sisaDiSiswa > 0 && sisaDiTagihan === 0 && s.metodeBayar === 'Cicilan') {
       piutangTidakSinkron.push({
@@ -806,7 +831,17 @@ export const analisisTagihan = (tagihanList, hariIniStr, students = []) => {
   rinci.sort((a, b) => String(a.jatuhTempo).localeCompare(String(b.jatuhTempo)));
   const batas30 = tambahHari(hariIniStr, 30);
   const jatuhTempo30 = rinci.filter(r => r.jatuhTempo && r.jatuhTempo <= batas30);
-  return { belumDiterima, belumDiterimaArsip, jumlahJadwal, rinci, jatuhTempo30, piutangTidakSinkron };
+  return {
+    belumDiterima,
+    belumDiterimaArsip,
+    jumlahJadwal,
+    rinci,
+    jatuhTempo30,
+    piutangTidakSinkron,
+    tagihanYatimIds,
+    tagihanYatimNama,
+    tagihanTutupIds,
+  };
 };
 
 // ==================== ALARM DANA KERAMAT (TITIPAN) ====================
