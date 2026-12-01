@@ -795,12 +795,32 @@ export default function ModulBelajarUtbkPage() {
                   </button>
 
                   {bab.pdfUrl && (
-                    <a
-                      href={bab.pdfUrl}
-                      download={bab.pdfFilename || 'Modul_Gemilang.pdf'}
-                      title="Unduh PDF Master 52 Halaman Lengkap"
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const sep = bab.pdfUrl.includes('?') ? '&' : '?';
+                          const res = await fetch(`${bab.pdfUrl}${sep}dl=1`, { cache: 'no-store' });
+                          const ct = (res.headers.get('content-type') || '').toLowerCase();
+                          if (!res.ok || ct.includes('text/html')) {
+                            throw new Error('Berkas PDF belum dimuat ulang. Refresh halaman lalu coba lagi.');
+                          }
+                          const buf = await res.arrayBuffer();
+                          const blob = new Blob([buf], { type: 'application/pdf' });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          const fn = bab.pdfFilename || 'Modul_Gemilang.pdf';
+                          a.download = fn.endsWith('.pdf') ? fn : `${fn}.pdf`;
+                          document.body.appendChild(a);
+                          a.click();
+                          document.body.removeChild(a);
+                          setTimeout(() => URL.revokeObjectURL(url), 60000);
+                        } catch (e) {
+                          alert(`⚠️ ${e.message || 'Gagal mengunduh PDF'}`);
+                        }
+                      }}
+                      title="Unduh PDF Master Lengkap (.pdf)"
                       style={{
                         background: '#f0f9ff',
                         color: '#0284c7',
@@ -809,7 +829,7 @@ export default function ModulBelajarUtbkPage() {
                         padding: '9px 11px',
                         fontSize: 12,
                         fontWeight: 700,
-                        textDecoration: 'none',
+                        cursor: 'pointer',
                         display: 'inline-flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -817,7 +837,7 @@ export default function ModulBelajarUtbkPage() {
                       }}
                     >
                       <Download size={14} /> PDF
-                    </a>
+                    </button>
                   )}
 
                   <button

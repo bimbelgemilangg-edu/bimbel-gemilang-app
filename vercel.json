@@ -1,7 +1,7 @@
 {
   "rewrites": [
     {
-      "source": "/((?!api/).*)",
+      "source": "/((?!api/|modul-pdf/|ekstraksi-buku/|modul-assets/).*)",
       "destination": "/index.html"
     }
   ],

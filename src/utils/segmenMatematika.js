@@ -74,8 +74,9 @@ export function normalisasiTeksMatematika(teks) {
     .replace(/\uf0ab/g, '↔')
     .replace(/[\uE000-\uF8FF]/g, '')
     // Auto-heal tipografi LaTeX yang rusak akibat karakter escape tab/string JS
+    // PENTING: gunakan negative lookahead (?![a-zA-Z]) agar \ne, \neq, \nu, \not, \times, \text TIDAK terpotong!
     .replace(/\\r\\n/g, '\n')
-    .replace(/\\n/g, '\n')
+    .replace(/\\n(?![a-zA-Z])/g, '\n')
     .replace(/\\t(?![a-zA-Z])/g, ' ')
     .replace(/\t+/g, ' ')
     .replace(/\\t\s*ext\{/g, '\\text{')
@@ -85,9 +86,9 @@ export function normalisasiTeksMatematika(teks) {
     .replace(/(\d+)\s*extm/gi, '$1\\text{ m}')
     .replace(/(\d+)\s*extkg/gi, '$1\\text{ kg}')
     .replace(/(^|[^\\])\bext\{/g, '$1\\text{')
-    .replace(/\\t\s*imes/g, '\\times')
-    .replace(/([0-9a-zA-Z\)\}\]])\s*imes\s*([0-9a-zA-Z\(\{\\])/g, '$1 \\times $2')
-    .replace(/\bimes\b/g, '\\times');
+    .replace(/\\t\s+imes/g, '\\times')
+    .replace(/([0-9a-zA-Z\)\}\]])\s+imes\s+([0-9a-zA-Z\(\{\\])/g, '$1 \\times $2')
+    .replace(/(?<![\\a-zA-Z])imes\b/g, '\\times');
 
   // Peta pecahan vulgar unicode (miring) ke pecahan bertingkat tegak
   const PETA_PECAHAN_VULGAR = {
@@ -152,31 +153,51 @@ export function normalisasiTeksMatematika(teks) {
     return ph;
   });
 
+  // Helper: simpan formula $...$ yang baru dibuat ke placeholder terlindungi
+  // agar aturan regex di bawahnya TIDAK pernah menimpa/menyisipkan $ di dalam $!
+  const lindungiMath = (latexFormula) => {
+    const ph = `___GB_SAFE_MATH_${mathPlaceholders.length}___`;
+    mathPlaceholders.push(latexFormula);
+    return ph;
+  };
+  const bersihIsiMath = (s) =>
+    String(s || '')
+      .replace(/\s*×\s*/g, ' \\times ')
+      .replace(/\s*÷\s*/g, ' \\div ')
+      .replace(/\s*±\s*/g, ' \\pm ')
+      .replace(/\s*≤\s*/g, ' \\le ')
+      .replace(/\s*≥\s*/g, ' \\ge ')
+      .replace(/\s*≠\s*/g, ' \\ne ')
+      .replace(/\s*≈\s*/g, ' \\approx ')
+      .replace(/[−–]/g, '-')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+
   // Konversi pecahan unicode miring di luar math mode menjadi pecahan bertingkat tegak KaTeX ($\frac{a}{b}$)
   for (const [vf, biasa] of Object.entries(PETA_PECAHAN_VULGAR)) {
     if (hasil.includes(vf)) {
       const [pem, peny] = biasa.split('/');
-      hasil = hasil.split(vf).join(`$\\frac{${pem}}{${peny}}$`);
+      hasil = hasil.split(vf).join(lindungiMath(`$\\frac{${pem}}{${peny}}$`));
     }
   }
 
   // Bungkus perintah LaTeX mentah yang tercecer di luar $...$ (mis. \times, \div, \cdot, \frac, \sqrt, dll)
   hasil = hasil.replace(/(\\(?:times|div|cdot|pm|mp|le|ge|ne|neq|approx|infty|degree|circ|alpha|beta|gamma|theta|pi|sqrt|frac|dfrac)\b(?:\{[^{}]*\}\{[^{}]*\}|\{[^{}]*\}|\[[^[\]]*\]\{[^{}]*\}|(?![a-zA-Z]))(?:\s*=\s*[^,\s\n]+)?)/g, (match) => {
-    return `$${match.trim()}$`;
+    return lindungiMath(`$${bersihIsiMath(match.trim())}$`);
   });
 
   // Normalisasi tanda minus unicode (−/–) pada angka negatif sebelum derajat agar "-15°C" tidak terpisah tanda minusnya
   hasil = hasil.replace(/(^|[\s(=:,;<>≤≥])\s*[−–]\s*(\d+)/g, '$1-$2');
 
   // Derajat di luar math: -15°C -> $-15^\circ\text{C}$, 30°C -> $30^\circ\text{C}$, 45° -> $45^\circ$
-  hasil = hasil.replace(/(-?\d+)\s*[°◦]\s*C\b/g, (m, g1) => `$${g1}^\\circ\\text{C}$`);
-  hasil = hasil.replace(/(-?\d+)\s*[°◦](?!\w)/g, (m, g1) => `$${g1}^\\circ$`);
+  hasil = hasil.replace(/(-?\d+)\s*[°◦]\s*C\b/g, (m, g1) => lindungiMath(`$${g1}^\\circ\\text{C}$`));
+  hasil = hasil.replace(/(-?\d+)\s*[°◦](?!\w)/g, (m, g1) => lindungiMath(`$${g1}^\\circ$`));
 
-  // Akar di luar math: √16 -> $\sqrt{16}$, √(x+1) -> $\sqrt{x+1}$
-  hasil = hasil.replace(/√\s*\(([^)]+)\)/g, (m, g1) => `$\\sqrt{${g1}}$`);
-  hasil = hasil.replace(/√\s*\{([^}]+)\}/g, (m, g1) => `$\\sqrt{${g1}}$`);
-  hasil = hasil.replace(/√\s*(\d+|[a-zA-Z])\b/g, (m, g1) => `$\\sqrt{${g1}}$`);
-  hasil = hasil.replace(/√/g, '$\\sqrt{}$');
+  // Akar di luar math: √16 -> $\sqrt{16}$, √(36 × 2) -> $\sqrt{36 \times 2}$
+  hasil = hasil.replace(/√\s*\(([^)]+)\)/g, (m, g1) => lindungiMath(`$\\sqrt{${bersihIsiMath(g1)}}$`));
+  hasil = hasil.replace(/√\s*\{([^}]+)\}/g, (m, g1) => lindungiMath(`$\\sqrt{${bersihIsiMath(g1)}}$`));
+  hasil = hasil.replace(/√\s*(\d+|[a-zA-Z])\b/g, (m, g1) => lindungiMath(`$\\sqrt{${g1}}$`));
+  hasil = hasil.replace(/√/g, () => lindungiMath('$\\sqrt{}$'));
 
   // Konversi unicode superscript (², ³, ⁴, ⁻⁵, dll) ke format caret sebelum normalisasi eksponen
   const mapSup = {'⁰':'0','¹':'1','²':'2','³':'3','⁴':'4','⁵':'5','⁶':'6','⁷':'7','⁸':'8','⁹':'9','⁺':'+','⁻':'-'};
@@ -186,37 +207,36 @@ export function normalisasiTeksMatematika(teks) {
   });
 
   // Notasi Ilmiah di luar math: mis. 7,25 × 10^-4 atau 7.25 x 10^-5
-  hasil = hasil.replace(/(\d+(?:[.,]\d+)?)\s*[×x]\s*10\^([0-9\-+]+)/g, (m, g1, g2) => {
+  hasil = hasil.replace(/(\d+(?:[.,]\d+)?)\s*[×x]\s*10\^\(?([0-9\-+]+)\)?/g, (m, g1, g2) => {
     const mantissa = g1.replace(',', '{,}');
-    return `$${mantissa} \\times 10^{${g2}}$`;
+    return lindungiMath(`$${mantissa} \\times 10^{${g2}}$`);
   });
 
+  // Pangkat bertingkat dengan tanda kurung: mis. (2^(2))^(3), (a^(m))^(n) -> $(2^{2})^{3}$
+  hasil = hasil.replace(/\((-?[0-9a-zA-Z]+)\^\(([^)]+)\)\)\^\(([^)]+)\)/g, (m, g1, g2, g3) => lindungiMath(`$(${g1}^{${g2}})^{${g3}}$`));
+
   // Pangkat dengan tanda kurung: mis. 4^(-2), 2^(-3), (-2)^4, a^(m+n), cm^(2), m^(3)
-  hasil = hasil.replace(/\((-?[0-9a-zA-Z]+)\)\^([0-9a-zA-Z\-+]+)/g, (m, g1, g2) => `$(${g1})^{${g2}}$`);
+  hasil = hasil.replace(/\((-?[0-9a-zA-Z]+)\)\^\(?([0-9a-zA-Z\-+]+)\)?/g, (m, g1, g2) => lindungiMath(`$(${g1})^{${g2}}$`));
   hasil = hasil.replace(/(?<![\w$])([a-zA-Z]+|\d+|\([^\)]+\))\^\(([^\)]+)\)(?![\w$])/g, (m, g1, g2) => {
+    if (g1.includes('___GB_SAFE_MATH_')) return m;
     const satuan = /^(?:km|hm|dam|dm|cm|mm|m|ha|cc|kg|g|mg|ml|l|liter)$/i.test(g1) ? `\\text{${g1}}` : g1;
-    return `$${satuan}^{${g2}}$`;
+    return lindungiMath(`$${satuan}^{${g2}}$`);
   });
 
   // Pangkat sederhana di luar math: mis. x^2, x^3, 2^10, 10^-3, cm^2
   hasil = hasil.replace(/(?<![\w$])([a-zA-Z]+|\d+)\^([0-9a-zA-Z\-+]+)(?![\w$])/g, (m, g1, g2) => {
     const satuan = /^(?:km|hm|dam|dm|cm|mm|m|ha|cc|kg|g|mg|ml|l|liter)$/i.test(g1) ? `\\text{${g1}}` : g1;
-    return `$${satuan}^{${g2}}$`;
+    return lindungiMath(`$${satuan}^{${g2}}$`);
   });
 
-  // Gabungkan perkalian di antara dua token math yang berdekatan: $a^m$ × $a^n$ -> $a^m \times a^n$
-  hasil = hasil.replace(/\$([^\$]+)\$\s*[×x]\s*\$([^\$]+)\$/g, (m, g1, g2) => `$${g1} \\times ${g2}$`);
-
-  // Operasi matematika di luar math: 12 ÷ 3 -> $12 \div 3$, 4 × 5 -> $4 \times 5$, ± -> $\pm$
-  hasil = hasil.replace(/([0-9a-zA-Z,.\)\]\}]+)\s*÷\s*([0-9a-zA-Z,.\(\[\{]+)/g, (m, g1, g2) => `$${g1} \\div ${g2}$`);
-  hasil = hasil.replace(/÷/g, '$\\div$');
-  hasil = hasil.replace(/([0-9a-zA-Z,.\)\]\}]+)\s*×\s*([0-9a-zA-Z,.\(\[\{]+)/g, (m, g1, g2) => `$${g1} \\times ${g2}$`);
-  hasil = hasil.replace(/×/g, '$\\times$');
-  hasil = hasil.replace(/±/g, '$\\pm$');
-  hasil = hasil.replace(/≤/g, '$\\le$');
-  hasil = hasil.replace(/≥/g, '$\\ge$');
-  hasil = hasil.replace(/≠/g, '$\\ne$');
-  hasil = hasil.replace(/≈/g, '$\\approx$');
+  // Operasi matematika di luar math (dilindungi agar tidak pernah bersarang):
+  hasil = hasil.replace(/÷/g, () => lindungiMath('$\\div$'));
+  hasil = hasil.replace(/×/g, () => lindungiMath('$\\times$'));
+  hasil = hasil.replace(/±/g, () => lindungiMath('$\\pm$'));
+  hasil = hasil.replace(/≤/g, () => lindungiMath('$\\le$'));
+  hasil = hasil.replace(/≥/g, () => lindungiMath('$\\ge$'));
+  hasil = hasil.replace(/≠/g, () => lindungiMath('$\\ne$'));
+  hasil = hasil.replace(/≈/g, () => lindungiMath('$\\approx$'));
 
   // Normalisasi tanda minus unicode di luar math:
   hasil = hasil.replace(/([0-9a-zA-Z\)\]\}]+)\s*[−–]\s*([0-9a-zA-Z\(\[\{]+)/g, '$1 - $2');
@@ -233,28 +253,22 @@ export function normalisasiTeksMatematika(teks) {
       return match;
     }
     if (numAbs.length <= 4 && penyebut.length <= 4) {
-      return `$${negPrefix}\\frac{${numAbs}}{${penyebut}}$`;
+      return lindungiMath(`$${negPrefix}\\frac{${numAbs}}{${penyebut}}$`);
     }
     return match;
   });
 
-  // Gabungkan relasi matematika antar token $...$ (<, >, ≤, ≥, =, ≠) menjadi satu formula utuh
-  hasil = hasil.replace(/\$([^\$]+)\$\s*([<>≤≥≠=])\s*\$([^\$]+)\$/g, (m, g1, op, g2) => {
-    const opLatex = { '≤': '\\le', '≥': '\\ge', '≠': '\\ne' }[op] || op;
-    return `$${g1} ${opLatex} ${g2}$`;
-  });
-
   // Bungkus perbandingan numerik/persentase dengan < atau > di luar math agar tidak terkorupsi parser HTML
-  hasil = hasil.replace(/(?<![\w$<\\-])(-?\d+(?:[.,]\d+)?%?)\s*([<>])\s*(-?\d+(?:[.,]\d+)?%?)(?![\w$>-])/g, (m, a, op, b) => `$${a} ${op} ${b}$`);
+  hasil = hasil.replace(/(?<![\w$<\\-])(-?\d+(?:[.,]\d+)?%?)\s*([<>])\s*(-?\d+(?:[.,]\d+)?%?)(?![\w$>-])/g, (m, a, op, b) => lindungiMath(`$${a} ${op} ${b}$`));
 
   // Fungsi linear & persamaan di luar math:
   // misal: "f(x) = ax + b", "f(-3) = -18", "2x + y = 14", "x + 2y = 16", "(22x+8)"
   hasil = hasil.replace(/(?<![\w$\\])([fgh]\([0-9a-zA-Z\-+\s]+\)\s*=\s*[-0-9a-zA-Z\s+\-–—^]+?)(?=[,;.!\s)]|$)/g, (match, eq) => {
     if (/\b(dan|atau|adalah|jika|maka|untuk|dengan)\b/i.test(eq)) return match;
-    return `$${eq.trim()}$`;
+    return lindungiMath(`$${eq.trim()}$`);
   });
-  hasil = hasil.replace(/(?<![\w$\\])([0-9]*[a-zA-Z]\s*[+\-–—]\s*[0-9]*[a-zA-Z]\s*=\s*[-]?\d+)(?=[,;.!\s)]|$)/g, '$$$1$');
-  hasil = hasil.replace(/(?<![\w$\\])\((\d+[a-zA-Z]\s*[+\-–—]\s*\d+)\)/g, '($$$1$)');
+  hasil = hasil.replace(/(?<![\w$\\])([0-9]*[a-zA-Z]\s*[+\-–—]\s*[0-9]*[a-zA-Z]\s*=\s*[-]?\d+)(?=[,;.!\s)]|$)/g, (m, eq) => lindungiMath(`$${eq}$`));
+  hasil = hasil.replace(/(?<![\w$\\])\((\d+[a-zA-Z]\s*[+\-–—]\s*\d+)\)/g, (m, eq) => `(${lindungiMath(`$${eq}$`)})`);
 
   // Kembalikan placeholder rumus asli
   for (let idx = 0; idx < mathPlaceholders.length; idx++) {

@@ -22,7 +22,10 @@ export default defineConfig({
       includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'mask-icon.svg'],
       workbox: {
         maximumFileSizeToCacheInBytes: 12000000,
-        globIgnores: ['**/ekstraksi-buku/**']
+        globIgnores: ['**/ekstraksi-buku/**', '**/modul-pdf/**'],
+        // PENTING: jangan pernah intercept file PDF atau API dengan fallback index.html!
+        // Tanpa denylist ini, link Unduh PDF di PWA malah mengunduh file .html (index.html).
+        navigateFallbackDenylist: [/^\/api\//, /^\/modul-pdf\//, /^\/ekstraksi-buku\//, /\.pdf($|\?)/i],
       },
       manifest: {
         name: 'Gemilang Super App',

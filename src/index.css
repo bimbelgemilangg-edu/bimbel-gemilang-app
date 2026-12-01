@@ -96,3 +96,15 @@ html {
   font-weight: 700 !important;
   color: #1e293b !important;
 }
+
+/* Cegah rumus KaTeX meluber keluar layar HP sempit */
+.gb-math-html .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  padding: 4px 0;
+}
+.gb-math-html .katex {
+  max-width: 100%;
+  white-space: normal;
+}

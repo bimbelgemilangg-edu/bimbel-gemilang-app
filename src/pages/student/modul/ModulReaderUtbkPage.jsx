@@ -176,6 +176,46 @@ export default function ModulReaderUtbkPage() {
   const [bukaTeksCheatSheet, setBukaTeksCheatSheet] = useState(false);
   const [bukaTeksTryout, setBukaTeksTryout] = useState(false);
   const [modalImage, setModalImage] = useState(null);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [isMobile, setIsMobile] = useState(() => (typeof window !== 'undefined' ? window.innerWidth <= 768 : false));
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth <= 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // Unduh PDF asli sebagai Blob application/pdf (mencegah bug browser/PWA mengunduh file .html)
+  const handleUnduhPdfAsli = async (pdfUrl, pdfFilename) => {
+    if (!pdfUrl || downloadingPdf) return;
+    const namaFile = (pdfFilename || 'Modul_Gemilang.pdf').endsWith('.pdf')
+      ? (pdfFilename || 'Modul_Gemilang.pdf')
+      : `${pdfFilename}.pdf`;
+    setDownloadingPdf(true);
+    try {
+      const sep = pdfUrl.includes('?') ? '&' : '?';
+      const res = await fetch(`${pdfUrl}${sep}dl=1`, { cache: 'no-store' });
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (!res.ok || contentType.includes('text/html')) {
+        throw new Error('Server mengembalikan halaman HTML, bukan berkas PDF. Silakan refresh aplikasi lalu coba lagi.');
+      }
+      const rawBuf = await res.arrayBuffer();
+      const blob = new Blob([rawBuf], { type: 'application/pdf' });
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = namaFile;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+    } catch (err) {
+      console.error('Gagal mengunduh PDF:', err);
+      alert(`⚠️ ${err.message || 'Gagal mengunduh PDF.'}`);
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
 
   const toggleSlideUnit = (unitKey) => {
     setBukaSlideUnit((prev) => ({ ...prev, [unitKey]: !prev[unitKey] }));
@@ -393,7 +433,14 @@ export default function ModulReaderUtbkPage() {
   };
 
   return (
-    <div style={{ maxWidth: 860, margin: '0 auto', padding: '16px 14px 60px', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
+    <div style={{
+      maxWidth: 860,
+      margin: '0 auto',
+      padding: isMobile ? 'max(14px, env(safe-area-inset-top)) 8px 115px' : '16px 14px 60px',
+      width: '100%',
+      boxSizing: 'border-box',
+      fontFamily: 'system-ui, -apple-system, sans-serif',
+    }}>
       {/* 🧭 TOP NAVBAR & BREADCRUMB */}
       <div
         style={{
@@ -426,30 +473,28 @@ export default function ModulReaderUtbkPage() {
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           {bab.pdfUrl && (
-            <a
-              href={bab.pdfUrl}
-              download={bab.pdfFilename || 'Modul_Gemilang.pdf'}
-              title="Unduh PDF Master 52 Halaman Lengkap"
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              type="button"
+              disabled={downloadingPdf}
+              onClick={() => handleUnduhPdfAsli(bab.pdfUrl, bab.pdfFilename)}
+              title="Unduh PDF Master Lengkap (.pdf)"
               style={{
-                background: '#0284c7',
+                background: downloadingPdf ? '#64748b' : '#0284c7',
                 color: '#ffffff',
                 border: 'none',
-                padding: '5px 12px',
-                borderRadius: 8,
-                fontSize: 11.5,
+                padding: isMobile ? '8px 14px' : '6px 12px',
+                borderRadius: 10,
+                fontSize: isMobile ? 12.5 : 11.5,
                 fontWeight: 800,
-                cursor: 'pointer',
+                cursor: downloadingPdf ? 'wait' : 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: 5,
-                textDecoration: 'none',
+                gap: 6,
                 boxShadow: '0 2px 4px rgba(2, 132, 199, 0.25)',
               }}
             >
-              <Download size={13} /> Unduh PDF ({bab.pdfTotalHalaman || 52} Hal)
-            </a>
+              <Download size={14} /> {downloadingPdf ? 'Mengunduh PDF...' : `Unduh PDF (${bab.pdfTotalHalaman || 52} Hal)`}
+            </button>
           )}
 
           <span
@@ -589,32 +634,35 @@ export default function ModulReaderUtbkPage() {
                   style={{
                     background: '#ffffff',
                     border: '1px solid #e2e8f0',
-                    borderRadius: 18,
-                    padding: '20px 22px',
+                    borderRadius: isMobile ? 14 : 18,
+                    padding: isMobile ? '14px 12px' : '20px 22px',
                     boxShadow: '0 2px 8px rgba(0,0,0,0.03)',
+                    boxSizing: 'border-box',
+                    width: '100%',
+                    overflowX: 'hidden',
                   }}
                 >
                   {/* Top Bar Unit */}
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, flexWrap: 'wrap', gap: 6 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <span
                         style={{
                           background: subtest.bgLight || '#f0fdfa',
                           color: subtest.badgeWarna || '#0d9488',
                           padding: '3px 8px',
                           borderRadius: 6,
-                          fontSize: 11,
+                          fontSize: 11.5,
                           fontWeight: 800,
                         }}
                       >
                         Unit {u.unitNumber}
                       </span>
-                      <h3 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#0f172a' }}>
+                      <h3 style={{ margin: 0, fontSize: isMobile ? 16 : 15.5, fontWeight: 800, color: '#0f172a', lineHeight: 1.3 }}>
                         {u.judul}
                       </h3>
                     </div>
                     {u.pageNumber && (
-                      <span style={{ fontSize: 10.5, color: '#94a3b8', fontWeight: 600 }}>
+                      <span style={{ fontSize: 11, color: '#94a3b8', fontWeight: 600 }}>
                         Hal. {u.pageNumber}
                       </span>
                     )}
@@ -625,23 +673,24 @@ export default function ModulReaderUtbkPage() {
                     <div
                       style={{
                         margin: '0 0 14px',
-                        padding: '10px 14px',
+                        padding: isMobile ? '10px 12px' : '10px 14px',
                         borderRadius: 10,
                         background: 'linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%)',
                         borderLeft: `4px solid ${subtest.badgeWarna || '#0d9488'}`,
-                        fontSize: 12.5,
+                        fontSize: isMobile ? 13.5 : 13,
                         color: '#334155',
                         fontWeight: 600,
                         fontStyle: 'italic',
+                        lineHeight: 1.6,
                       }}
                     >
-                      💡 {u.hook}
+                      💡 <RenderMath text={u.hook} />
                     </div>
                   )}
 
                   {/* Teori & Penjelasan */}
                   {u.teori && (
-                    <div style={{ margin: '0 0 14px', fontSize: 13, color: '#334155', lineHeight: 1.65 }}>
+                    <div style={{ margin: '0 0 14px', fontSize: isMobile ? 14 : 13.5, color: '#1e293b', lineHeight: 1.75 }}>
                       <RenderMath text={u.teori} />
                     </div>
                   )}
@@ -709,13 +758,14 @@ export default function ModulReaderUtbkPage() {
                         <div
                           style={{
                             marginTop: 8,
-                            fontSize: 11.5,
+                            fontSize: isMobile ? 12.5 : 11.5,
                             color: '#475569',
                             fontWeight: 600,
                             fontStyle: 'italic',
+                            lineHeight: 1.55,
                           }}
                         >
-                          📷 {u.illustrationCaption}
+                          📷 <RenderMath text={u.illustrationCaption} />
                         </div>
                       )}
                     </div>
