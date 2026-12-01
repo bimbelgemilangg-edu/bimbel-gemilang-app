@@ -34,9 +34,93 @@ export default function PanelSimulasiKelas({
   // Parameter Interaktif Simulasi
   const [simulasiConfig, setSimulasiConfig] = useState({
     sppPerBulan: 350000,
-    honorPerSesi: 65000,
-    sesiPerMinggu: 3,
+    honorPerSesi: 25000,
+    sesiPerMinggu: 5,
   });
+
+  // Parameter Simulasi Khusus: Kelas 9 TKA Switch + Kelas 7 Pecah + TSP + Stress-Test Desember
+  const [sesiKelas7PerMinggu, setSesiKelas7PerMinggu] = useState(4);
+  const [tspSesiPerMinggu, setTspSesiPerMinggu] = useState(5);
+  const [persenLanjutDesember, setPersenLanjutDesember] = useState(80);
+  const [kelas9RegulerPecah, setKelas9RegulerPecah] = useState(true);
+
+  // Deteksi Data Siswa Aktif Riil Kelas 9 & Kelas 7 dari Firestore
+  const simulasiTkaDanPecah = useMemo(() => {
+    const siswaAktif = students.filter((s) => {
+      const st = String(s.status || 'Aktif').toLowerCase();
+      return st !== 'keluar' && st !== 'nonaktif' && st !== 'lulus' && !s.isBlocked;
+    });
+
+    const isKelas9 = (s) => {
+      const txt = `${s.kelas || ''} ${s.grade || ''} ${s.jenjang || ''} ${s.program || ''}`.toLowerCase();
+      return /\b(9|ix)\b/.test(txt) || txt.includes('kelas 9') || txt.includes('9 smp') || txt.includes('9 mts');
+    };
+    const isKelas7 = (s) => {
+      const txt = `${s.kelas || ''} ${s.grade || ''} ${s.jenjang || ''} ${s.program || ''}`.toLowerCase();
+      return /\b(7|vii)\b/.test(txt) || txt.includes('kelas 7') || txt.includes('7 smp') || txt.includes('7 mts');
+    };
+
+    const siswa9 = siswaAktif.filter(isKelas9);
+    const siswa7 = siswaAktif.filter(isKelas7);
+
+    const hitungSppBulanan = (list, defaultSpp) => {
+      if (list.length === 0) return 0;
+      return list.reduce((acc, s) => {
+        const durasi = Math.max(1, parseInt(s.durasiBulan || s.durasi || 1, 10) || 1);
+        const tagihan = parseInt(s.totalTagihan || s.hargaPaket || s.spp || 0, 10) || 0;
+        const perBulan = tagihan > 0 ? Math.round(tagihan / durasi) : defaultSpp;
+        return acc + perBulan;
+      }, 0);
+    };
+
+    const omzet9Normal = hitungSppBulanan(siswa9, 350000);
+    const omzet7Normal = hitungSppBulanan(siswa7, 300000);
+
+    // Kelas 9: Senin TKA Switch (2 tentor x 2 kelas x 25rb = 100rb/Senin = 400rb/bln)
+    // Selasa-Jumat (4 hari: MTK, B.Ing, IPA, B.Indo) x (2 kelas atau 1 kelas) x 25rb x 4 minggu
+    const biaya9SeninTka = 100000 * 4; // Rp 400.000/bln
+    const biaya9SelJum = (kelas9RegulerPecah ? 2 : 1) * 4 * 25000 * 4; // Rp 800.000/bln (2 kelas) atau Rp 400.000/bln (1 kelas)
+    const biaya9Total = biaya9SeninTka + biaya9SelJum;
+    const biaya9Lama = 5 * 2 * 25000 * 4; // 5 mapel biasa (termasuk IPS) x 2 kelas = Rp 1.000.000/bln
+    const selisihTka9 = biaya9Total - biaya9Lama; // +Rp 200.000/bln
+
+    // Kelas 7 Pecah (7A & 7B): sesiKelas7PerMinggu x 2 kelas x 25rb x 4 minggu
+    const biaya7Pecah = sesiKelas7PerMinggu * 2 * 25000 * 4;
+    const biaya7Gabung = sesiKelas7PerMinggu * 1 * 25000 * 4;
+
+    // TSP Musim Ujian: tspSesiPerMinggu x Rp 20.000 x 4 minggu
+    const biayaTspBulanan = tspSesiPerMinggu * 20000 * 4;
+
+    const faktorDes = persenLanjutDesember / 100;
+    const omzet9Des = Math.round(omzet9Normal * faktorDes);
+    const omzet7Des = Math.round(omzet7Normal * faktorDes);
+    const totalOmzetGabungan = omzet9Des + omzet7Des;
+    const totalBiayaTentorGabungan = biaya9Total + biaya7Pecah + biayaTspBulanan;
+    const profitGabungan = totalOmzetGabungan - totalBiayaTentorGabungan;
+    const rasioHonor = totalOmzetGabungan > 0 ? Math.round((totalBiayaTentorGabungan / totalOmzetGabungan) * 100) : 0;
+
+    return {
+      totalSiswaAktifSemua: siswaAktif.length,
+      jml9: siswa9.length,
+      jml7: siswa7.length,
+      omzet9Normal,
+      omzet7Normal,
+      omzet9Des,
+      omzet7Des,
+      biaya9SeninTka,
+      biaya9SelJum,
+      biaya9Total,
+      biaya9Lama,
+      selisihTka9,
+      biaya7Pecah,
+      biaya7Gabung,
+      biayaTspBulanan,
+      totalOmzetGabungan,
+      totalBiayaTentorGabungan,
+      profitGabungan,
+      rasioHonor,
+    };
+  }, [students, sesiKelas7PerMinggu, tspSesiPerMinggu, persenLanjutDesember, kelas9RegulerPecah]);
 
   // Hitung Kapasitas Semua Tingkat Kelas (Standar Ideal: 11 Anak)
   const kapasitasKelasList = useMemo(() => {
@@ -84,6 +168,171 @@ export default function PanelSimulasiKelas({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      {/* SIMULASI KHUSUS LIVE: KELAS 9 TKA SWITCH + KELAS 7 PECAH + TSP UJIAN + STRESS-TEST DESEMBER */}
+      <div style={{ background: '#ffffff', borderRadius: 16, padding: '22px 24px', border: '2px solid #bfdbfe' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
+          <div>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#dbeafe', color: '#1e40af', padding: '3px 10px', borderRadius: 20, fontSize: 11, fontWeight: 800, marginBottom: 6 }}>
+              🎯 SIMULASI LIVE DATA SISWA AKTIF ({simulasiTkaDanPecah.totalSiswaAktifSemua} Siswa Aktif di Sistem)
+            </div>
+            <h3 style={{ fontSize: 17, fontWeight: 900, color: '#0f172a', margin: 0 }}>
+              Simulasi Kelas 9 (TKA Switch Senin) + Kelas 7 Pecah + TSP Musim Ujian
+            </h3>
+            <p style={{ color: '#64748b', fontSize: 12.5, margin: '4px 0 0' }}>
+              Menghitung otomatis dari jumlah siswa aktif <b>Kelas 9 ({simulasiTkaDanPecah.jml9} anak)</b> &amp; <b>Kelas 7 ({simulasiTkaDanPecah.jml7} anak)</b> di database Anda saat ini.
+            </p>
+          </div>
+          <div style={{
+            padding: '10px 16px', borderRadius: 12, textAlign: 'right',
+            background: simulasiTkaDanPecah.rasioHonor <= 45 ? '#f0fdf4' : simulasiTkaDanPecah.rasioHonor <= 60 ? '#fffbeb' : '#fef2f2',
+            border: simulasiTkaDanPecah.rasioHonor <= 45 ? '1.5px solid #86efac' : simulasiTkaDanPecah.rasioHonor <= 60 ? '1.5px solid #fcd34d' : '1.5px solid #fca5a5',
+          }}>
+            <div style={{ fontSize: 10.5, fontWeight: 800, color: '#475569' }}>RASIO HONOR TENTOR / OMZET (KLS 7+9)</div>
+            <div style={{
+              fontSize: 22, fontWeight: 900,
+              color: simulasiTkaDanPecah.rasioHonor <= 45 ? '#16a34a' : simulasiTkaDanPecah.rasioHonor <= 60 ? '#d97706' : '#dc2626',
+            }}>
+              {simulasiTkaDanPecah.rasioHonor}% {simulasiTkaDanPecah.rasioHonor <= 45 ? '✅ AMAN' : simulasiTkaDanPecah.rasioHonor <= 60 ? '⚠️ WASPADA' : '🚨 BAHAYA'}
+            </div>
+            <div style={{ fontSize: 10.5, color: '#64748b' }}>Batas sehat bimbel: ≤ 45–50%</div>
+          </div>
+        </div>
+
+        {/* KONTROL SLIDER INTERAKTIF */}
+        <div style={{
+          display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(4, 1fr)', gap: 12,
+          padding: '14px', background: '#f8fafc', borderRadius: 12, border: '1px solid #e2e8f0', marginBottom: 16,
+        }}>
+          <div>
+            <label style={{ display: 'block', fontSize: 11, fontWeight: 800, color: '#334155', marginBottom: 4 }}>
+              Kelas 9 Sel–Jum (Reguler):
+            </label>
+            <select
+              value={kelas9RegulerPecah ? '2' : '1'}
+              onChange={(e) => setKelas9RegulerPecah(e.target.value === '2')}
+              style={{ width: '100%', padding: '7px 8px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12, fontWeight: 700 }}
+            >
+              <option value="2">Dipecah 9A &amp; 9B (Rp 800rb/bln)</option>
+              <option value="1">Gabung 1 Kelas (Rp 400rb/bln)</option>
+            </select>
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 11, fontWeight: 800, color: '#334155', marginBottom: 4 }}>
+              Sesi Kelas 7 / Minggu (7A &amp; 7B): <b>{sesiKelas7PerMinggu}×</b>
+            </label>
+            <input type="range" min={2} max={5} value={sesiKelas7PerMinggu} onChange={(e) => setSesiKelas7PerMinggu(Number(e.target.value))} style={{ width: '100%' }} />
+            <div style={{ fontSize: 10.5, color: '#64748b' }}>Biaya 2 kelas: {formatRp(simulasiTkaDanPecah.biaya7Pecah)}/bln</div>
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 11, fontWeight: 800, color: '#334155', marginBottom: 4 }}>
+              Sesi TSP / Minggu (Rp 20rb): <b>{tspSesiPerMinggu}×</b>
+            </label>
+            <input type="range" min={0} max={20} value={tspSesiPerMinggu} onChange={(e) => setTspSesiPerMinggu(Number(e.target.value))} style={{ width: '100%' }} />
+            <div style={{ fontSize: 10.5, color: '#64748b' }}>Biaya TSP: {formatRp(simulasiTkaDanPecah.biayaTspBulanan)}/bln</div>
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 11, fontWeight: 800, color: '#334155', marginBottom: 4 }}>
+              Siswa Lanjut di Desember: <b>{persenLanjutDesember}%</b>
+            </label>
+            <input type="range" min={50} max={100} step={5} value={persenLanjutDesember} onChange={(e) => setPersenLanjutDesember(Number(e.target.value))} style={{ width: '100%' }} />
+            <div style={{ fontSize: 10.5, color: '#64748b' }}>Stress-test kalau {100 - persenLanjutDesember}% cuti Des</div>
+          </div>
+        </div>
+
+        {/* 3 KARTU HASIL SIMULASI */}
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(3, 1fr)', gap: 14 }}>
+          {/* KARTU KELAS 9 */}
+          <div style={{ border: '1px solid #cbd5e1', borderRadius: 12, padding: '14px 16px', background: '#ffffff' }}>
+            <div style={{ fontSize: 13, fontWeight: 900, color: '#1e3a8a', marginBottom: 8 }}>
+              🎓 Kelas 9 ({simulasiTkaDanPecah.jml9} Siswa Aktif)
+            </div>
+            <div style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: '#64748b' }}>Est. Omzet ({persenLanjutDesember}%):</span>
+                <b>{formatRp(simulasiTkaDanPecah.omzet9Des)}</b>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: '#64748b' }}>Senin TKA Switch (A+B):</span>
+                <span style={{ color: '#dc2626', fontWeight: 700 }}>{formatRp(simulasiTkaDanPecah.biaya9SeninTka)}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: '#64748b' }}>Sel–Jum Reguler:</span>
+                <span style={{ color: '#dc2626', fontWeight: 700 }}>{formatRp(simulasiTkaDanPecah.biaya9SelJum)}</span>
+              </div>
+              <div style={{ borderTop: '1px dashed #cbd5e1', paddingTop: 6, display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ fontWeight: 800 }}>Sisa Margin Kls 9:</span>
+                <b style={{ color: simulasiTkaDanPecah.omzet9Des - simulasiTkaDanPecah.biaya9Total >= 0 ? '#16a34a' : '#dc2626' }}>
+                  {formatRp(simulasiTkaDanPecah.omzet9Des - simulasiTkaDanPecah.biaya9Total)}
+                </b>
+              </div>
+              <div style={{ fontSize: 10.5, color: '#0369a1', background: '#f0f9ff', padding: '5px 8px', borderRadius: 6, marginTop: 4 }}>
+                💡 Karena IPS diganti TKA, kenaikan biaya riilnya cuma <b>+{formatRp(simulasiTkaDanPecah.selisihTka9)}/bln</b> dibanding jadwal lama ({formatRp(simulasiTkaDanPecah.biaya9Lama)}/bln).
+              </div>
+            </div>
+          </div>
+
+          {/* KARTU KELAS 7 */}
+          <div style={{ border: '1px solid #cbd5e1', borderRadius: 12, padding: '14px 16px', background: '#ffffff' }}>
+            <div style={{ fontSize: 13, fontWeight: 900, color: '#065f46', marginBottom: 8 }}>
+              📘 Kelas 7 Pecah ({simulasiTkaDanPecah.jml7} Siswa Aktif)
+            </div>
+            <div style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: '#64748b' }}>Est. Omzet ({persenLanjutDesember}%):</span>
+                <b>{formatRp(simulasiTkaDanPecah.omzet7Des)}</b>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: '#64748b' }}>Honor 7A &amp; 7B ({sesiKelas7PerMinggu}×/mg):</span>
+                <span style={{ color: '#dc2626', fontWeight: 700 }}>{formatRp(simulasiTkaDanPecah.biaya7Pecah)}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: '#64748b' }}>Tambahan krn pecah:</span>
+                <span style={{ color: '#d97706', fontWeight: 700 }}>+{formatRp(simulasiTkaDanPecah.biaya7Pecah - simulasiTkaDanPecah.biaya7Gabung)}</span>
+              </div>
+              <div style={{ borderTop: '1px dashed #cbd5e1', paddingTop: 6, display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ fontWeight: 800 }}>Sisa Margin Kls 7:</span>
+                <b style={{ color: simulasiTkaDanPecah.omzet7Des - simulasiTkaDanPecah.biaya7Pecah >= 0 ? '#16a34a' : '#dc2626' }}>
+                  {formatRp(simulasiTkaDanPecah.omzet7Des - simulasiTkaDanPecah.biaya7Pecah)}
+                </b>
+              </div>
+              <div style={{ fontSize: 10.5, color: '#166534', background: '#f0fdf4', padding: '5px 8px', borderRadius: 6, marginTop: 4 }}>
+                💡 Saat liburan Desember sepi (&lt;7 anak hadir), gabung sementara 7A+7B langsung hemat <b>{formatRp(simulasiTkaDanPecah.biaya7Gabung)}/bln</b>.
+              </div>
+            </div>
+          </div>
+
+          {/* KARTU TOTAL GABUNGAN + TSP */}
+          <div style={{ border: '2px solid #0f172a', borderRadius: 12, padding: '14px 16px', background: '#0f172a', color: '#ffffff' }}>
+            <div style={{ fontSize: 13, fontWeight: 900, color: '#fbbf24', marginBottom: 8 }}>
+              📊 Total Gabungan (Kls 9 + Kls 7 + TSP)
+            </div>
+            <div style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: '#cbd5e1' }}>Total Omzet Kls 7+9:</span>
+                <b style={{ color: '#60a5fa' }}>{formatRp(simulasiTkaDanPecah.totalOmzetGabungan)}</b>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: '#cbd5e1' }}>Honor Kls 9 + Kls 7:</span>
+                <span style={{ color: '#fca5a5' }}>{formatRp(simulasiTkaDanPecah.biaya9Total + simulasiTkaDanPecah.biaya7Pecah)}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: '#cbd5e1' }}>Beban TSP ({tspSesiPerMinggu}×/mg):</span>
+                <span style={{ color: '#fca5a5' }}>{formatRp(simulasiTkaDanPecah.biayaTspBulanan)}</span>
+              </div>
+              <div style={{ borderTop: '1px dashed rgba(255,255,255,0.2)', paddingTop: 6, display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ fontWeight: 800 }}>Sisa Kontribusi Laba:</span>
+                <b style={{ fontSize: 14.5, color: simulasiTkaDanPecah.profitGabungan >= 0 ? '#34d399' : '#f87171' }}>
+                  {formatRp(simulasiTkaDanPecah.profitGabungan)}
+                </b>
+              </div>
+              <div style={{ fontSize: 10.5, color: '#fde68a', marginTop: 4 }}>
+                🛡️ Kunci TSP gratis wajib berkelompok (min. 3–4 anak) agar beban TSP tidak pernah meledak saat musim ujian.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* HEADER & FILTER KELAS */}
       <div style={{ background: '#ffffff', borderRadius: 16, padding: '24px', border: '1px solid #e2e8f0' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16, marginBottom: 20 }}>
