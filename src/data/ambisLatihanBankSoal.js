@@ -27,6 +27,12 @@ import {
   SOAL_TRYOUT_AKBAR_SMP_BINDO,
 } from './tka2026DiyData.js';
 import {
+  SEMUA_SOAL_DRIVE_SMP_MTK,
+  SEMUA_SOAL_DRIVE_SMP_BINDO,
+  SEMUA_SOAL_DRIVE_SMP_IPA,
+  SEMUA_SOAL_DRIVE_SMP_BING,
+} from './tkaSmpDriveBankData.js';
+import {
   SOAL_TKA_2026_SD_MTK,
   SOAL_TKA_2026_SD_BINDO,
 } from './tka2026SdData.js';
@@ -1575,11 +1581,12 @@ export function susunBankSoalLatihanSmp(bankSoalFirestore = []) {
     });
   }
 
-  // 2. Tambahkan Master Bank Soal TKA SMP DIY 2026 (Paket A, Paket B, & Tryout Akbar)
+  // 2. Tambahkan Master Bank Soal TKA SMP DIY 2026 + Bank Resmi Drive 2026/2027 (Jogja TPM 1, Sleman WU, Bantul TO1)
   const masterTkaSmpMtk = [
     ...(Array.isArray(SOAL_TKA_2026_SMP_MTK_PAKET_A) ? SOAL_TKA_2026_SMP_MTK_PAKET_A : []),
     ...(Array.isArray(SOAL_TKA_2026_SMP_MTK_PAKET_B) ? SOAL_TKA_2026_SMP_MTK_PAKET_B : []),
     ...(Array.isArray(SOAL_TRYOUT_AKBAR_SMP_MTK) ? SOAL_TRYOUT_AKBAR_SMP_MTK : []),
+    ...(Array.isArray(SEMUA_SOAL_DRIVE_SMP_MTK) ? SEMUA_SOAL_DRIVE_SMP_MTK : []),
   ];
   masterTkaSmpMtk.forEach((s) => {
     const babInfo = tentukanBabDanTopik('MTK', s, 'SMP');
@@ -1597,6 +1604,7 @@ export function susunBankSoalLatihanSmp(bankSoalFirestore = []) {
     ...(Array.isArray(SOAL_TKA_2026_SMP_BINDO_PAKET_A) ? SOAL_TKA_2026_SMP_BINDO_PAKET_A : []),
     ...(Array.isArray(SOAL_TKA_2026_SMP_BINDO_PAKET_B) ? SOAL_TKA_2026_SMP_BINDO_PAKET_B : []),
     ...(Array.isArray(SOAL_TRYOUT_AKBAR_SMP_BINDO) ? SOAL_TRYOUT_AKBAR_SMP_BINDO : []),
+    ...(Array.isArray(SEMUA_SOAL_DRIVE_SMP_BINDO) ? SEMUA_SOAL_DRIVE_SMP_BINDO : []),
   ];
   masterTkaSmpBindo.forEach((s) => {
     const babInfo = tentukanBabDanTopik('BIN', s, 'SMP');
@@ -1608,6 +1616,31 @@ export function susunBankSoalLatihanSmp(bankSoalFirestore = []) {
       namaBab: babInfo.namaBab,
       topik: babInfo.namaBab,
     }, 'BIN', babInfo.namaBab);
+  });
+
+  // 2b. Tambahkan Bank Soal Resmi IPA & Bahasa Inggris SMP 2026/2027 (Jogja TPM 1 Paket A & B + Sleman WU)
+  (Array.isArray(SEMUA_SOAL_DRIVE_SMP_IPA) ? SEMUA_SOAL_DRIVE_SMP_IPA : []).forEach((s) => {
+    const babInfo = tentukanBabDanTopik('IPA', s, 'SMP');
+    tambahSoalUnik({
+      ...s,
+      isTkaAutentik: true,
+      subtesKode: 'IPA',
+      babNomor: babInfo.babNomor,
+      namaBab: babInfo.namaBab,
+      topik: babInfo.namaBab,
+    }, 'IPA', babInfo.namaBab);
+  });
+
+  (Array.isArray(SEMUA_SOAL_DRIVE_SMP_BING) ? SEMUA_SOAL_DRIVE_SMP_BING : []).forEach((s) => {
+    const babInfo = tentukanBabDanTopik('BIG', s, 'SMP');
+    tambahSoalUnik({
+      ...s,
+      isTkaAutentik: true,
+      subtesKode: 'BIG',
+      babNomor: babInfo.babNomor,
+      namaBab: babInfo.namaBab,
+      topik: babInfo.namaBab,
+    }, 'BIG', babInfo.namaBab);
   });
 
   // 3. Tambahkan Kuis Pemahaman Master dari 16 Bab Modul SMP 2027

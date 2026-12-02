@@ -14,7 +14,23 @@
 // ==============================================================================
 
 import { SUBTES_RESMI_UTBK_2026, SOAL_PRESET_UTBK } from './utbk2026KatkielData.js';
-import { SESI_RESMI_TKA_2026 } from './tka2026DiyData.js';
+import {
+  SESI_RESMI_TKA_2026,
+  SOAL_TKA_2026_SMP_MTK_PAKET_A,
+  SOAL_TKA_2026_SMP_MTK_PAKET_B,
+  SOAL_TKA_2026_SMP_BINDO_PAKET_A,
+  SOAL_TKA_2026_SMP_BINDO_PAKET_B,
+} from './tka2026DiyData.js';
+import {
+  SOAL_JOGJA_TPM1_MTK_A,
+  SOAL_JOGJA_TPM1_MTK_B,
+  SOAL_SLEMAN_WU_MTK,
+  SOAL_BANTUL_TO1_MTK_A,
+  SOAL_JOGJA_TPM1_BINDO_A,
+  SOAL_JOGJA_TPM1_BINDO_B,
+  SOAL_SLEMAN_WU_BINDO,
+  SOAL_BANTUL_TO1_BINDO_A,
+} from './tkaSmpDriveBankData.js';
 import { SOAL_TKA_2026_SD_MTK, SOAL_TKA_2026_SD_BINDO } from './tka2026SdData.js';
 
 // Daftar Nama Bulan Bahasa Indonesia
@@ -176,70 +192,85 @@ function susunEventRutinSmp() {
   const masterJadwalPerBulan = [
     // NOVEMBER 2026: TKA SMP
     {
-      tglIso: '2026-11-21', // HARI INI
+      tglIso: '2026-11-21',
       judul: 'Simulasi Akbar TKA SMP 2026 — Seri Gladi 21 November',
-      subjudul: 'Simulasi resmi Tes Kemampuan Akademik SMP & Asesmen Standar Daerah (Literasi Numerasi & B. Indonesia)',
+      subjudul: 'Simulasi resmi Tes Kemampuan Akademik SMP & Asesmen Standar Daerah (Paket 1: TKA DIY 2026)',
       badgeKategori: 'TKA SMP',
       token: 'TKASMP-1',
+      soalMtk: SOAL_TKA_2026_SMP_MTK_PAKET_B || SESI_RESMI_TKA_2026?.matematika?.soal || [],
+      soalIndo: SOAL_TKA_2026_SMP_BINDO_PAKET_A || SESI_RESMI_TKA_2026?.literasi_indo?.soal || [],
     },
     {
       tglIso: '2026-11-28',
       judul: 'Simulasi Akbar TKA SMP 2026 — Seri Pemantapan Akhir',
-      subjudul: 'Uji kesiapan pemetaan kemampuan akademik menuju SMA Unggulan favorit',
+      subjudul: 'Uji kesiapan pemetaan kemampuan akademik menuju SMA Unggulan (Paket 2: TKA DIY Paket A/B)',
       badgeKategori: 'TKA SMP',
       token: 'TKASMP-2',
+      soalMtk: SOAL_TKA_2026_SMP_MTK_PAKET_A || [],
+      soalIndo: SOAL_TKA_2026_SMP_BINDO_PAKET_B || [],
     },
     // DESEMBER 2026: TKA SMP
     {
       tglIso: '2026-12-12',
       judul: 'Tryout Akbar TKA SMP — Seri Desember 2026',
-      subjudul: 'Evaluasi semester ganjil standar kelulusan & seleksi masuk SMA unggulan',
+      subjudul: 'Evaluasi semester ganjil standar kelulusan & seleksi SMA unggulan (Paket 3: TPM 1 Kota Yogyakarta Paket A)',
       badgeKategori: 'TKA SMP',
       token: 'TKASMP-3',
+      soalMtk: SOAL_JOGJA_TPM1_MTK_A || [],
+      soalIndo: SOAL_JOGJA_TPM1_BINDO_A || [],
     },
     {
       tglIso: '2026-12-23',
       judul: 'Tryout Akbar TKA SMP — Seri Liburan Produktif',
-      subjudul: 'Simulasi akbar lintas sekolah mengukur skor persentil nasional',
+      subjudul: 'Simulasi akbar lintas sekolah mengukur skor persentil nasional (Paket 4: TPM 1 Kota Yogyakarta Paket B)',
       badgeKategori: 'TKA SMP',
       token: 'TKASMP-4',
+      soalMtk: SOAL_JOGJA_TPM1_MTK_B || [],
+      soalIndo: SOAL_JOGJA_TPM1_BINDO_B || [],
     },
     // JANUARI 2027: TKA SMP
     {
       tglIso: '2027-01-16',
       judul: 'Simulasi Intensif TKA SMP 2027 — Seri Januari',
-      subjudul: 'Pemantapan materi esensial Kelas 7-9 & bedah tipe soal HOTS',
+      subjudul: 'Pemantapan materi esensial Kelas 7-9 & bedah tipe soal HOTS (Paket 5: PPTKA Sleman 2026/2027)',
       badgeKategori: 'TKA SMP',
       token: 'TKASMP-5',
+      soalMtk: (SOAL_SLEMAN_WU_MTK || []).slice(0, 30),
+      soalIndo: (SOAL_SLEMAN_WU_BINDO || []).slice(0, 30),
     },
     // FEBRUARI 2027: TKA SMP
     {
       tglIso: '2027-02-13',
       judul: 'Simulasi Akbar TKA SMP 2027 — Seri Februari',
-      subjudul: 'Gladi akbar pemantapan Numerasi & Literasi Membaca menjelang ujian sekolah',
+      subjudul: 'Gladi akbar pemantapan Numerasi & Literasi Membaca menjelang ujian sekolah (Paket 6: TO Dikpora Bantul)',
       badgeKategori: 'TKA SMP',
       token: 'TKASMP-6',
+      soalMtk: (SOAL_BANTUL_TO1_MTK_A || []).slice(0, 30),
+      soalIndo: (SOAL_BANTUL_TO1_BINDO_A || []).slice(0, 30),
     },
   ];
 
   return masterJadwalPerBulan.map((item) => {
     const id = `event_tka_smp_${item.tglIso.replace(/-/g, '_')}`;
+    const mtkList = (item.soalMtk || []).map((q, idx) => ({ ...q, id: q.id || `${id}_mtk_${idx + 1}` }));
+    const indoList = (item.soalIndo || []).map((q, idx) => ({ ...q, id: q.id || `${id}_indo_${idx + 1}` }));
     const subtesSmp = [
       {
         id: 'subtes_tka_mtk',
         nama: 'Matematika & Literasi Numerasi',
         durasiMenit: 60,
-        jumlahSoal: 30,
-        soal: (SESI_RESMI_TKA_2026?.matematika?.soal || []).map((q, idx) => ({ ...q, id: q.id || `smp_mtk_${idx+1}` })),
+        jumlahSoal: mtkList.length,
+        soal: mtkList,
       },
       {
         id: 'subtes_tka_indo',
         nama: 'Bahasa Indonesia & Literasi Membaca',
         durasiMenit: 50,
-        jumlahSoal: 30,
-        soal: (SESI_RESMI_TKA_2026?.literasi_indo?.soal || []).map((q, idx) => ({ ...q, id: q.id || `smp_indo_${idx+1}` })),
+        jumlahSoal: indoList.length,
+        soal: indoList,
       },
     ];
+    const gabungan = subtesSmp.flatMap((s) => s.soal);
 
     return {
       id,
@@ -254,17 +285,17 @@ function susunEventRutinSmp() {
       jamMulai: '08:00',
       jamSelesai: '23:59 WIB',
       durasiMenit: 110,
-      totalSoal: 60,
+      totalSoal: gabungan.length,
       sistemSkor: 'Standar Asesmen Akademik Daerah (Skala 100)',
       token: item.token,
       tokenAktif: true,
       maksimalPelanggaran: 3,
       wajibKamera: false,
       subtes: subtesSmp,
-      daftarSoal: subtesSmp.flatMap((s) => s.soal),
+      daftarSoal: gabungan,
       daftarSubtes: [
-        { nama: 'Matematika & Literasi Numerasi', jumlahSoal: 30, durasiMenit: 60 },
-        { nama: 'Bahasa Indonesia & Literasi Membaca', jumlahSoal: 30, durasiMenit: 50 },
+        { nama: 'Matematika & Literasi Numerasi', jumlahSoal: mtkList.length, durasiMenit: 60 },
+        { nama: 'Bahasa Indonesia & Literasi Membaca', jumlahSoal: indoList.length, durasiMenit: 50 },
       ],
       tentorPendamping: 'Tim Akademik Bimbel Gemilang & Tentor Master TKA SMP',
       liveReviewJadwal: `${formatTanggalInd(item.tglIso)} • 19:30 - 20:30 WIB via Google Meet`,
