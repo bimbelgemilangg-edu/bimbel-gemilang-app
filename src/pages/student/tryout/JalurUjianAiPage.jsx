@@ -1494,7 +1494,13 @@ export default function JalurUjianAiPage() {
                             onClick={() => {
                               const soalPulih = perbaikiDaftarSoalTerbitan(soalListPkt);
                               const soalTernormalisasi = soalPulih
-                                .map((s, idx) => normalisasiButir(s, pkt.subtes || pkt.mapel || 'MTK', pkt.bab || pkt.namaBab || 'Pendampingan', idx + 1) || s)
+                                .map((s, idx) => {
+                                  const norm = normalisasiButir(s, pkt.subtes || pkt.mapel || 'MTK', pkt.bab || pkt.namaBab || 'Pendampingan', idx + 1) || s;
+                                  if (!norm) return null;
+                                  // Pertahankan kodeSoal persis dari paket terbitan tentor agar 100% cocok dengan lembar cetak gunting-tempel!
+                                  const kodeAsli = s?.kodeSoal || s?.kodeUnik || norm.kodeSoal || norm.kodeUnik || '';
+                                  return kodeAsli ? { ...norm, kodeSoal: kodeAsli, kodeUnik: kodeAsli.replace(/^#/, '') } : norm;
+                                })
                                 .filter(Boolean);
                               setSesiLatihanAktif({
                                 subtes: {

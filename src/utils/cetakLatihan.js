@@ -236,7 +236,7 @@ function gayaDasar(kodeKertas, opsi = {}) {
     overflow-wrap: break-word;
     background: #fff;
   }
-  /* Watermark mandiri di DALAM setiap kotak soal & kotak bacaan panjang */
+  /* Watermark mandiri di DALAM setiap kotak soal & kotak bacaan panjang (besar & tegas, tetap terbaca) */
   .wm-butir {
     position: absolute;
     inset: 0;
@@ -246,25 +246,36 @@ function gayaDasar(kodeKertas, opsi = {}) {
     justify-content: center;
     pointer-events: none;
     z-index: 0;
-    transform: rotate(-14deg);
+    transform: rotate(-16deg);
     user-select: none;
     text-align: center;
   }
   .wm-butir img {
-    width: ${isDuaKolom ? '20mm' : '28mm'};
-    height: ${isDuaKolom ? '20mm' : '28mm'};
+    width: ${isDuaKolom ? '36mm' : '48mm'};
+    height: ${isDuaKolom ? '36mm' : '48mm'};
     object-fit: contain;
-    opacity: 0.09;
-    margin-bottom: 1mm;
+    opacity: 0.19;
+    margin-bottom: 1.5mm;
   }
   .wm-butir span {
     font-family: Arial, Helvetica, sans-serif;
-    font-size: ${isDuaKolom ? '7.5pt' : '10pt'};
+    font-size: ${isDuaKolom ? '11.5pt' : '15pt'};
     font-weight: 900;
-    letter-spacing: 1.4px;
-    color: #0f172a;
-    opacity: 0.09;
+    letter-spacing: ${isDuaKolom ? '1.6px' : '2.2px'};
+    color: #000000;
+    opacity: 0.18;
     text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .wm-butir small {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: ${isDuaKolom ? '7pt' : '9pt'};
+    font-weight: 800;
+    letter-spacing: 1.2px;
+    color: #000000;
+    opacity: 0.16;
+    text-transform: uppercase;
+    margin-top: 1mm;
     white-space: nowrap;
   }
   .kotak-isi { position: relative; z-index: 1; }
@@ -351,7 +362,7 @@ function kepalaHtml(paket, judulDok, jumlahKolom) {
 function watermarkButirHtml(opsi = {}) {
   if (opsi.watermark === false) return '';
   const logo = opsi.logo || LOGO_WM_DEFAULT;
-  return `<div class="wm-butir" aria-hidden="true"><img src="${escapeHtml(logo)}" alt="" /><span>ASET BIMBEL GEMILANG</span></div>`;
+  return `<div class="wm-butir" aria-hidden="true"><img src="${escapeHtml(logo)}" alt="" /><span>ASET BIMBEL GEMILANG</span><small>DOKUMEN RESMI KELAS</small></div>`;
 }
 
 function isiJawabanKotak(soal) {
@@ -535,12 +546,15 @@ export function htmlKunciTentor(paket = {}, soalList = [], opsi = {}) {
       const kunci = escapeHtml(teksKunciSoal(s));
       const pembahasan = pembahasanHtml(s);
       const perBaris = kunciPerBaris(s);
+      const kodeTag = s?.kodeSoal || s?.kodeUnik
+        ? ` <span style="font-size:10px;color:#475569;margin-right:4px;font-family:monospace;font-weight:700;">[${escapeHtml(s.kodeSoal || s.kodeUnik)}]</span>`
+        : '';
       return `<div class="potong-wrap">
         <span class="gunting-tag">✂</span>
         <div class="kotak">
           ${watermarkButirHtml(opsi)}
           <div class="kotak-isi">
-            <span class="nomor">${i + 1}</span><b>Kunci:</b> ${kunci || '-'}${perBaris ? ` · ${perBaris}` : ''}${pembahasan}
+            <span class="nomor">${i + 1}</span>${kodeTag}<b>Kunci:</b> ${kunci || '-'}${perBaris ? ` · ${perBaris}` : ''}${pembahasan}
           </div>
         </div>
       </div>`;

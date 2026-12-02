@@ -91,6 +91,7 @@ import KartuKeranjangSoal from '../../components/guru/KartuKeranjangSoal';
 import KartuBacaSoalLengkap from '../../components/admin/KartuBacaSoalLengkap';
 import { ekstrakGambarOpsi } from '../../utils/normalisasiSrcGambar';
 import { perbaikiDaftarSoalTerbitan } from '../../utils/perbaikiSoalTerbitan';
+import { buatKodeSoalPendampingan, hitungPaketUrutBerikutnya } from '../../utils/kodeSoalSiswa';
 import { saringPaketTerbit } from '../../utils/statusTryOutPaket';
 import {
   DAFTAR_KERTAS,
@@ -1014,8 +1015,33 @@ export default function CetakPaketLatihan() {
     else if (lm.includes('ipa')) kodeMapel = 'IPA';
     else if (lm.includes('inggris')) kodeMapel = 'BIG';
 
+    const babNoFinal = Number(babAktifObj?.babNomor || 1);
+    const paketUrutFinal = hitungPaketUrutBerikutnya(daftarTerbitanGabungan, {
+      jenjang: jenjangAktif || 'SMP',
+      mapel: mapelAktif || 'Matematika',
+      subtesKode: kodeMapel,
+      babNomor: babNoFinal,
+    });
+    const kodePaketRingkas = `${kodeMapel}-B${babNoFinal}P${paketUrutFinal}`;
+    const soalDenganKodeUnik = siap.map((s, idx) => {
+      const kodeUnikBaru = buatKodeSoalPendampingan({
+        mapel: mapelAktif || 'Matematika',
+        subtesKode: kodeMapel,
+        babNomor: babNoFinal,
+        paketUrut: paketUrutFinal,
+        nomor: idx + 1,
+      });
+      return {
+        ...s,
+        kodeSoal: kodeUnikBaru,
+        kodeUnik: kodeUnikBaru.replace(/^#/, ''),
+      };
+    });
+
     const paketBaru = {
       id: `pendampingan_${Date.now()}`,
+      kodePaketPendampingan: kodePaketRingkas,
+      paketUrut: paketUrutFinal,
       judul: judulFinal,
       judulPaket: judulFinal,
       jenjang: jenjangAktif || 'SMP',
@@ -1023,7 +1049,7 @@ export default function CetakPaketLatihan() {
       subtes: mapelAktif || 'Matematika',
       subtesKode: kodeMapel,
       bab: babAktif || 'Materi Inti',
-      babNomor: babAktifObj?.babNomor || 1,
+      babNomor: babNoFinal,
       subMateriId: subMateriAktif || 'semua',
       subMateriLabel: subMateriObj?.label || 'Semua Sub-Materi',
       kkm: 75,
@@ -1031,16 +1057,10 @@ export default function CetakPaketLatihan() {
       catatanTentor: catatanTerbitInput || 'Catat nomor dan langkah rumus di Buku Besar! Soal belum tuntas akan dibahas bersama di kelas.',
       tentorNama: idt.guruNama || 'Tentor Gemilang',
       tentorId: idt.guruId || '',
-      daftarSoal: siap.map((s, idx) => ({
-        ...s,
-        kodeSoal: s.kodeSoal || s.kodeUnik || `#${(mapelAktif || 'TKA').slice(0, 3).toUpperCase()}-${String(idx + 1).padStart(2, '0')}`,
-      })),
-      soalList: siap.map((s, idx) => ({
-        ...s,
-        kodeSoal: s.kodeSoal || s.kodeUnik || `#${(mapelAktif || 'TKA').slice(0, 3).toUpperCase()}-${String(idx + 1).padStart(2, '0')}`,
-      })),
-      jumlahSoal: siap.length,
-      totalSoal: siap.length,
+      daftarSoal: soalDenganKodeUnik,
+      soalList: soalDenganKodeUnik,
+      jumlahSoal: soalDenganKodeUnik.length,
+      totalSoal: soalDenganKodeUnik.length,
       tanggalTerbit: new Date().toISOString(),
       status: 'aktif',
     };
@@ -4408,6 +4428,11 @@ export default function CetakPaketLatihan() {
                       <span style={{ fontSize: 11, color: '#64748b' }}>
                         {new Date(pkt.tanggalTerbit).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
                       </span>
+                      {pkt.kodePaketPendampingan && (
+                        <span style={{ fontSize: 10, fontWeight: 900, color: '#334155', background: '#f1f5f9', padding: '2px 8px', borderRadius: 99, border: '1px solid #cbd5e1', fontFamily: 'monospace' }}>
+                          🏷️ {pkt.kodePaketPendampingan}
+                        </span>
+                      )}
                       {Number(pkt.putaranKe || 1) > 1 && (
                         <span style={{ fontSize: 10, fontWeight: 900, color: '#0369a1', background: '#e0f2fe', padding: '2px 8px', borderRadius: 99, border: '1px solid #7dd3fc' }}>
                           🔄 Putaran Ke-{pkt.putaranKe}

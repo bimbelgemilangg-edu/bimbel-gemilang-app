@@ -77,4 +77,70 @@ export function cocokCariKode(kode = '', kueri = '') {
   return k.includes(q);
 }
 
-export default { tokenMapel, tanggalKeyPaket, kodeSoalSiswa, cocokCariKode };
+/**
+ * Generator kode soal UNIK & mudah ditulis tangan di Buku Besar untuk Kelas Pendampingan:
+ * Format: `#<MAPEL>-B<BAB>P<PAKET>-<NO>` (contoh: `#MTK-B1P1-01`, `#MTK-B1P2-01`, `#MTK-B2P1-06`, `#BIN-B1P1-03`).
+ * - Tidak akan pernah bentrok antara Paket 1, Paket 2, Bab 1, Bab 2, maupun antar mapel.
+ * - Kode persis sama di layar siswa (walau urutan diacak anti-nyontek) dan di lembar cetak gunting-tempel.
+ */
+export function buatKodeSoalPendampingan({
+  mapel = '',
+  subtesKode = '',
+  babNomor = 1,
+  paketUrut = 1,
+  nomor = 1,
+} = {}) {
+  const kodeSub = String(subtesKode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  let tok = kodeSub;
+  if (!tok || tok === 'TKA' || tok === 'UTBK') {
+    const m = String(mapel || '').toLowerCase();
+    if (m.includes('penalaran matematika')) tok = 'PM';
+    else if (m.includes('kuantitatif')) tok = 'PK';
+    else if (m.includes('penalaran umum')) tok = 'PU';
+    else if (m.includes('bacaan')) tok = 'PBM';
+    else if (m.includes('pemahaman umum')) tok = 'PPU';
+    else if (m.includes('matematika') || m.includes('numerasi')) tok = 'MTK';
+    else if (m.includes('indonesia')) tok = 'BIN';
+    else if (m.includes('inggris')) tok = 'BIG';
+    else if (m.includes('ipa') || m.includes('sains')) tok = 'IPA';
+    else tok = tokenMapel(mapel).slice(0, 3);
+  }
+  const bab = Math.max(1, Number(babNomor) || 1);
+  const pkt = Math.max(1, Number(paketUrut) || 1);
+  const no = String(Math.max(1, Number(nomor) || 1)).padStart(2, '0');
+  return `#${tok}-B${bab}P${pkt}-${no}`;
+}
+
+/**
+ * Menghitung nomor urut paket berikutnya (1, 2, 3, ...) untuk kombinasi jenjang + mapel + bab
+ * agar Paket 2 di bab yang sama mendapat kode P2, Paket 3 mendapat P3, dst.
+ */
+export function hitungPaketUrutBerikutnya(daftarTerbitan = [], { jenjang = '', mapel = '', subtesKode = '', babNomor = 1 } = {}) {
+  const jNorm = String(jenjang || '').trim().toUpperCase();
+  const mNorm = String(mapel || '').trim().toLowerCase();
+  const sNorm = String(subtesKode || '').trim().toUpperCase();
+  const bab = Math.max(1, Number(babNomor) || 1);
+
+  const cocok = (daftarTerbitan || []).filter((p) => {
+    if (!p) return false;
+    const pj = String(p.jenjang || '').trim().toUpperCase();
+    if (pj && jNorm && pj !== jNorm) return false;
+    const pm = String(p.mapel || p.subtes || '').trim().toLowerCase();
+    const ps = String(p.subtesKode || '').trim().toUpperCase();
+    const samaMapel = (sNorm && ps && sNorm === ps) || (mNorm && pm && (pm.includes(mNorm) || mNorm.includes(pm)));
+    if (!samaMapel) return false;
+    return Math.max(1, Number(p.babNomor) || 1) === bab;
+  });
+
+  const maxUrut = cocok.reduce((mx, p) => Math.max(mx, Number(p.paketUrut || 0)), 0);
+  return Math.max(cocok.length + 1, maxUrut + 1);
+}
+
+export default {
+  tokenMapel,
+  tanggalKeyPaket,
+  kodeSoalSiswa,
+  cocokCariKode,
+  buatKodeSoalPendampingan,
+  hitungPaketUrutBerikutnya,
+};

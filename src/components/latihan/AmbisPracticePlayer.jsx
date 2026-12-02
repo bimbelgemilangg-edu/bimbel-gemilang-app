@@ -224,9 +224,17 @@ function renderPembahasanRapi(teksPembahasan) {
 }
 
 // Fungsi pembuat kode unik butir soal untuk referensi Buku Besar fisik siswa
+// Prioritas 1: gunakan `soal.kodeSoal` yang diterbitkan tentor (persis sama dengan lembar cetak gunting-tempel!)
 function getKodeSoal(soal, indeks = 0) {
   if (!soal) return `#SOAL-${indeks + 1}`;
-  if (soal.kodeUnik) return `#${soal.kodeUnik}`;
+  if (soal.kodeSoal) {
+    const k = String(soal.kodeSoal).trim();
+    return k.startsWith('#') ? k : `#${k}`;
+  }
+  if (soal.kodeUnik) {
+    const k = String(soal.kodeUnik).trim();
+    return k.startsWith('#') ? k : `#${k}`;
+  }
   const subtes = String(soal.subtesKode || 'TKA').toUpperCase();
   const rawId = String(soal.id || '').replace(/[^a-zA-Z0-9]/g, '');
   const idTail = rawId.length >= 4 ? rawId.slice(-4).toUpperCase() : String(indeks + 1).padStart(2, '0');
