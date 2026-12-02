@@ -29,6 +29,8 @@ import LencanaPencapaian from '../../../components/LencanaPencapaian';
 import RenderTable from '../../../components/RenderTable';
 import MaskotAstronot from '../../../components/MaskotAstronot';
 import { GAYA_TEKS_NASKAH } from '../../../styles/naskahSoal';
+import { ekstrakGambarOpsi } from '../../../utils/normalisasiSrcGambar';
+import { perbaikiSoalGambarOpsi, adaOpsiGambarHilang } from '../../../utils/perbaikiSoalTerbitan';
 
 // 🔥 BARU (bug nyata ditemukan): soal-soal dari Bank Soal ternyata pakai
 // DUA gaya delimiter LaTeX yang beda -- \(...\) / \[...\] (gaya standar
@@ -468,7 +470,9 @@ export default function LatihanHarianPage() {
         console.log(`[Latihan Harian] Total soal aktif ke-download: ${snap.size}`);
 
         console.time('[Latihan Harian] Saring soal (jenjang/kelas/tipe)');
-        let soal = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        let soal = snap.docs
+          .map((d) => perbaikiSoalGambarOpsi({ id: d.id, ...d.data() }))
+          .filter((s) => !adaOpsiGambarHilang(s));
 
         // 🔥 PAGAR UTAMA: jenjang WAJIB cocok (default menolak kalau
         // tidak jelas -- lihat cocokkanJenjang()). Kelas baru dicek
@@ -1237,7 +1241,7 @@ export default function LatihanHarianPage() {
                 SEMUA soal di sesi ini selesai dijawab. */}
             {(soalAktif.opsiJawaban || []).map((opsi, i) => {
               const teksOpsi = typeof opsi === 'string' ? opsi : (opsi?.teks || '');
-              const gambarOpsi = typeof opsi === 'object' ? (opsi?.gambar || []) : [];
+              const gambarOpsi = ekstrakGambarOpsi(opsi, soalAktif?.gambarUrls);
               const dipilih = jawabanDipilih === i;
               const warna = dipilih ? '#7c3aed' : '#e2e8f0';
 
@@ -1262,11 +1266,9 @@ export default function LatihanHarianPage() {
                     {teksOpsi && renderMath(teksOpsi)}
                     {gambarOpsi.length > 0 && (
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                        {gambarOpsi.map((g, gi) => {
-                          const src = g.uploadedUrl || g.dataUrl || g.url || '';
-                          if (!src) return null;
-                          return <img key={gi} src={src} alt={`Gambar opsi ${String.fromCharCode(65 + i)}`} style={{ maxWidth: 160, maxHeight: 120, borderRadius: 8, border: '1px solid #e2e8f0' }} />;
-                        })}
+                        {gambarOpsi.map((src, gi) => (
+                          <img key={gi} src={src} alt={`Gambar opsi ${String.fromCharCode(65 + i)}`} style={{ maxWidth: 220, maxHeight: 130, borderRadius: 8, border: '1px solid #e2e8f0', objectFit: 'contain' }} />
+                        ))}
                       </div>
                     )}
                   </span>

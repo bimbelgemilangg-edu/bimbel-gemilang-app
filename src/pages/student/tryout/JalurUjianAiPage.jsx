@@ -58,6 +58,8 @@ import {
 import AmbisPracticePlayer from '../../../components/latihan/AmbisPracticePlayer';
 import { htmlPaketSiswa } from '../../../utils/cetakLatihan';
 import { cetakLewatIframe } from '../../../utils/kwitansi';
+import katexCssInline from 'katex/dist/katex.min.css?inline';
+import { perbaikiDaftarSoalTerbitan } from '../../../utils/perbaikiSoalTerbitan';
 
 /**
  * Membangun laporan breakdown penguasaan per subtes / per mapel murni (Benchmark AmbisPTN)
@@ -773,7 +775,7 @@ export default function JalurUjianAiPage() {
       subjudul: 'Lembar Kotak Siap Gunting Ramah Buku Besar',
     };
     try {
-      const html = htmlPaketSiswa(paketData, paket.soalList || [], { kertas: 'A4' });
+      const html = htmlPaketSiswa(paketData, paket.soalList || [], { kertas: 'A4', cssTambahan: katexCssInline });
       cetakLewatIframe(html, `Lembar-Gunting-${paket.judul}`);
     } catch (err) {
       console.error('Gagal mencetak lembar gunting tempel:', err);
@@ -1408,7 +1410,8 @@ export default function JalurUjianAiPage() {
                           <button
                             type="button"
                             onClick={() => {
-                              const soalTernormalisasi = soalListPkt
+                              const soalPulih = perbaikiDaftarSoalTerbitan(soalListPkt);
+                              const soalTernormalisasi = soalPulih
                                 .map((s, idx) => normalisasiButir(s, pkt.subtes || pkt.mapel || 'MTK', pkt.bab || pkt.namaBab || 'Pendampingan', idx + 1) || s)
                                 .filter(Boolean);
                               setSesiLatihanAktif({

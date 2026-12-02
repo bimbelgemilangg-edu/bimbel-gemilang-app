@@ -89,6 +89,7 @@ import {
 import KartuKeranjangSoal from '../../components/guru/KartuKeranjangSoal';
 import KartuBacaSoalLengkap from '../../components/admin/KartuBacaSoalLengkap';
 import { ekstrakGambarOpsi } from '../../utils/normalisasiSrcGambar';
+import { perbaikiDaftarSoalTerbitan } from '../../utils/perbaikiSoalTerbitan';
 import { saringPaketTerbit } from '../../utils/statusTryOutPaket';
 import {
   DAFTAR_KERTAS,
@@ -4116,7 +4117,10 @@ export default function CetakPaketLatihan() {
 
                     <button
                       type="button"
-                      onClick={() => setPaketTelaahModal(pkt)}
+                      onClick={() => setPaketTelaahModal({
+                        ...pkt,
+                        daftarSoal: perbaikiDaftarSoalTerbitan(pkt.daftarSoal || pkt.soalList || []),
+                      })}
                       style={{
                         padding: '8px 12px',
                         borderRadius: 8,
@@ -4139,7 +4143,7 @@ export default function CetakPaketLatihan() {
                       type="button"
                       onClick={() => {
                         const paketMeta = { judul: pkt.judul, mapel: pkt.mapel, subjudul: 'Lembar Kotak Siap Gunting Ramah Buku Besar' };
-                        cetakLewatIframe(htmlPaketSiswa(paketMeta, pkt.daftarSoal || [], { kertas: kodeKertas }), 'Paket Siswa');
+                        cetakLewatIframe(htmlPaketSiswa(paketMeta, pkt.daftarSoal || [], { kertas: kodeKertas, cssTambahan: katexCssInline }), 'Paket Siswa');
                       }}
                       style={{
                         padding: '8px 12px',
@@ -4163,7 +4167,7 @@ export default function CetakPaketLatihan() {
                       type="button"
                       onClick={() => {
                         const paketMeta = { judul: pkt.judul, mapel: pkt.mapel, subjudul: 'Kunci Jawaban & Pembahasan Pegangan Tentor' };
-                        cetakLewatIframe(htmlKunciTentor(paketMeta, pkt.daftarSoal || [], { kertas: kodeKertas }), 'Kunci Tentor');
+                        cetakLewatIframe(htmlKunciTentor(paketMeta, pkt.daftarSoal || [], { kertas: kodeKertas, cssTambahan: katexCssInline }), 'Kunci Tentor');
                       }}
                       style={{
                         padding: '8px 12px',
@@ -4680,7 +4684,7 @@ export default function CetakPaketLatihan() {
                   type="button"
                   onClick={() => {
                     const paketMeta = { judul: paketTelaahModal.judul, mapel: paketTelaahModal.mapel, subjudul: 'Lembar Kotak Siap Gunting Siswa' };
-                    cetakLewatIframe(htmlPaketSiswa(paketMeta, paketTelaahModal.daftarSoal || [], { kertas: kodeKertas }), 'Paket Siswa');
+                    cetakLewatIframe(htmlPaketSiswa(paketMeta, paketTelaahModal.daftarSoal || [], { kertas: kodeKertas, cssTambahan: katexCssInline }), 'Paket Siswa');
                   }}
                   style={{ padding: '8px 14px', borderRadius: 8, background: '#0d9488', color: '#fff', border: 'none', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}
                 >
@@ -4690,7 +4694,7 @@ export default function CetakPaketLatihan() {
                   type="button"
                   onClick={() => {
                     const paketMeta = { judul: paketTelaahModal.judul, mapel: paketTelaahModal.mapel, subjudul: 'Kunci Jawaban & Pembahasan Pegangan Tentor' };
-                    cetakLewatIframe(htmlKunciTentor(paketMeta, paketTelaahModal.daftarSoal || [], { kertas: kodeKertas }), 'Kunci Tentor');
+                    cetakLewatIframe(htmlKunciTentor(paketMeta, paketTelaahModal.daftarSoal || [], { kertas: kodeKertas, cssTambahan: katexCssInline }), 'Kunci Tentor');
                   }}
                   style={{ padding: '8px 14px', borderRadius: 8, background: '#b91c1c', color: '#fff', border: 'none', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}
                 >

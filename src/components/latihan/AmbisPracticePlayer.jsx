@@ -15,6 +15,7 @@ import {
   ChevronDown, ChevronUp
 } from 'lucide-react';
 import 'katex/dist/katex.min.css';
+import katexCssInline from 'katex/dist/katex.min.css?inline';
 import { InlineMath, BlockMath } from 'react-katex';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase';
@@ -326,7 +327,7 @@ export default function AmbisPracticePlayer({
       subjudul: 'Lembar Kotak Siap Gunting Ramah Buku Besar',
     };
     try {
-      const html = htmlPaketSiswa(paketData, antreanSoal, { kertas: 'A4' });
+      const html = htmlPaketSiswa(paketData, antreanSoal, { kertas: 'A4', cssTambahan: katexCssInline });
       cetakLewatIframe(html, `Lembar-Gunting-${paketData.judul}`);
     } catch (err) {
       console.error('Gagal mencetak lembar gunting tempel:', err);

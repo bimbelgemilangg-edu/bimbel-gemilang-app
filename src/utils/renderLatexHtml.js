@@ -16,7 +16,7 @@ function buatMath(doc, segmen) {
       throwOnError: false,
       strict: 'ignore',
       trust: false,
-      output: 'htmlAndMathml',
+      output: 'html',
     });
   } catch {
     wadah.classList.add('gb-katex-error');

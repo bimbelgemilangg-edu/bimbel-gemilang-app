@@ -31,6 +31,7 @@ import {
   SOAL_TKA_2026_SD_BINDO,
 } from './tka2026SdData.js';
 import { tambahXpMingguan } from '../utils/mingguIni.js';
+import { adaOpsiGambarHilang } from '../utils/perbaikiSoalTerbitan.js';
 import {
   bakuKategoriBenarSalah,
   kunciBarisBenarSalah,
@@ -325,6 +326,11 @@ export function isButirLayakTampil(soal) {
 
   // 3. Cek rumus rusak parah / pembagian dengan nol (mis. 0^{1/7} di penyebut)
   if (/(ab\/0|\/0\^|\/0\{|\/\(0\^|\/\(0\}|\/0\s*\^)/i.test(teks)) {
+    return false;
+  }
+
+  // 4. Tolak soal dengan opsi placeholder "lihat pilihan A pada gambar" yang gambar opsinya hilang
+  if (adaOpsiGambarHilang(soal)) {
     return false;
   }
 
@@ -1786,7 +1792,7 @@ export function susunSemuaBankSoalLatihan(bankSoalFirestore = []) {
   if (Array.isArray(bankSoalFirestore) && bankSoalFirestore.length > 0) {
     bankSoalFirestore.forEach((s) => {
       const b = normalisasiButir(s);
-      if (b && b.id && !idsSudahAda.has(b.id)) {
+      if (b && b.id && isButirLayakTampil(b) && !idsSudahAda.has(b.id)) {
         idsSudahAda.add(b.id);
         bank.push(b);
       }

@@ -527,7 +527,7 @@ export function teksKeHtml(teks) {
         return txt;
       }
       try {
-        return katex.renderToString(sumberKaTeX(seg), { throwOnError: false });
+        return katex.renderToString(sumberKaTeX(seg), { throwOnError: false, output: 'html' });
       } catch {
         return escapeHtml(seg.isi).replace(/\n/g, '<br>');
       }
@@ -1200,7 +1200,7 @@ function htmlBlokPembahasan(teks, kunciHuruf = '', gambar = null) {
   // layar siswa, supaya bentuk di kertas = bentuk di layar.
   const sorotMatika = (t) => pecahSegmenMatematika(t).map((seg) => {
     if (seg.jenis === 'teks') return sorot(seg.isi).replace(/\n/g, '<br>');
-    try { return katex.renderToString(sumberKaTeX(seg), { throwOnError: false }); } catch { return sorot(seg.isi).replace(/\n/g, '<br>'); }
+    try { return katex.renderToString(sumberKaTeX(seg), { throwOnError: false, output: 'html' }); } catch { return sorot(seg.isi).replace(/\n/g, '<br>'); }
   }).join('');
   // Ekor pembahasan yang putus di OCR ("Jawaba", "= Jawaban f") dilengkapi
   // dari kunci soal itu sendiri -- aturan yang sama dengan layar siswa &

@@ -106,6 +106,23 @@ export const cetakLewatIframe = (htmlIsi, judulDokumen = 'Cetak', opsi = {}) => 
   iframe.style.border = '0';
   document.body.appendChild(iframe);
 
+  // Jika htmlIsi sudah berupa dokumen penuh (<html><head>...</head><body>...</body></html>),
+  // ekstrak <style> dari <head> dan isi <body> agar tidak terjadi double-nesting <html><body>
+  // yang dapat menyebabkan margin/lebar cetak meluber keluar batas kertas.
+  let styleEkstra = '';
+  let bodyKonten = String(htmlIsi || '');
+  if (/<html\b/i.test(bodyKonten) && /<body\b/i.test(bodyKonten)) {
+    const headMatch = bodyKonten.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
+    if (headMatch) {
+      const styles = headMatch[1].match(/<style\b[^>]*>[\s\S]*?<\/style>/gi) || [];
+      styleEkstra = styles.join('\n');
+    }
+    const bodyMatch = bodyKonten.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
+    if (bodyMatch) {
+      bodyKonten = bodyMatch[1];
+    }
+  }
+
   const html = `<!DOCTYPE html>
 <html lang="id">
 <head>
@@ -114,17 +131,19 @@ export const cetakLewatIframe = (htmlIsi, judulDokumen = 'Cetak', opsi = {}) => 
 <title>${judulDokumen}</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; max-width: 100%; }
   body { font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; padding: ${kertas === KERTAS_KWITANSI ? '0' : '24px'}; }
   ${cssAturanPage(kertas)}
-  @media print { body { padding: 0; } .no-print { display: none !important; } }
+  @media print { html, body { width: 100% !important; max-width: 100% !important; padding: 0 !important; margin: 0 !important; } .no-print { display: none !important; } }
   .tombol-cetak { position: fixed; top: 10px; right: 10px; padding: 10px 18px;
     background: #1e293b; color: #fff; border: none; border-radius: 8px;
     font-size: 13px; font-weight: 700; cursor: pointer; }
 </style>
+${styleEkstra}
 </head>
 <body>
 <button class="tombol-cetak no-print" onclick="window.print()">🖨️ Cetak</button>
-${htmlIsi}
+${bodyKonten}
 <script>
 window.onload = function () {
   var sudah = false;

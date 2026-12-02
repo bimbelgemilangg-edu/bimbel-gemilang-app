@@ -38,6 +38,7 @@ import { escapeHtml, teksKeHtml, kertasDariKode, gayaWatermark, watermarkHtml, b
 // wacana sama sekali -- soal literasi tercetak tanpa teks yang harus dibaca.
 import { teksSoalDari, bacaanDari } from './fieldButirSoal.js';
 import { ekstrakGambarOpsi } from './normalisasiSrcGambar.js';
+import { perbaikiSoalGambarOpsi } from './perbaikiSoalTerbitan.js';
 
 export { escapeHtml, teksKeHtml };
 
@@ -56,17 +57,22 @@ export function pilihSoalUntukCetak(daftar = [], opsi = {}) {
 function gayaDasar(kodeKertas, opsi = {}) {
   const k = kertasDariKode(kodeKertas);
   const wm = opsi.watermark === false ? '' : gayaWatermark({ ...opsi, mode: 'tetap' });
-  return `${wm}
+  const cssTambahan = typeof opsi.cssTambahan === 'string' ? opsi.cssTambahan : '';
+  return `${cssTambahan}
+  ${wm}
   @page { size: ${k.lebarMm}mm ${k.tinggiMm}mm; margin: 10mm; }
   * { box-sizing: border-box; }
-  body { font-family: 'Times New Roman', Times, Georgia, serif; color: #000; background: #fff; margin: 0; font-size: 12.5px; }
+  html, body { width: 100%; max-width: 100%; margin: 0; padding: 0; }
+  body { font-family: 'Times New Roman', Times, Georgia, serif; color: #000; background: #fff; font-size: 12.5px; overflow-wrap: break-word; word-wrap: break-word; }
+  .katex { font-size: 1.02em; }
+  .katex-mathml { display: none !important; }
   .kepala { border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 10px; }
   .kepala h1 { font-size: 15px; margin: 0 0 2px; }
   .kepala .meta { font-size: 10.5px; }
-  .identitas { display: flex; gap: 16px; font-size: 11px; margin: 8px 0 12px; }
+  .identitas { display: flex; flex-wrap: wrap; gap: 16px; font-size: 11px; margin: 8px 0 12px; }
   .identitas span { border-bottom: 1px solid #000; min-width: 120px; padding-bottom: 8px; }
   .kotak { border: 1.5pt solid #000; border-radius: 4px; padding: 8px 10px; margin: 0 0 12px;
-           page-break-inside: avoid; position: relative; }
+           page-break-inside: avoid; position: relative; max-width: 100%; overflow-wrap: break-word; }
   /* TANPA background: uji "tata letak ramah kertas bekas" di
      tests/cetakLatihan.test.mjs melarang blok berwarna/abu di CSS cetak --
      bimbel mencetak di atas kertas bertinta lama, jadi isian warna
@@ -74,9 +80,9 @@ function gayaDasar(kodeKertas, opsi = {}) {
      garis kiri + garis putus atas-bawah, bukan blok abu. */
   .bacaan { border-left: 3pt solid #000; border-top: 0.6pt dashed #64748b;
             border-bottom: 0.6pt dashed #64748b; padding: 6px 8px;
-            margin: 0 0 7px; font-size: 11px; line-height: 1.55; text-align: justify; }
+            margin: 0 0 7px; font-size: 11px; line-height: 1.55; text-align: justify; max-width: 100%; }
   .bacaan-rentang { font-size: 8.5px; font-style: italic; margin-bottom: 3px; }
-  .bacaan img { max-width: 100%; }
+  .bacaan img { max-width: 100%; height: auto; }
   table.bs { width: 100%; border-collapse: collapse; margin: 6px 0 0 4px; font-size: 11px; }
   table.bs th { font-size: 10px; border-bottom: 1px solid #000; padding: 2px 4px; }
   table.bs th:nth-child(2), table.bs th:nth-child(3), td.bs-kotak { text-align: center; width: 46px; }
@@ -95,10 +101,11 @@ function gayaDasar(kodeKertas, opsi = {}) {
   .nomor { display: inline-block; font-size: 15px; font-weight: 800; border: 1.5pt solid #000;
            border-radius: 50%; width: 26px; height: 26px; line-height: 23px; text-align: center;
            margin-right: 8px; }
-  .soal { margin: 6px 0; line-height: 1.55; text-align: justify; }
-  .opsi { margin: 3px 0 3px 34px; line-height: 1.45; }
-  img.gbr { max-width: 70mm; max-height: 55mm; border: 1pt solid #000; margin: 6px 0 6px 34px; display: block; }
-  .kunci-teks { font-size: 11px; margin: 4px 0 4px 34px; }
+  .soal { margin: 6px 0; line-height: 1.55; text-align: justify; max-width: 100%; overflow-wrap: break-word; }
+  .opsi { margin: 3px 0 3px 28px; line-height: 1.45; max-width: calc(100% - 28px); overflow-wrap: break-word; }
+  img.gbr { max-width: min(70mm, 100%); max-height: 55mm; height: auto; border: 1pt solid #000; margin: 6px 0 6px 28px; display: block; }
+  .opsi img.gbr { max-width: min(65mm, 100%); max-height: 36mm; margin: 4px 0 4px 12px; }
+  .kunci-teks { font-size: 11px; margin: 4px 0 4px 28px; max-width: calc(100% - 28px); overflow-wrap: break-word; }
   .peringatan { border: 2pt solid #000; padding: 6px 10px; font-size: 12px; font-weight: 800;
                 margin-bottom: 10px; text-align: center; letter-spacing: 0.5px; }
   table.catat { width: 100%; border-collapse: collapse; margin-top: 6px; }
@@ -215,7 +222,8 @@ function pembahasanHtml(soal) {
 /** DOKUMEN 1 — paket siswa: kotak soal siap gunting, TANPA kunci. */
 export function htmlPaketSiswa(paket = {}, soalList = [], opsi = {}) {
   const kotak = soalList
-    .map((s, i) => {
+    .map((mentah, i) => {
+      const s = perbaikiSoalGambarOpsi(mentah);
       const kodeTag = s?.kodeSoal || s?.kodeUnik ? ` <span style="font-size:11px;color:#475569;margin-left:6px;font-family:monospace;font-weight:700;">[${escapeHtml(s.kodeSoal || s.kodeUnik)}]</span>` : '';
       return `<div class="kotak">
       <span class="nomor">${i + 1}</span>${kodeTag}
@@ -237,7 +245,8 @@ export function htmlPaketSiswa(paket = {}, soalList = [], opsi = {}) {
 /** DOKUMEN 2 — kunci tentor: TIDAK untuk dicetak sebagai berkas siswa. */
 export function htmlKunciTentor(paket = {}, soalList = [], opsi = {}) {
   const baris = soalList
-    .map((s, i) => {
+    .map((mentah, i) => {
+      const s = perbaikiSoalGambarOpsi(mentah);
       const kunci = escapeHtml(teksKunciSoal(s));
       const pembahasan = pembahasanHtml(s);
       const perBaris = kunciPerBaris(s);
