@@ -156,9 +156,14 @@ export function HeaderMenuGuruTka({
   onBukaAstro,
 }) {
   const labelKelas = labelKelasUjianAkhir(jenjangAktif);
-  const daftarOpsiMapel = Array.isArray(opsiMapelTka) && opsiMapelTka.length > 0
-    ? opsiMapelTka
-    : ['Matematika', 'Bahasa Indonesia', 'IPA', 'Bahasa Inggris'];
+  const opsiMapelBersih = (Array.isArray(opsiMapelTka) ? opsiMapelTka : [])
+    .map((m) => (typeof m === 'string' ? m.trim() : String(m?.nama || m?.label || '').trim()))
+    .filter(Boolean);
+  const daftarOpsiMapel = [...new Set(
+    opsiMapelBersih.length > 0
+      ? opsiMapelBersih
+      : ['Matematika', 'Bahasa Indonesia', 'IPA', 'Bahasa Inggris']
+  )];
 
   const menuTabs = [
     {
