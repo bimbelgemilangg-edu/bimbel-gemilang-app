@@ -97,6 +97,7 @@ import { lengkapEkorJawaban } from './bersihkanOcr.js';
 // dengan skoring & renderer siswa.
 import { pilihBarisBenarSalah } from './skorSoalTryOut.js';
 import { kunciBarisBenarSalah, kunciHurufPgKompleks } from './skoringSoalKompleks.js';
+import { deteksiTipeSoalKanonik, ekstrakItemPgKompleks, rapikanFormatTipeSoal } from './perbaikiSoalTerbitan.js';
 
 // Di-re-export supaya pemakai mesin cetak cukup mengimpor dari satu berkas,
 // dan supaya test bisa memaku bahwa layar & cetak memakai konstanta yang sama.
@@ -984,24 +985,24 @@ function gambarDalamTeks(teks, gambarUrls, nomor, rasioGambar, lebarKolom) {
  * Isi jawaban per tipe untuk LEMBAR SISWA (tanpa kunci).
  * @returns {string} HTML tambahan setelah badan soal
  */
-export function isiJawabanNaskah(soal, nomor, lebarKolom, rasioGambar = {}) {
-  const tipe = String(soal?.tipe || soal?.tipeSoal || 'pg_sederhana');
+export function isiJawabanNaskah(soalMentah, nomor, lebarKolom, rasioGambar = {}) {
+  const soal = rapikanFormatTipeSoal(soalMentah);
+  const tipe = deteksiTipeSoalKanonik(soal);
   const rg = rasioGambar;
 
   if (tipe === 'benar_salah' || tipe === 'pg_kategori') {
     const baris = barisBenarSalah(soal);
     if (!baris.length) return '';
     const rows = baris.map((b, i) => `<div class="nsk-bs-row"><span class="nsk-bs-teks">${i + 1}. ${gambarDalamTeks(b.teks, [], nomor, rg, lebarKolom)}</span><span class="nsk-bs-kotak"></span><span class="nsk-bs-kotak"></span></div>`).join('');
-    return `<div class="nsk-bs"><div class="nsk-bs-head"><span></span><span>Benar</span><span>Salah</span></div>${rows}</div>`;
+    return `<div class="nsk-bs"><div class="nsk-bs-head"><span>Pernyataan</span><span>Benar</span><span>Salah</span></div>${rows}</div>`;
   }
 
   if (tipe === 'pg_kompleks') {
-    const per = Array.isArray(soal?.pernyataan) ? soal.pernyataan : [];
-    if (!per.length) return '';
-    // kotak centang kosong + teks pernyataan yang sudah dilepas dari
-    // glif penanda kunci (lihat bersihkanGlifKunci.js)
-    const items = per.map((q, i) => `<span><i class="nsk-kotak-centang" aria-hidden="true"></i>(${String.fromCharCode(65 + i)}) ${gambarDalamTeks(bersihkanTeksOpsi(typeof q === 'string' ? q : (q?.teks || '')), [], nomor, rg, lebarKolom)}</span>`).join('');
-    return `<div class="nsk-opsi" style="grid-template-columns:1fr;">${items}</div>`;
+    const items = ekstrakItemPgKompleks(soal);
+    if (!items.length) return '';
+    // Kotak centang kosong (tanpa huruf A/B/C/D) + teks pernyataan bersih
+    const rows = items.map((it) => `<span><i class="nsk-kotak-centang" aria-hidden="true"></i>${gambarDalamTeks(bersihkanTeksOpsi(it.teks), [], nomor, rg, lebarKolom)}</span>`).join('');
+    return `<div class="nsk-opsi" style="grid-template-columns:1fr;">${rows}</div>`;
   }
 
   if (tipe === 'menjodohkan') {
@@ -1066,24 +1067,17 @@ export function butirNaskahHtml(soal, nomor, lebarKolom, rasioGambar = {}, opsiB
       return imgNaskahHtml(sg.url, `Gambar soal nomor ${nomor}`, ukuran);
     })
     .join('');
-  const opsi = (Array.isArray(soal?.opsiJawaban) && soal.opsiJawaban.length > 0)
-    ? soal.opsiJawaban
-    : (Array.isArray(soal?.opsi) ? soal.opsi : []);
-  // 🔥 2026-10-09: teks opsi dilepas dari glif penanda kunci (☑/☐) yang
-  // terbawa impor -- di data produksi glif itu persis sama dengan kunci
-  // jawaban, jadi lembar siswa yang mencetaknya berarti membocorkan
-  // kunci. Lihat src/utils/bersihkanGlifKunci.js.
+  const tipeButir = deteksiTipeSoalKanonik(soal);
+  // Untuk benar_salah, pg_kategori, dan pg_kompleks: seluruh pilihan dirender sebagai
+  // tabel centang / kotak centang kosong di isiJawabanNaskah() — bukan format (A)(B)(C)(D).
+  const opsi = (tipeButir === 'benar_salah' || tipeButir === 'pg_kategori' || tipeButir === 'pg_kompleks')
+    ? []
+    : ((Array.isArray(soal?.opsiJawaban) && soal.opsiJawaban.length > 0)
+        ? soal.opsiJawaban
+        : (Array.isArray(soal?.opsi) ? soal.opsi : []));
   const teksOpsi = opsi.map((o) => bersihkanTeksOpsi(typeof o === 'string' ? o : o?.teks || o?.text || ''));
   const nKolomOpsi = kolomPilihanNaskah(teksOpsi, lebarKolom);
-  // pg_kompleks tanpa daftar pernyataan: pilihannyalah permukaan centang
-  // siswa, jadi tiap baris mendapat kotak KOSONG dari mesin cetak (bukan
-  // dari data). Kalau ada pernyataan, kotaknya dipasang di blok jawaban
-  // (isiJawabanNaskah) supaya tidak dobel.
-  const tipeButir = String(soal?.tipe || soal?.tipeSoal || 'pg_sederhana');
-  const adaPernyataan = Array.isArray(soal?.pernyataan) && soal.pernyataan.length > 0;
-  const kotakCentang = tipeButir === 'pg_kompleks' && !adaPernyataan
-    ? '<i class="nsk-kotak-centang" aria-hidden="true"></i>'
-    : '';
+  const kotakCentang = '';
   const opsiHtml = teksOpsi
     .map((t, i) => {
       const huruf = String.fromCharCode(65 + i);

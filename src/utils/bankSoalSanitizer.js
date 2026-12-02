@@ -7,6 +7,7 @@ import { bersihkanTeksOpsi } from './bersihkanGlifKunci.js';
 // lagi membuang kunci yang ditulis di field `jawaban`/`value` atau dalam
 // dialek huruf 'B'/'S' (dulu semuanya jadi '' -> soal lahir tanpa kunci).
 import { bakuKategoriBenarSalah } from './skoringSoalKompleks.js';
+import { deteksiTipeSoalKanonik } from './perbaikiSoalTerbitan.js';
 
 // ============================================================
 // bankSoalSanitizer.js
@@ -451,6 +452,13 @@ const TIPE_ENUM = [
     if (!TIPE_ENUM.includes(tipe)) {
       warnings.push(`tipe "${q.tipe}" tidak dikenal, di-default ke "pg_sederhana"`);
       tipe = 'pg_sederhana';
+    }
+    // Deteksi otomatis soal Benar/Salah & PG Kompleks (pilih lebih dari satu) yang salah diberi tipe pg_sederhana saat impor
+    if (tipe === 'pg_sederhana') {
+      const tipeDeteksi = deteksiTipeSoalKanonik({ ...q, tipe });
+      if (tipeDeteksi === 'benar_salah' || tipeDeteksi === 'pg_kategori' || tipeDeteksi === 'pg_kompleks') {
+        tipe = tipeDeteksi;
+      }
     }
   
     // --- teksSoal (kurung himpunan polos diperbaiki otomatis) ---

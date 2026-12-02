@@ -31,7 +31,7 @@ import {
   SOAL_TKA_2026_SD_BINDO,
 } from './tka2026SdData.js';
 import { tambahXpMingguan } from '../utils/mingguIni.js';
-import { adaOpsiGambarHilang } from '../utils/perbaikiSoalTerbitan.js';
+import { adaOpsiGambarHilang, rapikanFormatTipeSoal } from '../utils/perbaikiSoalTerbitan.js';
 import {
   bakuKategoriBenarSalah,
   kunciBarisBenarSalah,
@@ -1108,7 +1108,7 @@ export function normalisasiButir(item, fallbackSubtes = 'PU', fallbackTopik = 'U
     }));
   }
 
-  return butirFix;
+  return rapikanFormatTipeSoal(butirFix);
 }
 
 export function tentukanBabDanTopik(subtesKode, item, jenjang = 'SMP') {

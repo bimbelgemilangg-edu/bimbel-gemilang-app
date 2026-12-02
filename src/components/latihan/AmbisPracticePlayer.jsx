@@ -1269,7 +1269,7 @@ export default function AmbisPracticePlayer({
                     }}
                     style={gayaTombol}
                   >
-                    <div style={gayaKotak}>{isDipilih ? '✓' : label}</div>
+                    <div style={gayaKotak}>{isDipilih ? '✓' : ''}</div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={st.teksOpsi}>{renderMath(opsi.text)}</div>
                       {(() => {

@@ -109,7 +109,6 @@ export default function RendererPgKompleks({ soal, jawabanTerpilih = [], onChang
             }}>
               {(!modeTinjau || sembunyikanKunci) && siswaCentang ? '✓' : ''}
             </span>
-            <span style={{ fontWeight: 700, color: '#64748b', width: 18, flexShrink: 0 }}>{huruf}.</span>
             <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
               {teksOpsi && <RenderMath text={teksOpsi} />}
               {gambarOpsi.length > 0 && (

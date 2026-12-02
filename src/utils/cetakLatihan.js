@@ -33,7 +33,12 @@ import {
 } from './naskahSoal.js';
 import { teksSoalDari, bacaanDari } from './fieldButirSoal.js';
 import { ekstrakGambarOpsi } from './normalisasiSrcGambar.js';
-import { perbaikiSoalGambarOpsi } from './perbaikiSoalTerbitan.js';
+import {
+  perbaikiSoalGambarOpsi,
+  deteksiTipeSoalKanonik,
+  ekstrakItemPgKompleks,
+  rapikanFormatTipeSoal,
+} from './perbaikiSoalTerbitan.js';
 
 export { escapeHtml, teksKeHtml };
 
@@ -136,7 +141,7 @@ export function kelompokkanButirCetak(soalList = [], opsi = {}) {
   const hasil = [];
 
   for (let i = 0; i < soalList.length; i += 1) {
-    const soal = perbaikiSoalGambarOpsi(soalList[i]);
+    const soal = rapikanFormatTipeSoal(perbaikiSoalGambarOpsi(soalList[i]));
     const nomor = i + 1;
     const { bacaanPanjang, teksSoalSisa, dariInline } = ekstrakBacaanPanjangButir(soal, batas);
 
@@ -300,7 +305,19 @@ function gayaDasar(kodeKertas, opsi = {}) {
   td.bs-kotak { padding: 3px; border-bottom: 1px dotted #94a3b8; }
   td.bs-kotak::after { content: ""; display: inline-block; width: ${isDuaKolom ? '11px' : '14px'}; height: ${isDuaKolom ? '11px' : '14px'}; border: 1px solid #000; border-radius: 2px; vertical-align: middle; }
   .plx { margin: 5px 0 0 2px; font-size: ${isDuaKolom ? '10px' : '11.5px'}; }
-  .plx > div { padding: 2px 0; }
+  .plx-petunjuk { font-size: ${isDuaKolom ? '9px' : '10px'}; font-style: italic; color: #334155; margin-bottom: 4px; }
+  .plx-item { display: flex; align-items: flex-start; gap: 6px; padding: 2.5px 0; line-height: 1.4; }
+  .kotak-centang {
+    display: inline-block;
+    width: ${isDuaKolom ? '11.5px' : '13.5px'};
+    height: ${isDuaKolom ? '11.5px' : '13.5px'};
+    min-width: ${isDuaKolom ? '11.5px' : '13.5px'};
+    border: 1.1pt solid #000;
+    border-radius: 2px;
+    margin-top: 2px;
+    background: #fff;
+  }
+  .plx-teks { flex: 1; min-width: 0; }
   .jodoh { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 5px 0 0 2px; font-size: ${isDuaKolom ? '10px' : '11.5px'}; }
   .jodoh div div { padding: 2px 0; border-bottom: 1px dotted #94a3b8; }
   .isian { margin: 6px 0 0 2px; font-size: ${isDuaKolom ? '10px' : '11.5px'}; }
@@ -338,17 +355,23 @@ function watermarkButirHtml(opsi = {}) {
 }
 
 function isiJawabanKotak(soal) {
-  const tipe = String(soal?.tipe || 'pg_sederhana');
+  const tipe = deteksiTipeSoalKanonik(soal);
   if (tipe === 'benar_salah' || tipe === 'pg_kategori') {
     const baris = barisBenarSalah(soal);
     if (!baris.length) return '';
     const rows = baris.map((b, i) => `<tr><td class="bs-teks">${i + 1}. ${teksKeHtml(b.teks)}</td><td class="bs-kotak"></td><td class="bs-kotak"></td></tr>`).join('');
-    return `<table class="bs"><thead><tr><th></th><th>Benar</th><th>Salah</th></tr></thead><tbody>${rows}</tbody></table>`;
+    return `<table class="bs"><thead><tr><th style="text-align:left;">Pernyataan</th><th>Benar</th><th>Salah</th></tr></thead><tbody>${rows}</tbody></table>`;
   }
   if (tipe === 'pg_kompleks') {
-    const per = Array.isArray(soal?.pernyataan) ? soal.pernyataan : [];
-    if (!per.length) return '';
-    return `<div class="plx">${per.map((q, i) => `<div>(${String.fromCharCode(65 + i)}) ${teksKeHtml(typeof q === 'string' ? q : (q?.teks || ''))}</div>`).join('')}</div>`;
+    const items = ekstrakItemPgKompleks(soal);
+    if (!items.length) return '';
+    const rows = items.map((it) => {
+      const gbr = ekstrakGambarOpsi(it.raw, soal?.gambarUrls)
+        .map((src) => `<img class="gbr" src="${escapeHtml(src)}" alt="Gambar pernyataan" />`)
+        .join('');
+      return `<div class="plx-item"><span class="kotak-centang" aria-hidden="true"></span><div class="plx-teks">${teksKeHtml(it.teks)}${gbr}</div></div>`;
+    }).join('');
+    return `<div class="plx"><div class="plx-petunjuk">Beri tanda centang (✓) pada kotak pernyataan yang benar:</div>${rows}</div>`;
   }
   if (tipe === 'menjodohkan') {
     const pas = Array.isArray(soal?.pasangan) ? soal.pasangan : [];
@@ -406,6 +429,12 @@ function bacaanPanjangPenuhHtml(grup, opsi = {}) {
 }
 
 function opsiHtml(soal) {
+  const tipe = deteksiTipeSoalKanonik(soal);
+  // Soal Benar/Salah, Kategori, dan PG Kompleks TIDAK memakai format A/B/C/D:
+  // mereka dirender sebagai tabel centang atau daftar kotak centang di isiJawabanKotak().
+  if (tipe === 'benar_salah' || tipe === 'pg_kategori' || tipe === 'pg_kompleks') {
+    return '';
+  }
   let opsi = [];
   if (Array.isArray(soal?.opsiJawaban) && soal.opsiJawaban.length > 0) {
     opsi = soal.opsiJawaban;
@@ -502,7 +531,7 @@ export function htmlKunciTentor(paket = {}, soalList = [], opsi = {}) {
   const jumlahKolom = Number(opsi.kolom) === 2 ? 2 : 1;
   const baris = soalList
     .map((mentah, i) => {
-      const s = perbaikiSoalGambarOpsi(mentah);
+      const s = rapikanFormatTipeSoal(perbaikiSoalGambarOpsi(mentah));
       const kunci = escapeHtml(teksKunciSoal(s));
       const pembahasan = pembahasanHtml(s);
       const perBaris = kunciPerBaris(s);
