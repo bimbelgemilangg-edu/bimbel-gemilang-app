@@ -30,7 +30,11 @@ const ModulManager = () => {
   const [filterKelas, setFilterKelas] = useState("Semua");
   const [filterMapel, setFilterMapel] = useState("Semua");
   const [filterStatus, setFilterStatus] = useState("Semua");
-  const [filterGuru, setFilterGuru] = useState("saya");
+  const isAdminUser =
+    localStorage.getItem('isLoggedIn') === 'true' ||
+    localStorage.getItem('isOwnerLoggedIn') === 'true';
+
+  const [filterGuru, setFilterGuru] = useState(isAdminUser ? "semua" : "saya");
   const [_isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const [viewMode, setViewMode] = useState('grid');
   const [availableClasses, setAvailableClasses] = useState([]);
@@ -188,10 +192,17 @@ const ModulManager = () => {
     }
 
     try {
+      // 🔒 ISOLASI PANEL TENTOR: tentor hanya boleh melihat ruang & upload miliknya sendiri
+      if (!isAdminUser && !guruId) {
+        setItems([]);
+        setLoading(false);
+        return;
+      }
+
       let qConstraints = [orderBy("updatedAt", "desc")];
       
-      // 🔥 FILTER BERDASARKAN GURU ID
-      if (filterGuru === 'saya' && guruId) {
+      // 🔥 FILTER BERDASARKAN GURU ID (wajib aktif untuk semua tentor non-admin)
+      if ((!isAdminUser || filterGuru === 'saya') && guruId) {
         qConstraints.push(where("guruId", "==", guruId));
       }
       
@@ -381,8 +392,8 @@ const ModulManager = () => {
   const filteredItems = useMemo(() => {
     let filtered = items;
     
-    // Filter berdasarkan guru (jika tidak pakai query)
-    if (filterGuru === 'saya' && guruId) {
+    // 🔒 ISOLASI PANEL TENTOR: tentor non-admin tidak pernah bisa melihat uploadan tentor lain
+    if ((!isAdminUser || filterGuru === 'saya') && guruId) {
       filtered = filtered.filter(item => 
         item.guruId === guruId || item.createdBy === guruData?.nama
       );
@@ -600,7 +611,7 @@ const ModulManager = () => {
 
       {/* ===== STATS TABS (MINIMALIS & TERFOKUS) ===== */}
       <div style={styles.statsTabs}>
-        {guruId && (
+        {isAdminUser && guruId && (
           <button 
             onClick={() => setFilterGuru(filterGuru === 'saya' ? 'semua' : 'saya')}
             style={{

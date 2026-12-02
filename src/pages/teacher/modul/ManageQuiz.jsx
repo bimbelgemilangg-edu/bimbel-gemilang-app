@@ -644,6 +644,7 @@ const ManageQuiz = () => {
   const [allSchedules, setAllSchedules] = useState([]);
   const [showAllRombelMode, setShowAllRombelMode] = useState(false);
   const [scheduleSearch, setScheduleSearch] = useState('');
+  const [scheduleDateFilter, setScheduleDateFilter] = useState('semua'); // 'hari_ini' | 'mendatang' | 'semua'
   const [selectedScheduleId, setSelectedScheduleId] = useState('');
   const [targetRombel, setTargetRombel] = useState('');
   
@@ -2371,9 +2372,17 @@ const ManageQuiz = () => {
     if (!isFromModul && !teacherMapelOptions.some(o => o.nama === quizSubject && o.kode === kodeMapel)) {
       return alert("❌ Mapel yang dipilih sudah tidak valid. Silakan pilih ulang mapel dari daftar dropdown sebelum menyimpan.");
     }
-    // 🔥 BARU: validasi buat mode target "Siswa Tertentu" / "Jadwal"
-    if ((publishTarget === 'siswa' || publishTarget === 'jadwal') && selectedStudentsForQuiz.length === 0) {
-      return alert("❌ Pilih minimal 1 siswa atau pilih sesi jadwal kelas terlebih dahulu!");
+    // 🔒 WAJIB TUJUAN JELAS: dilarang menerbitkan kuis tanpa tujuan kelas/rombel atau siswa spesifik
+    if (!isFromModul) {
+      if (publishTarget !== 'jadwal' && publishTarget !== 'siswa') {
+        return alert("❌ Wajib pilih tujuan kuis: pilih Jadwal Kelas / Rombel (mis. 9A / 7B) atau Siswa Tertentu!");
+      }
+      if (publishTarget === 'jadwal' && (!selectedScheduleId || selectedStudentsForQuiz.length === 0)) {
+        return alert("❌ Wajib pilih Jadwal Kelas / Rombel (hari ini atau minggu depan) terlebih dahulu sebelum menerbitkan kuis!");
+      }
+      if (publishTarget === 'siswa' && selectedStudentsForQuiz.length === 0) {
+        return alert("❌ Pilih minimal 1 siswa tujuan terlebih dahulu!");
+      }
     }
 
     const stillNeedsReview = valid.filter(q => q.needsManualAnswer).length;
@@ -3313,88 +3322,87 @@ const ManageQuiz = () => {
         </div>
       ) : (
       <div style={{ background: 'white', padding: isMobile ? 14 : 20, borderRadius: 14, border: '1px solid #e2e8f0', marginBottom: 16 }}>
-        <h4 style={{ margin: '0 0 12px', fontSize: 13, fontWeight: 700, color: '#1e293b', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Target size={18} /> 5. Target Publish
+        <h4 style={{ margin: '0 0 6px', fontSize: 13, fontWeight: 700, color: '#1e293b', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Target size={18} /> 5. Tujuan Kuis <span style={{ fontSize: 11, fontWeight: 700, color: '#dc2626', background: '#fef2f2', padding: '2px 8px', borderRadius: 999 }}>Wajib Dipilih</span>
         </h4>
+        <p style={{ margin: '0 0 10px', fontSize: 11.5, color: '#64748b' }}>
+          Pilih jadwal kelas/rombel tujuan (hari ini atau minggu depan) agar kuis hanya diterima oleh kelas tersebut dan tidak bocor ke semua jenjang.
+        </p>
         
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-          {/* 🔥 BERUBAH: tombol "Tautkan ke Modul" DIHAPUS -- kalau guru mau
-              kuis nempel ke modul, satu-satunya jalan resmi sekarang lewat
-              "Tambah Kuis" DARI DALAM ManageMateri.jsx. */}
-          <button onClick={() => setPublishTarget('mandiri')} style={{ 
-            padding: '8px 14px', 
-            borderRadius: 8, 
-            border: publishTarget === 'mandiri' ? '2px solid #3b82f6' : '1px solid #e2e8f0',
-            background: publishTarget === 'mandiri' ? '#eef2ff' : 'white',
-            cursor: 'pointer',
-            fontSize: 11,
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6
-          }}>
-            <Send size={14} color={publishTarget === 'mandiri' ? '#3b82f6' : '#94a3b8'} /> Kuis Mandiri
-          </button>
-          <button onClick={() => setPublishTarget('jenjang')} style={{ 
-            padding: '8px 14px', 
-            borderRadius: 8, 
-            border: publishTarget === 'jenjang' ? '2px solid #f59e0b' : '1px solid #e2e8f0',
-            background: publishTarget === 'jenjang' ? '#fffbeb' : 'white',
-            cursor: 'pointer',
-            fontSize: 11,
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6
-          }}>
-            <Users size={14} color={publishTarget === 'jenjang' ? '#f59e0b' : '#94a3b8'} /> Tautkan ke Jenjang
-          </button>
-          {/* 🔥 BARU: mode ini sebelumnya gak ada sama sekali -- kuis
-              standalone cuma bisa "Semua" atau kelas/kategori, gak pernah
-              bisa ditargetin ke siswa spesifik. */}
-          <button onClick={() => setPublishTarget('siswa')} style={{ 
-            padding: '8px 14px', 
-            borderRadius: 8, 
-            border: publishTarget === 'siswa' ? '2px solid #8b5cf6' : '1px solid #e2e8f0',
-            background: publishTarget === 'siswa' ? '#f5f3ff' : 'white',
-            cursor: 'pointer',
-            fontSize: 11,
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6
-          }}>
-            <UserPlus size={14} color={publishTarget === 'siswa' ? '#8b5cf6' : '#94a3b8'} /> Siswa Tertentu
-          </button>
-          <button onClick={() => setPublishTarget('jadwal')} style={{ 
+          <button type="button" onClick={() => setPublishTarget('jadwal')} style={{ 
             padding: '8px 14px', 
             borderRadius: 8, 
             border: publishTarget === 'jadwal' ? '2px solid #0d9488' : '1px solid #e2e8f0',
             background: publishTarget === 'jadwal' ? '#f0fdfa' : 'white',
             cursor: 'pointer',
-            fontSize: 11,
+            fontSize: 11.5,
+            fontWeight: 700,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            color: publishTarget === 'jadwal' ? '#0f766e' : '#475569'
+          }}>
+            <Calendar size={14} color={publishTarget === 'jadwal' ? '#0d9488' : '#94a3b8'} /> Jadwal Kelas / Rombel (Utama)
+          </button>
+          <button type="button" onClick={() => setPublishTarget('siswa')} style={{ 
+            padding: '8px 14px', 
+            borderRadius: 8, 
+            border: publishTarget === 'siswa' ? '2px solid #8b5cf6' : '1px solid #e2e8f0',
+            background: publishTarget === 'siswa' ? '#f5f3ff' : 'white',
+            cursor: 'pointer',
+            fontSize: 11.5,
             fontWeight: 600,
             display: 'flex',
             alignItems: 'center',
-            gap: 6
+            gap: 6,
+            color: publishTarget === 'siswa' ? '#6d28d9' : '#475569'
           }}>
-            <Calendar size={14} color={publishTarget === 'jadwal' ? '#0d9488' : '#94a3b8'} /> Sesi Kelas / Rombel Saya
+            <UserPlus size={14} color={publishTarget === 'siswa' ? '#8b5cf6' : '#94a3b8'} /> Siswa Tertentu (Privat / Remedial)
           </button>
         </div>
 
         {publishTarget === 'jadwal' && (() => {
           const sourceSchedules = showAllRombelMode ? allSchedules : mySchedules;
+          const nowLocal = new Date();
+          const pad2 = (n) => String(n).padStart(2, '0');
+          const todayStr = `${nowLocal.getFullYear()}-${pad2(nowLocal.getMonth() + 1)}-${pad2(nowLocal.getDate())}`;
+
+          const countHariIni = sourceSchedules.filter(s => String(s.dateStr || '') === todayStr).length;
+          const countMendatang = sourceSchedules.filter(s => String(s.dateStr || '') > todayStr).length;
+
           const qSched = scheduleSearch.trim().toLowerCase();
           const displayedSchedules = sourceSchedules.filter((sch) => {
+            const dStr = String(sch.dateStr || '');
+            if (scheduleDateFilter === 'hari_ini' && dStr !== todayStr) return false;
+            if (scheduleDateFilter === 'mendatang' && dStr <= todayStr) return false;
             if (!qSched) return true;
-            const hay = `${sch.title || ''} ${sch.mapelName || ''} ${sch.level || ''} ${sch.teacherName || ''} ${sch.planet || ''} ${sch.dateStr || ''}`.toLowerCase();
+            const hay = `${sch.title || ''} ${sch.mapelName || ''} ${sch.level || ''} ${sch.teacherName || ''} ${sch.planet || ''} ${dStr}`.toLowerCase();
             return hay.includes(qSched);
           });
           return (
           <div style={{ marginTop: 10, background: '#f8fafc', padding: 12, borderRadius: 10, border: '1px solid #ccfbf1', marginBottom: 10 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#0f766e' }}>
-                📅 Pilih Kelas / Rombel dari Jadwal Admin (mis. 7A, 7B, 9A, 9B):
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {[
+                  { id: 'hari_ini', label: `Hari Ini (${countHariIni})` },
+                  { id: 'mendatang', label: `Mendatang / Minggu Depan (${countMendatang})` },
+                  { id: 'semua', label: `Semua Jadwal (${sourceSchedules.length})` },
+                ].map(f => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setScheduleDateFilter(f.id)}
+                    style={{
+                      padding: '4px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700, cursor: 'pointer',
+                      border: scheduleDateFilter === f.id ? '1.5px solid #0d9488' : '1px solid #cbd5e1',
+                      background: scheduleDateFilter === f.id ? '#ccfbf1' : '#ffffff',
+                      color: scheduleDateFilter === f.id ? '#0f766e' : '#475569',
+                    }}
+                  >
+                    {f.label}
+                  </button>
+                ))}
               </div>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 600, color: showAllRombelMode ? '#4338ca' : '#475569', background: showAllRombelMode ? '#eef2ff' : '#fff', border: '1px solid #cbd5e1', padding: '4px 10px', borderRadius: 999, cursor: 'pointer' }}>
                 <input
@@ -3438,6 +3446,10 @@ const ManageQuiz = () => {
                         setTargetRombel(sch.title || sch.mapelName || '');
                         setSelectedKelas(sch.level || 'Semua');
                         setSelectedProgram(sch.program || 'Reguler');
+                        if (sch.dateStr && /^\d{4}-\d{2}-\d{2}$/.test(sch.dateStr)) {
+                          const jamMulai = /^\d{2}:\d{2}/.test(String(sch.start || '')) ? String(sch.start).slice(0, 5) : '00:00';
+                          setQuizOpenDate(`${sch.dateStr}T${jamMulai}`);
+                        }
                         const mappedStudents = (sch.students || []).map(s => ({
                           id: s.id || s.studentId,
                           studentId: s.studentId || s.id,
