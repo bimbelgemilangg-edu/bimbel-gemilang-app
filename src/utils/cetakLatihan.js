@@ -30,6 +30,7 @@ import {
   watermarkHtml,
   barisBenarSalah,
   kunciPerBaris,
+  tabelNaskahHtml,
 } from './naskahSoal.js';
 import { teksSoalDari, bacaanDari } from './fieldButirSoal.js';
 import { ekstrakGambarOpsi } from './normalisasiSrcGambar.js';
@@ -309,6 +310,10 @@ function gayaDasar(kodeKertas, opsi = {}) {
             margin: 4px 0 6px; font-size: ${isDuaKolom ? '10px' : '11px'}; line-height: 1.5; text-align: justify; max-width: 100%; }
   .bacaan-rentang { font-size: 8.5px; font-style: italic; margin-bottom: 3px; }
   .bacaan img { max-width: 100%; height: auto; }
+  .nsk-tabel { margin: 5px 0 6px; width: 100%; overflow: hidden; break-inside: avoid; }
+  .nsk-tabel table { width: 100%; border-collapse: collapse; font-size: ${isDuaKolom ? '9.2px' : '10.5px'}; line-height: 1.3; border: 0.8pt solid #000; }
+  .nsk-tabel th { background: #f8fafc; font-weight: 700; border: 0.8pt solid #000; padding: 3px 5px; text-align: left; }
+  .nsk-tabel td { border: 0.8pt solid #000; padding: 3px 5px; vertical-align: top; }
   table.bs { width: 100%; border-collapse: collapse; margin: 5px 0 0; font-size: ${isDuaKolom ? '9.8px' : '11px'}; }
   table.bs th { font-size: ${isDuaKolom ? '9px' : '10px'}; border-bottom: 1px solid #000; padding: 2px 3px; }
   table.bs th:nth-child(2), table.bs th:nth-child(3), td.bs-kotak { text-align: center; width: ${isDuaKolom ? '32px' : '46px'}; }
@@ -410,11 +415,13 @@ function stemHtml(soal, { lewatiBacaan = false, teksSoalOverride = null } = {}) 
     }</div>`
     : '';
   const teksSoal = teksSoalOverride != null ? teksSoalOverride : teksSoalDari(soal);
-  return bacaanHtml + pisahTeksDanGambar(teksSoal, soal?.gambarUrls)
+  const badanHtml = pisahTeksDanGambar(teksSoal, soal?.gambarUrls)
     .map((sg) => (sg.jenis === 'teks'
       ? `<div class="soal">${teksKeHtml(sg.isi)}</div>`
       : `<img class="gbr" src="${escapeHtml(sg.url)}" alt="Gambar soal ${sg.indeks + 1}" />`))
     .join('\n      ');
+  const tabelHtml = tabelNaskahHtml(soal?.tabel || soal?.tabelSoal || soal?.tabel_soal);
+  return bacaanHtml + badanHtml + tabelHtml;
 }
 
 function bacaanPanjangPenuhHtml(grup, opsi = {}) {
@@ -426,6 +433,7 @@ function bacaanPanjangPenuhHtml(grup, opsi = {}) {
       ? `<div>${teksKeHtml(sg.isi)}</div>`
       : `<img src="${escapeHtml(sg.url)}" alt="Gambar bacaan" />`))
     .join('');
+  const tabelBacaan = tabelNaskahHtml(grup.bacaan?.tabel);
 
   return `<div class="potong-wrap bacaan-penuh">
     <span class="gunting-tag">✂ garis potong bacaan</span>
@@ -433,7 +441,7 @@ function bacaanPanjangPenuhHtml(grup, opsi = {}) {
       ${watermarkButirHtml(opsi)}
       <div class="kotak-isi">
         <div class="bacaan-kepala">${rentangLabel}</div>
-        <div class="bacaan-isi">${isiBacaan}</div>
+        <div class="bacaan-isi">${isiBacaan}${tabelBacaan}</div>
       </div>
     </div>
   </div>`;
