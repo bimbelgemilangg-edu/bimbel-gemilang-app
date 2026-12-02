@@ -401,7 +401,29 @@ function isiJawabanKotak(soal) {
   return '';
 }
 
-function stemHtml(soal, { lewatiBacaan = false, teksSoalOverride = null } = {}) {
+function isTabelKunciAtauBenarSalah(tabel) {
+  if (!tabel || typeof tabel !== 'object') return false;
+  const header = Array.isArray(tabel?.header || tabel?.headers || tabel?.kolom)
+    ? (tabel.header || tabel.headers || tabel.kolom)
+    : [];
+  const rows = Array.isArray(tabel?.baris || tabel?.rows || tabel?.data)
+    ? (tabel.baris || tabel.rows || tabel.data)
+    : [];
+  const hJoin = header.map((h) => String(h || '').toLowerCase()).join(' | ');
+  if (/(benar\s*\|\s*salah|sesuai\s*\|\s*tidak\s*sesuai|tepat\s*\|\s*tidak\s*tepat)/i.test(hJoin)) {
+    return true;
+  }
+  for (const r of rows) {
+    const cells = Array.isArray(r) ? r : [r];
+    if (cells.some((c) => /[✓✔☑]/.test(String(c || '')))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function stemHtml(soal, { lewatiBacaan = false, teksSoalOverride = null, gambarSudahDiBacaan = null } = {}) {
+  const tipe = deteksiTipeSoalKanonik(soal);
   const bacaan = lewatiBacaan ? null : bacaanDari(soal);
   const bacaanHtml = bacaan
     ? `<div class="bacaan">${
@@ -415,12 +437,23 @@ function stemHtml(soal, { lewatiBacaan = false, teksSoalOverride = null } = {}) 
     }</div>`
     : '';
   const teksSoal = teksSoalOverride != null ? teksSoalOverride : teksSoalDari(soal);
-  const badanHtml = pisahTeksDanGambar(teksSoal, soal?.gambarUrls)
+  const gambarTersaring = Array.isArray(soal?.gambarUrls)
+    ? soal.gambarUrls.filter((u) => {
+        const url = String(typeof u === 'string' ? u : u?.url || u?.src || '').trim();
+        if (!url) return false;
+        if (gambarSudahDiBacaan && gambarSudahDiBacaan.has(url)) return false;
+        return true;
+      })
+    : soal?.gambarUrls;
+  const badanHtml = pisahTeksDanGambar(teksSoal, gambarTersaring)
     .map((sg) => (sg.jenis === 'teks'
       ? `<div class="soal">${teksKeHtml(sg.isi)}</div>`
       : `<img class="gbr" src="${escapeHtml(sg.url)}" alt="Gambar soal ${sg.indeks + 1}" />`))
     .join('\n      ');
-  const tabelHtml = tabelNaskahHtml(soal?.tabel || soal?.tabelSoal || soal?.tabel_soal);
+  const tabelMentah = soal?.tabel || soal?.tabelSoal || soal?.tabel_soal;
+  const tabelHtml = (tipe === 'benar_salah' || tipe === 'pg_kategori' || isTabelKunciAtauBenarSalah(tabelMentah))
+    ? ''
+    : tabelNaskahHtml(tabelMentah);
   return bacaanHtml + badanHtml + tabelHtml;
 }
 
@@ -433,7 +466,9 @@ function bacaanPanjangPenuhHtml(grup, opsi = {}) {
       ? `<div>${teksKeHtml(sg.isi)}</div>`
       : `<img src="${escapeHtml(sg.url)}" alt="Gambar bacaan" />`))
     .join('');
-  const tabelBacaan = tabelNaskahHtml(grup.bacaan?.tabel);
+  const tabelBacaan = isTabelKunciAtauBenarSalah(grup.bacaan?.tabel)
+    ? ''
+    : tabelNaskahHtml(grup.bacaan?.tabel);
 
   return `<div class="potong-wrap bacaan-penuh">
     <span class="gunting-tag">✂ garis potong bacaan</span>
@@ -473,7 +508,7 @@ function opsiHtml(soal) {
     .join('');
 }
 
-function kartuButirSiswaHtml(soal, nomor, { lewatiBacaan = false, teksSoalOverride = null, labelRujuk = '' } = {}, opsi = {}) {
+function kartuButirSiswaHtml(soal, nomor, { lewatiBacaan = false, teksSoalOverride = null, labelRujuk = '', gambarSudahDiBacaan = null } = {}, opsi = {}) {
   const kodeTag = soal?.kodeSoal || soal?.kodeUnik
     ? ` <span style="font-size:10px;color:#475569;margin-left:4px;font-family:monospace;font-weight:700;">[${escapeHtml(soal.kodeSoal || soal.kodeUnik)}]</span>`
     : '';
@@ -485,7 +520,7 @@ function kartuButirSiswaHtml(soal, nomor, { lewatiBacaan = false, teksSoalOverri
       <div class="kotak-isi">
         <span class="nomor">${nomor}</span>${kodeTag}
         ${rujukTag}
-        ${stemHtml(soal, { lewatiBacaan, teksSoalOverride })}
+        ${stemHtml(soal, { lewatiBacaan, teksSoalOverride, gambarSudahDiBacaan })}
         ${opsiHtml(soal)}
         ${isiJawabanKotak(soal)}
       </div>
@@ -515,6 +550,11 @@ export function htmlPaketSiswa(paket = {}, soalList = [], opsi = {}) {
     .map((item) => {
       if (item.jenis === 'grup_bacaan_panjang') {
         const bacaanBlok = bacaanPanjangPenuhHtml(item, opsi);
+        const gambarSudahDiBacaan = new Set(
+          (Array.isArray(item.bacaan?.gambar) ? item.bacaan.gambar : [])
+            .map((g) => String(typeof g === 'string' ? g : g?.url || g?.src || '').trim())
+            .filter(Boolean)
+        );
         const labelRujuk = item.nomorAwal === item.nomorAkhir
           ? '↑ Merujuk bacaan di atas'
           : `↑ Merujuk bacaan (Soal No. ${item.nomorAwal}–${item.nomorAkhir}) di atas`;
@@ -523,6 +563,7 @@ export function htmlPaketSiswa(paket = {}, soalList = [], opsi = {}) {
             lewatiBacaan: true,
             teksSoalOverride: si.teksSoalSisa,
             labelRujuk,
+            gambarSudahDiBacaan,
           }, opsi))
           .join('\n');
         return `${bacaanBlok}\n${kartuSoal}`;

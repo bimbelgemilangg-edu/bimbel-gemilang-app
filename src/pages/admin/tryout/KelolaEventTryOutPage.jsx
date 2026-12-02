@@ -1057,8 +1057,8 @@ export default function KelolaEventTryOutPage() {
                       </div>
                     )}
 
-                    {/* Tabel Data */}
-                    {renderTabelRingkas(tabelObj)}
+                    {/* Tabel Data (jangan duplikasi tabel Benar/Salah yang berisi kunci ✓) */}
+                    {tipe !== 'benar_salah' && tipe !== 'pg_kategori' && renderTabelRingkas(tabelObj)}
 
                     {/* Opsi / Pernyataan sesuai tipe kanonik */}
                     {(tipe === 'benar_salah' || tipe === 'pg_kategori') ? (
