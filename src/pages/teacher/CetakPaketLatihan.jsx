@@ -662,6 +662,7 @@ export default function CetakPaketLatihan() {
   const [sedangMemuatAnalitikLive, setSedangMemuatAnalitikLive] = useState(false);
   const [modePaketSoalBerbeda, setModePaketSoalBerbeda] = useState({ aktif: false, putaranKe: 2, babTarget: '' });
   const [sedangBukaUlangPutaran, setSedangBukaUlangPutaran] = useState(false);
+  const [sisiCetakTerbitan, setSisiCetakTerbitan] = useState(2); // 2 = 2 sisi (2 kolom hemat kertas), 1 = 1 sisi (1 kolom lebar)
 
   const idGuruKey = useMemo(() => {
     const idt = bacaIdentitasGuru();
@@ -4321,6 +4322,43 @@ export default function CetakPaketLatihan() {
             <span style={{ fontSize: 11, fontWeight: 800, color: '#0f766e', background: '#ccfbf1', padding: '4px 10px', borderRadius: 99 }}>
               {daftarTerbitan.length} Paket Diterbitkan
             </span>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: 8, padding: 2 }}>
+              <span style={{ fontSize: 10.5, fontWeight: 800, color: '#475569', padding: '0 6px' }}>Mode Cetak:</span>
+              <button
+                type="button"
+                onClick={() => setSisiCetakTerbitan(2)}
+                style={{
+                  border: 'none',
+                  borderRadius: 6,
+                  padding: '4px 9px',
+                  fontSize: 11,
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  background: sisiCetakTerbitan === 2 ? '#0d9488' : 'transparent',
+                  color: sisiCetakTerbitan === 2 ? '#ffffff' : '#475569',
+                }}
+                title="2 kolom kiri-kanan hemat kertas; bacaan panjang otomatis 1 lebar penuh di tengah"
+              >
+                ✂️ 2 Sisi (2 Kolom)
+              </button>
+              <button
+                type="button"
+                onClick={() => setSisiCetakTerbitan(1)}
+                style={{
+                  border: 'none',
+                  borderRadius: 6,
+                  padding: '4px 9px',
+                  fontSize: 11,
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  background: sisiCetakTerbitan === 1 ? '#0d9488' : 'transparent',
+                  color: sisiCetakTerbitan === 1 ? '#ffffff' : '#475569',
+                }}
+                title="1 kolom lebar penuh"
+              >
+                📄 1 Sisi (1 Kolom)
+              </button>
+            </div>
           </div>
         </div>
 
@@ -4496,7 +4534,7 @@ export default function CetakPaketLatihan() {
                       type="button"
                       onClick={() => {
                         const paketMeta = { judul: pkt.judul, mapel: pkt.mapel, subjudul: 'Lembar Kotak Siap Gunting Ramah Buku Besar' };
-                        cetakLewatIframe(htmlPaketSiswa(paketMeta, pkt.daftarSoal || [], { kertas: kodeKertas, cssTambahan: katexCssInline }), 'Paket Siswa');
+                        cetakLewatIframe(htmlPaketSiswa(paketMeta, pkt.daftarSoal || [], { kertas: kodeKertas, kolom: sisiCetakTerbitan, cssTambahan: katexCssInline }), 'Paket Siswa');
                       }}
                       style={{
                         padding: '8px 12px',
@@ -4520,7 +4558,7 @@ export default function CetakPaketLatihan() {
                       type="button"
                       onClick={() => {
                         const paketMeta = { judul: pkt.judul, mapel: pkt.mapel, subjudul: 'Kunci Jawaban & Pembahasan Pegangan Tentor' };
-                        cetakLewatIframe(htmlKunciTentor(paketMeta, pkt.daftarSoal || [], { kertas: kodeKertas, cssTambahan: katexCssInline }), 'Kunci Tentor');
+                        cetakLewatIframe(htmlKunciTentor(paketMeta, pkt.daftarSoal || [], { kertas: kodeKertas, kolom: sisiCetakTerbitan, cssTambahan: katexCssInline }), 'Kunci Tentor');
                       }}
                       style={{
                         padding: '8px 12px',
@@ -5032,26 +5070,60 @@ export default function CetakPaketLatihan() {
               <div style={{ fontSize: 12, color: '#64748b' }}>
                 Guru dapat menelaah lengkap, menguji coba mandiri, atau mencetak fisik.
               </div>
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3, background: '#e2e8f0', borderRadius: 8, padding: 2 }}>
+                  <button
+                    type="button"
+                    onClick={() => setSisiCetakTerbitan(2)}
+                    style={{
+                      border: 'none',
+                      borderRadius: 6,
+                      padding: '5px 9px',
+                      fontSize: 11,
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      background: sisiCetakTerbitan === 2 ? '#0f172a' : 'transparent',
+                      color: sisiCetakTerbitan === 2 ? '#ffffff' : '#475569',
+                    }}
+                  >
+                    ✂️ 2 Sisi
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSisiCetakTerbitan(1)}
+                    style={{
+                      border: 'none',
+                      borderRadius: 6,
+                      padding: '5px 9px',
+                      fontSize: 11,
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      background: sisiCetakTerbitan === 1 ? '#0f172a' : 'transparent',
+                      color: sisiCetakTerbitan === 1 ? '#ffffff' : '#475569',
+                    }}
+                  >
+                    📄 1 Sisi
+                  </button>
+                </div>
                 <button
                   type="button"
                   onClick={() => {
                     const paketMeta = { judul: paketTelaahModal.judul, mapel: paketTelaahModal.mapel, subjudul: 'Lembar Kotak Siap Gunting Siswa' };
-                    cetakLewatIframe(htmlPaketSiswa(paketMeta, paketTelaahModal.daftarSoal || [], { kertas: kodeKertas, cssTambahan: katexCssInline }), 'Paket Siswa');
+                    cetakLewatIframe(htmlPaketSiswa(paketMeta, paketTelaahModal.daftarSoal || [], { kertas: kodeKertas, kolom: sisiCetakTerbitan, cssTambahan: katexCssInline }), 'Paket Siswa');
                   }}
                   style={{ padding: '8px 14px', borderRadius: 8, background: '#0d9488', color: '#fff', border: 'none', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}
                 >
-                  ✂️ Cetak Lembar Siswa (PDF)
+                  ✂️ Cetak Lembar Siswa ({sisiCetakTerbitan} Sisi)
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     const paketMeta = { judul: paketTelaahModal.judul, mapel: paketTelaahModal.mapel, subjudul: 'Kunci Jawaban & Pembahasan Pegangan Tentor' };
-                    cetakLewatIframe(htmlKunciTentor(paketMeta, paketTelaahModal.daftarSoal || [], { kertas: kodeKertas, cssTambahan: katexCssInline }), 'Kunci Tentor');
+                    cetakLewatIframe(htmlKunciTentor(paketMeta, paketTelaahModal.daftarSoal || [], { kertas: kodeKertas, kolom: sisiCetakTerbitan, cssTambahan: katexCssInline }), 'Kunci Tentor');
                   }}
                   style={{ padding: '8px 14px', borderRadius: 8, background: '#b91c1c', color: '#fff', border: 'none', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}
                 >
-                  🔑 Cetak Kunci Tentor (PDF)
+                  🔑 Cetak Kunci Tentor
                 </button>
                 <button
                   type="button"

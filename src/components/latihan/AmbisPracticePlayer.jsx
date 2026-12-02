@@ -327,7 +327,7 @@ export default function AmbisPracticePlayer({
       subjudul: 'Lembar Kotak Siap Gunting Ramah Buku Besar',
     };
     try {
-      const html = htmlPaketSiswa(paketData, antreanSoal, { kertas: 'A4', cssTambahan: katexCssInline });
+      const html = htmlPaketSiswa(paketData, antreanSoal, { kertas: 'A4', kolom: 2, cssTambahan: katexCssInline });
       cetakLewatIframe(html, `Lembar-Gunting-${paketData.judul}`);
     } catch (err) {
       console.error('Gagal mencetak lembar gunting tempel:', err);

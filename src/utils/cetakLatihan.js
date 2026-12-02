@@ -5,42 +5,40 @@
 // paket, keluaran string HTML siap masuk cetakLewatIframe().
 //
 // Menghasilkan TIGA dokumen yang WAJIB terpisah:
-//   1. htmlPaketSiswa     : kotak soal siap gunting, TANPA kunci/pembahasan
+//   1. htmlPaketSiswa     : kotak soal siap gunting (1 atau 2 sisi/kolom),
+//                           setiap soal punya garis potong putus-putus + watermark
+//                           sendiri, bacaan panjang otomatis 1 lembar penuh di tengah
+//                           dengan soal-soal di bawahnya 2 kolom. TANPA kunci.
 //   2. htmlKunciTentor    : kunci + pembahasan, berkepala peringatan keras
 //   3. htmlLembarCatatan  : lembar tempel + kolom catatan pengerjaan
 //
-// ATURAN CETAK RAMAH KERTAS BEKAS (dibakukan di kerangka, ditegakkan di
-// sini karena percuma ada aturan kalau mesinnya tidak menaati):
-//   - satu muka, tanpa background berwarna/abu (hemat toner, tetap
-//     terbaca di atas tinta lama di sisi belakang)
-//   - tiap butir = satu kotak berborder tegas + nomor besar + garis
-//     potong putus-putus di tepi
+// ATURAN CETAK RAMAH KERTAS BEKAS:
+//   - tanpa background berwarna/abu (hanya #fff / transparan, hemat toner)
+//   - tiap butir dibungkus garis potong putus-putus (✂) di luar + kotak soal
+//     berborder tegas di dalam + watermark Gemilang per butir
 //   - margin luar >= 10mm supaya gunting tidak memakan nomor
 //   - kunci TIDAK PERNAH muncul di dokumen siswa (dikunci oleh test)
-//
-// Fungsi-fungsi di sini murni dan diuji di Node oleh
-// tests/cetakLatihan.test.mjs -- sebab dokumen yang salah cetak biayanya
-// nyata: kertas, toner, dan waktu tentor.
 // ============================================================
 
 import { teksKunciSoal } from './teksKunciSoal.js';
 import { pisahTeksDanGambar } from './penempatanGambar.js';
-// 2026-10-08: renderer teks (escape + KaTeX) dan tabel ukuran kertas
-// pindah ke src/utils/naskahSoal.js supaya mesin kotak (berkas ini) dan
-// mesin naskah dua kolom memakai SATU renderer yang sama. Diekspor ulang
-// di sini agar impor lama (halaman & test) tidak patah.
-// 🔥 2026-10-08: watermark logo Gemilang ikut di lembar gunting, sama
-// seperti di naskah dua kolom. Logika & logonya SATU sumber di
-// naskahSoal.js supaya dua mesin cetak ini tidak punya dua identitas.
-import { escapeHtml, teksKeHtml, kertasDariKode, gayaWatermark, watermarkHtml, barisBenarSalah, kunciPerBaris } from './naskahSoal.js';
-// 🔥 2026-10-08: pembaca field sadar-alias + bacaan. Mesin lembar gunting
-// ini dulu membaca `soal?.soal || soal?.teks_soal` saja dan TIDAK merender
-// wacana sama sekali -- soal literasi tercetak tanpa teks yang harus dibaca.
+import {
+  escapeHtml,
+  teksKeHtml,
+  kertasDariKode,
+  gayaWatermark,
+  watermarkHtml,
+  barisBenarSalah,
+  kunciPerBaris,
+} from './naskahSoal.js';
 import { teksSoalDari, bacaanDari } from './fieldButirSoal.js';
 import { ekstrakGambarOpsi } from './normalisasiSrcGambar.js';
 import { perbaikiSoalGambarOpsi } from './perbaikiSoalTerbitan.js';
 
 export { escapeHtml, teksKeHtml };
+
+const LOGO_WM_DEFAULT = '/pwa-192x192.png';
+export const BATAS_BACAAN_PANJANG_DEFAULT = 260;
 
 /**
  * Pilih butir yang ikut cetak.
@@ -54,58 +52,268 @@ export function pilihSoalUntukCetak(daftar = [], opsi = {}) {
   return hasil;
 }
 
+function panjangTeksBersih(teks) {
+  return String(teks || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\{\{GAMBAR(?:_\d+)?\}\}/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim().length;
+}
+
+function sidikBacaan(teks) {
+  return String(teks || '')
+    .replace(/<[^>]+>/g, ' ')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 160);
+}
+
+/**
+ * Mendeteksi apakah teks bacaan tergolong BACAAN PANJANG (mis. wacana Bahasa Indonesia / literasi)
+ * sehingga wajib ditampilkan 1 lebar kertas penuh di tengah, lalu soal-soal di bawahnya 2 kolom.
+ */
+export function isBacaanPanjang(teks, batasKarakter = BATAS_BACAAN_PANJANG_DEFAULT) {
+  const bersih = String(teks || '').trim();
+  if (!bersih) return false;
+  const panjang = panjangTeksBersih(bersih);
+  if (panjang >= batasKarakter) return true;
+  const paragraf = bersih.split(/\n{2,}/).filter((p) => p.trim().length > 20);
+  if (paragraf.length >= 2 && panjang >= Math.max(180, Math.round(batasKarakter * 0.7))) return true;
+  return false;
+}
+
+/**
+ * Mengekstrak bacaan panjang dari satu butir soal:
+ * 1) Dari field `bacaan`/`wacana` resmi (via bacaanDari) bila memenuhi batas bacaan panjang.
+ * 2) Bila tidak ada field bacaan terpisah, cek apakah teks soal sendiri memuat wacana panjang
+ *    multi-paragraf (>= batasKarakter) di atas paragraf pertanyaan terakhir (umum pada soal Bahasa Indonesia).
+ */
+export function ekstrakBacaanPanjangButir(soal, batasKarakter = BATAS_BACAAN_PANJANG_DEFAULT) {
+  const bacaan = bacaanDari(soal);
+  if (bacaan && isBacaanPanjang(bacaan.teks, batasKarakter)) {
+    return {
+      bacaanPanjang: bacaan,
+      teksSoalSisa: teksSoalDari(soal),
+      dariInline: false,
+    };
+  }
+
+  // Fallback untuk soal literasi/Bahasa Indonesia yang bacaannya menyatu di teks soal (dipisah baris kosong)
+  if (!bacaan) {
+    const teksUtuh = String(teksSoalDari(soal) || '').trim();
+    const bagian = teksUtuh.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+    if (bagian.length >= 2) {
+      const paragrafPertanyaan = bagian[bagian.length - 1];
+      const teksStimulus = bagian.slice(0, -1).join('\n\n');
+      if (isBacaanPanjang(teksStimulus, batasKarakter) && panjangTeksBersih(paragrafPertanyaan) >= 12) {
+        return {
+          bacaanPanjang: { teks: teksStimulus, gambar: [], rentang: null },
+          teksSoalSisa: paragrafPertanyaan,
+          dariInline: true,
+        };
+      }
+    }
+  }
+
+  return {
+    bacaanPanjang: null,
+    teksSoalSisa: teksSoalDari(soal),
+    dariInline: false,
+  };
+}
+
+/**
+ * Mengelompokkan daftar soal untuk cetak:
+ * - Soal dengan bacaan panjang yang sama secara berurutan digabung di bawah SATU blok
+ *   bacaan lebar penuh di tengah (1 kertas utuh) dengan label rentang nomor soal, lalu
+ *   butir-butir soalnya di bawah tersusun 2 kolom (bila mode 2 sisi aktif).
+ */
+export function kelompokkanButirCetak(soalList = [], opsi = {}) {
+  const batas = Number.isFinite(opsi.batasBacaanPanjang) && opsi.batasBacaanPanjang > 0
+    ? opsi.batasBacaanPanjang
+    : BATAS_BACAAN_PANJANG_DEFAULT;
+  const hasil = [];
+
+  for (let i = 0; i < soalList.length; i += 1) {
+    const soal = perbaikiSoalGambarOpsi(soalList[i]);
+    const nomor = i + 1;
+    const { bacaanPanjang, teksSoalSisa, dariInline } = ekstrakBacaanPanjangButir(soal, batas);
+
+    if (bacaanPanjang) {
+      const key = sidikBacaan(bacaanPanjang.teks);
+      const prev = hasil[hasil.length - 1];
+      if (prev && prev.jenis === 'grup_bacaan_panjang' && prev.key === key) {
+        prev.nomorAkhir = nomor;
+        prev.soalItems.push({ soal, nomor, teksSoalSisa, dariInline });
+      } else {
+        hasil.push({
+          jenis: 'grup_bacaan_panjang',
+          key,
+          bacaan: bacaanPanjang,
+          nomorAwal: nomor,
+          nomorAkhir: nomor,
+          soalItems: [{ soal, nomor, teksSoalSisa, dariInline }],
+        });
+      }
+    } else {
+      hasil.push({
+        jenis: 'butir',
+        soal,
+        nomor,
+        teksSoalSisa,
+      });
+    }
+  }
+
+  return hasil;
+}
+
 function gayaDasar(kodeKertas, opsi = {}) {
   const k = kertasDariKode(kodeKertas);
-  const wm = opsi.watermark === false ? '' : gayaWatermark({ ...opsi, mode: 'tetap' });
+  const jumlahKolom = Number(opsi.kolom) === 2 ? 2 : 1;
+  const isDuaKolom = jumlahKolom === 2;
+  // Di mode kotak gunting: watermark sudah hadir di SETIAP kotak soal (agar tidak hilang saat digunting).
+  // Watermark latar halaman tetap optional jika opsi.watermarkHalaman === true.
+  const wmHalaman = opsi.watermark === false || opsi.watermarkHalaman === false
+    ? ''
+    : gayaWatermark({ ...opsi, mode: 'tetap', opacity: 0.05 });
   const cssTambahan = typeof opsi.cssTambahan === 'string' ? opsi.cssTambahan : '';
+
   return `${cssTambahan}
-  ${wm}
-  @page { size: ${k.lebarMm}mm ${k.tinggiMm}mm; margin: 10mm; }
+  ${wmHalaman}
+  @page { size: ${k.lebarMm}mm ${k.tinggiMm}mm; margin: ${isDuaKolom ? '8mm' : '10mm'}; }
   * { box-sizing: border-box; }
   html, body { width: 100%; max-width: 100%; margin: 0; padding: 0; }
-  body { font-family: 'Times New Roman', Times, Georgia, serif; color: #000; background: #fff; font-size: 12.5px; overflow-wrap: break-word; word-wrap: break-word; }
-  .katex { font-size: 1.02em; }
+  body { font-family: 'Times New Roman', Times, Georgia, serif; color: #000; background: #fff; font-size: ${isDuaKolom ? '10.5px' : '12.5px'}; overflow-wrap: break-word; word-wrap: break-word; }
+  .katex { font-size: ${isDuaKolom ? '0.98em' : '1.02em'}; }
   .katex-mathml { display: none !important; }
-  .kepala { border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 10px; }
-  .kepala h1 { font-size: 15px; margin: 0 0 2px; }
-  .kepala .meta { font-size: 10.5px; }
-  .identitas { display: flex; flex-wrap: wrap; gap: 16px; font-size: 11px; margin: 8px 0 12px; }
-  .identitas span { border-bottom: 1px solid #000; min-width: 120px; padding-bottom: 8px; }
-  .kotak { border: 1.5pt solid #000; border-radius: 4px; padding: 8px 10px; margin: 0 0 12px;
-           page-break-inside: avoid; position: relative; max-width: 100%; overflow-wrap: break-word; }
-  /* TANPA background: uji "tata letak ramah kertas bekas" di
-     tests/cetakLatihan.test.mjs melarang blok berwarna/abu di CSS cetak --
-     bimbel mencetak di atas kertas bertinta lama, jadi isian warna
-     memboroskan toner dan menutupi tulisan lama. Pemisah wacana memakai
-     garis kiri + garis putus atas-bawah, bukan blok abu. */
-  .bacaan { border-left: 3pt solid #000; border-top: 0.6pt dashed #64748b;
-            border-bottom: 0.6pt dashed #64748b; padding: 6px 8px;
-            margin: 0 0 7px; font-size: 11px; line-height: 1.55; text-align: justify; max-width: 100%; }
+  .kepala { border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 8px; }
+  .kepala h1 { font-size: ${isDuaKolom ? '14px' : '15px'}; margin: 0 0 2px; }
+  .kepala .meta { font-size: 10px; }
+  .identitas { display: flex; flex-wrap: wrap; gap: 14px; font-size: 10.5px; margin: 6px 0 10px; }
+  .identitas span { border-bottom: 1px solid #000; min-width: 115px; padding-bottom: 6px; }
+  .grid-soal { display: grid; gap: ${isDuaKolom ? '3.5mm' : '4mm'}; align-items: start; width: 100%; }
+  .grid-soal.grid-1 { grid-template-columns: 1fr; }
+  .grid-soal.grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Garis potong putus-putus di LUAR setiap butir sehingga kotak soal aman di DALAMNYA */
+  .potong-wrap {
+    border: 1pt dashed #475569;
+    border-radius: 5px;
+    padding: ${isDuaKolom ? '3.5px' : '4.5px'};
+    position: relative;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    max-width: 100%;
+    background: #fff;
+  }
+  .gunting-tag {
+    position: absolute;
+    top: -7.5px;
+    right: 7px;
+    background: #fff;
+    padding: 0 4px;
+    font-size: 9px;
+    line-height: 1.2;
+    color: #000;
+    letter-spacing: 0.2px;
+    z-index: 2;
+  }
+  .kotak {
+    border: 1.3pt solid #000;
+    border-radius: 3px;
+    padding: ${isDuaKolom ? '6px 7.5px' : '8px 10px'};
+    margin: 0;
+    page-break-inside: avoid;
+    position: relative;
+    overflow: hidden;
+    max-width: 100%;
+    overflow-wrap: break-word;
+    background: #fff;
+  }
+  /* Watermark mandiri di DALAM setiap kotak soal & kotak bacaan panjang */
+  .wm-butir {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 0;
+    transform: rotate(-14deg);
+    user-select: none;
+    text-align: center;
+  }
+  .wm-butir img {
+    width: ${isDuaKolom ? '20mm' : '28mm'};
+    height: ${isDuaKolom ? '20mm' : '28mm'};
+    object-fit: contain;
+    opacity: 0.09;
+    margin-bottom: 1mm;
+  }
+  .wm-butir span {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: ${isDuaKolom ? '7.5pt' : '10pt'};
+    font-weight: 900;
+    letter-spacing: 1.4px;
+    color: #0f172a;
+    opacity: 0.09;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .kotak-isi { position: relative; z-index: 1; }
+  /* Bacaan panjang: tetap 1 lebar kertas penuh di TENGAH, soal di bawahnya 2 kolom */
+  .bacaan-penuh {
+    grid-column: 1 / -1;
+    width: 100%;
+    margin: 0 auto;
+  }
+  .bacaan-penuh .bacaan-kepala {
+    text-align: center;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    border-bottom: 1pt dashed #000;
+    padding-bottom: 3px;
+    margin-bottom: 6px;
+  }
+  .bacaan-penuh .bacaan-isi {
+    max-width: 94%;
+    margin: 0 auto;
+    font-size: 10.8px;
+    line-height: 1.55;
+    text-align: justify;
+  }
+  .bacaan-penuh .bacaan-isi img { max-width: min(110mm, 100%); height: auto; margin: 5px auto; display: block; border: 0.8pt solid #000; }
+  .rujuk-bacaan { font-size: 9px; font-style: italic; color: #334155; margin: 2px 0 4px; }
+  .bacaan { border-left: 2.5pt solid #000; border-top: 0.6pt dashed #64748b;
+            border-bottom: 0.6pt dashed #64748b; padding: 5px 7px;
+            margin: 4px 0 6px; font-size: ${isDuaKolom ? '10px' : '11px'}; line-height: 1.5; text-align: justify; max-width: 100%; }
   .bacaan-rentang { font-size: 8.5px; font-style: italic; margin-bottom: 3px; }
   .bacaan img { max-width: 100%; height: auto; }
-  table.bs { width: 100%; border-collapse: collapse; margin: 6px 0 0 4px; font-size: 11px; }
-  table.bs th { font-size: 10px; border-bottom: 1px solid #000; padding: 2px 4px; }
-  table.bs th:nth-child(2), table.bs th:nth-child(3), td.bs-kotak { text-align: center; width: 46px; }
-  td.bs-teks { padding: 4px; border-bottom: 1px dotted #94a3b8; text-align: left; }
-  td.bs-kotak { padding: 4px; border-bottom: 1px dotted #94a3b8; }
-  td.bs-kotak::after { content: ""; display: inline-block; width: 14px; height: 14px; border: 1px solid #000; border-radius: 3px; vertical-align: middle; }
-  .plx { margin: 6px 0 0 4px; font-size: 11.5px; }
+  table.bs { width: 100%; border-collapse: collapse; margin: 5px 0 0; font-size: ${isDuaKolom ? '9.8px' : '11px'}; }
+  table.bs th { font-size: ${isDuaKolom ? '9px' : '10px'}; border-bottom: 1px solid #000; padding: 2px 3px; }
+  table.bs th:nth-child(2), table.bs th:nth-child(3), td.bs-kotak { text-align: center; width: ${isDuaKolom ? '32px' : '46px'}; }
+  td.bs-teks { padding: 3px; border-bottom: 1px dotted #94a3b8; text-align: left; }
+  td.bs-kotak { padding: 3px; border-bottom: 1px dotted #94a3b8; }
+  td.bs-kotak::after { content: ""; display: inline-block; width: ${isDuaKolom ? '11px' : '14px'}; height: ${isDuaKolom ? '11px' : '14px'}; border: 1px solid #000; border-radius: 2px; vertical-align: middle; }
+  .plx { margin: 5px 0 0 2px; font-size: ${isDuaKolom ? '10px' : '11.5px'}; }
   .plx > div { padding: 2px 0; }
-  .jodoh { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 6px 0 0 4px; font-size: 11.5px; }
+  .jodoh { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 5px 0 0 2px; font-size: ${isDuaKolom ? '10px' : '11.5px'}; }
   .jodoh div div { padding: 2px 0; border-bottom: 1px dotted #94a3b8; }
-  .isian { margin: 8px 0 0 4px; font-size: 11.5px; }
-  .esai { margin: 8px 0 0 4px; }
-  .esai > div { border-bottom: 1px solid #64748b; height: 22px; }
-  .kotak::after { content: '✂'; position: absolute; top: -9px; right: 6px; background: #fff;
-                  font-size: 10px; padding: 0 3px; color: #000; }
-  .nomor { display: inline-block; font-size: 15px; font-weight: 800; border: 1.5pt solid #000;
-           border-radius: 50%; width: 26px; height: 26px; line-height: 23px; text-align: center;
-           margin-right: 8px; }
-  .soal { margin: 6px 0; line-height: 1.55; text-align: justify; max-width: 100%; overflow-wrap: break-word; }
-  .opsi { margin: 3px 0 3px 28px; line-height: 1.45; max-width: calc(100% - 28px); overflow-wrap: break-word; }
-  img.gbr { max-width: min(70mm, 100%); max-height: 55mm; height: auto; border: 1pt solid #000; margin: 6px 0 6px 28px; display: block; }
-  .opsi img.gbr { max-width: min(65mm, 100%); max-height: 36mm; margin: 4px 0 4px 12px; }
-  .kunci-teks { font-size: 11px; margin: 4px 0 4px 28px; max-width: calc(100% - 28px); overflow-wrap: break-word; }
+  .isian { margin: 6px 0 0 2px; font-size: ${isDuaKolom ? '10px' : '11.5px'}; }
+  .esai { margin: 6px 0 0 2px; }
+  .esai > div { border-bottom: 1px solid #64748b; height: ${isDuaKolom ? '18px' : '22px'}; }
+  .nomor { display: inline-block; font-size: ${isDuaKolom ? '12px' : '15px'}; font-weight: 800; border: 1.3pt solid #000;
+           border-radius: 50%; width: ${isDuaKolom ? '21px' : '26px'}; height: ${isDuaKolom ? '21px' : '26px'}; line-height: ${isDuaKolom ? '18px' : '23px'}; text-align: center;
+           margin-right: 6px; }
+  .soal { margin: 5px 0; line-height: ${isDuaKolom ? '1.42' : '1.55'}; text-align: justify; max-width: 100%; overflow-wrap: break-word; }
+  .opsi { margin: ${isDuaKolom ? '2px 0 2px 18px' : '3px 0 3px 28px'}; line-height: 1.4; max-width: calc(100% - ${isDuaKolom ? '18px' : '28px'}); overflow-wrap: break-word; }
+  img.gbr { max-width: ${isDuaKolom ? '100%' : 'min(70mm, 100%)'}; max-height: ${isDuaKolom ? '36mm' : '55mm'}; height: auto; border: 0.9pt solid #000; margin: ${isDuaKolom ? '4px auto' : '6px 0 6px 28px'}; display: block; }
+  .opsi img.gbr { max-width: ${isDuaKolom ? '100%' : 'min(65mm, 100%)'}; max-height: ${isDuaKolom ? '26mm' : '36mm'}; margin: 3px 0 3px 6px; }
+  .kunci-teks { font-size: ${isDuaKolom ? '10px' : '11px'}; margin: 4px 0 2px ${isDuaKolom ? '18px' : '28px'}; max-width: calc(100% - ${isDuaKolom ? '18px' : '28px'}); overflow-wrap: break-word; }
   .peringatan { border: 2pt solid #000; padding: 6px 10px; font-size: 12px; font-weight: 800;
                 margin-bottom: 10px; text-align: center; letter-spacing: 0.5px; }
   table.catat { width: 100%; border-collapse: collapse; margin-top: 6px; }
@@ -115,20 +323,20 @@ function gayaDasar(kodeKertas, opsi = {}) {
 `;
 }
 
-function kepalaHtml(paket, judulDok) {
+function kepalaHtml(paket, judulDok, jumlahKolom) {
+  const labelKolom = jumlahKolom === 2 ? ' · Tata Letak 2 Kolom (Siap Gunting)' : '';
   return `<div class="kepala">
     <h1>${escapeHtml(judulDok)}</h1>
-    <div class="meta">${escapeHtml(paket.judul || 'Paket Latihan')} · ${escapeHtml(paket.mapel || paket.targetKategori || '')} · ${escapeHtml(paket.targetKelas || '')}${paket.bab ? ` · ${escapeHtml(paket.bab)}` : ''}</div>
+    <div class="meta">${escapeHtml(paket.judul || 'Paket Latihan')} · ${escapeHtml(paket.mapel || paket.targetKategori || '')} · ${escapeHtml(paket.targetKelas || '')}${paket.bab ? ` · ${escapeHtml(paket.bab)}` : ''}${labelKolom}</div>
   </div>`;
 }
 
-// Badan soal dengan gambar DI POSISI placeholder-nya ({{GAMBAR}} dst.).
-// Sebelum 2026-10-06 gambar ditumpuk di akhir dan token placeholder ikut
-// tercetak mentah di kalimat -- lembar cetak menyebut "perhatikan gambar
-// {{GAMBAR}} di atas" tanpa gambar di tempat yang ditunjuk.
-// 🔥 2026-10-09: lembar gunting punya penyakit yang sama dengan naskah --
-// hanya merender opsiJawaban. Baris benar/salah, pernyataan pg_kompleks,
-// pasangan menjodohkan, dan tempat jawab isian/esai tidak pernah tercetak.
+function watermarkButirHtml(opsi = {}) {
+  if (opsi.watermark === false) return '';
+  const logo = opsi.logo || LOGO_WM_DEFAULT;
+  return `<div class="wm-butir" aria-hidden="true"><img src="${escapeHtml(logo)}" alt="" /><span>ASET BIMBEL GEMILANG</span></div>`;
+}
+
 function isiJawabanKotak(soal) {
   const tipe = String(soal?.tipe || 'pg_sederhana');
   if (tipe === 'benar_salah' || tipe === 'pg_kategori') {
@@ -154,8 +362,8 @@ function isiJawabanKotak(soal) {
   return '';
 }
 
-function stemHtml(soal) {
-  const bacaan = bacaanDari(soal);
+function stemHtml(soal, { lewatiBacaan = false, teksSoalOverride = null } = {}) {
+  const bacaan = lewatiBacaan ? null : bacaanDari(soal);
   const bacaanHtml = bacaan
     ? `<div class="bacaan">${
       bacaan.rentang ? `<div class="bacaan-rentang">untuk soal ${bacaan.rentang.dari}–${bacaan.rentang.sampai}</div>` : ''
@@ -167,18 +375,36 @@ function stemHtml(soal) {
         .join('')
     }</div>`
     : '';
-  // Bacaan DIDAHULUKAN: soal literasi merujuk "teks di atas".
-  return bacaanHtml + pisahTeksDanGambar(teksSoalDari(soal), soal?.gambarUrls)
+  const teksSoal = teksSoalOverride != null ? teksSoalOverride : teksSoalDari(soal);
+  return bacaanHtml + pisahTeksDanGambar(teksSoal, soal?.gambarUrls)
     .map((sg) => (sg.jenis === 'teks'
       ? `<div class="soal">${teksKeHtml(sg.isi)}</div>`
       : `<img class="gbr" src="${escapeHtml(sg.url)}" alt="Gambar soal ${sg.indeks + 1}" />`))
     .join('\n      ');
 }
 
-// 🔥 2026-10-07 (kajian PDF Kinematika): opsi KAYA {teks, gambar[]} ikut
-// dicetak gambarnya -- modul TKA nyata memakai pilihan berupa grafik, dan
-// lembar cetak yang hanya mencetak teksnya membuat tentor mencetak soal
-// yang pilihannya kosong.
+function bacaanPanjangPenuhHtml(grup, opsi = {}) {
+  const rentangLabel = grup.nomorAwal === grup.nomorAkhir
+    ? `BACAAN · SOAL NO. ${grup.nomorAwal}`
+    : `BACAAN · UNTUK SOAL NO. ${grup.nomorAwal} – ${grup.nomorAkhir}`;
+  const isiBacaan = pisahTeksDanGambar(grup.bacaan.teks, grup.bacaan.gambar)
+    .map((sg) => (sg.jenis === 'teks'
+      ? `<div>${teksKeHtml(sg.isi)}</div>`
+      : `<img src="${escapeHtml(sg.url)}" alt="Gambar bacaan" />`))
+    .join('');
+
+  return `<div class="potong-wrap bacaan-penuh">
+    <span class="gunting-tag">✂ garis potong bacaan</span>
+    <div class="kotak">
+      ${watermarkButirHtml(opsi)}
+      <div class="kotak-isi">
+        <div class="bacaan-kepala">${rentangLabel}</div>
+        <div class="bacaan-isi">${isiBacaan}</div>
+      </div>
+    </div>
+  </div>`;
+}
+
 function opsiHtml(soal) {
   let opsi = [];
   if (Array.isArray(soal?.opsiJawaban) && soal.opsiJawaban.length > 0) {
@@ -199,15 +425,28 @@ function opsiHtml(soal) {
     .join('');
 }
 
-// Pembahasan kunci tentor: gambar DI POSISI placeholder-nya ({{GAMBAR_n}}),
-// sama seperti badan soal -- diagram bertahap di pembahasan modul scan
-// tidak boleh lenyap dari pegangan tentor.
+function kartuButirSiswaHtml(soal, nomor, { lewatiBacaan = false, teksSoalOverride = null, labelRujuk = '' } = {}, opsi = {}) {
+  const kodeTag = soal?.kodeSoal || soal?.kodeUnik
+    ? ` <span style="font-size:10px;color:#475569;margin-left:4px;font-family:monospace;font-weight:700;">[${escapeHtml(soal.kodeSoal || soal.kodeUnik)}]</span>`
+    : '';
+  const rujukTag = labelRujuk ? `<div class="rujuk-bacaan">${escapeHtml(labelRujuk)}</div>` : '';
+  return `<div class="potong-wrap">
+    <span class="gunting-tag">✂</span>
+    <div class="kotak">
+      ${watermarkButirHtml(opsi)}
+      <div class="kotak-isi">
+        <span class="nomor">${nomor}</span>${kodeTag}
+        ${rujukTag}
+        ${stemHtml(soal, { lewatiBacaan, teksSoalOverride })}
+        ${opsiHtml(soal)}
+        ${isiJawabanKotak(soal)}
+      </div>
+    </div>
+  </div>`;
+}
+
 function pembahasanHtml(soal) {
   if (!soal?.pembahasan) return '';
-  // 🔥 FIX (2026-10-11): `meta`+`region` WAJIB diteruskan. Tanpa keduanya
-  // penempatanGambar memakai perilaku lama: SEMUA gambar sisa (milik badan
-  // soal DAN grafik opsi A-E) ditumpuk di akhir pembahasan -- kunci tentor
-  // jadi tercemar gambar yang bukan milik penjelasan.
   const isi = pisahTeksDanGambar(soal.pembahasan, soal?.gambarUrls, {
     meta: Array.isArray(soal?.gambarMeta) ? soal.gambarMeta : null,
     region: 'pembahasan',
@@ -219,45 +458,72 @@ function pembahasanHtml(soal) {
   return `<div class="kunci-teks"><b>Pembahasan:</b> ${isi}</div>`;
 }
 
-/** DOKUMEN 1 — paket siswa: kotak soal siap gunting, TANPA kunci. */
+/** DOKUMEN 1 — paket siswa: kotak soal siap gunting (1 atau 2 kolom), TANPA kunci. */
 export function htmlPaketSiswa(paket = {}, soalList = [], opsi = {}) {
-  const kotak = soalList
-    .map((mentah, i) => {
-      const s = perbaikiSoalGambarOpsi(mentah);
-      const kodeTag = s?.kodeSoal || s?.kodeUnik ? ` <span style="font-size:11px;color:#475569;margin-left:6px;font-family:monospace;font-weight:700;">[${escapeHtml(s.kodeSoal || s.kodeUnik)}]</span>` : '';
-      return `<div class="kotak">
-      <span class="nomor">${i + 1}</span>${kodeTag}
-      ${stemHtml(s)}
-      ${opsiHtml(s)}
-      ${isiJawabanKotak(s)}
-    </div>`;
+  const jumlahKolom = Number(opsi.kolom) === 2 ? 2 : 1;
+  const blokKelompok = kelompokkanButirCetak(soalList, opsi);
+
+  const isiGrid = blokKelompok
+    .map((item) => {
+      if (item.jenis === 'grup_bacaan_panjang') {
+        const bacaanBlok = bacaanPanjangPenuhHtml(item, opsi);
+        const labelRujuk = item.nomorAwal === item.nomorAkhir
+          ? '↑ Merujuk bacaan di atas'
+          : `↑ Merujuk bacaan (Soal No. ${item.nomorAwal}–${item.nomorAkhir}) di atas`;
+        const kartuSoal = item.soalItems
+          .map((si) => kartuButirSiswaHtml(si.soal, si.nomor, {
+            lewatiBacaan: true,
+            teksSoalOverride: si.teksSoalSisa,
+            labelRujuk,
+          }, opsi))
+          .join('\n');
+        return `${bacaanBlok}\n${kartuSoal}`;
+      }
+      return kartuButirSiswaHtml(item.soal, item.nomor, {
+        lewatiBacaan: false,
+        teksSoalOverride: item.teksSoalSisa,
+      }, opsi);
     })
     .join('\n');
+
   return `<html><head><meta charset="utf-8" /><style>${gayaDasar(opsi.kertas, opsi)}</style></head><body>
-    ${opsi.watermark === false ? '' : watermarkHtml({ ...opsi, mode: 'tetap' })}
-    ${kepalaHtml(paket, 'LEMBAR LATIHAN SISWA')}
+    ${opsi.watermark === false || opsi.watermarkHalaman === false ? '' : watermarkHtml({ ...opsi, mode: 'tetap' })}
+    ${kepalaHtml(paket, 'LEMBAR LATIHAN SISWA', jumlahKolom)}
     <div class="identitas"><span>Nama: </span><span>Kelas: </span><span>Tanggal: </span></div>
-    <div style="font-size:10.5px;margin-bottom:10px;color:#475569;">Petunjuk: Kerjakan setiap butir soal berikut dengan teliti. Tuliskan jawaban dan langkah penyelesaian pada lembar kerja atau Buku Besar siswa.</div>
-    ${kotak}
+    <div style="font-size:10px;margin-bottom:8px;color:#475569;">Petunjuk: Gunting tiap kotak tepat pada garis putus-putus (✂), tempel di Buku Besar, lalu tuliskan langkah penyelesaian di sampingnya.</div>
+    <div class="grid-soal grid-${jumlahKolom}">
+      ${isiGrid}
+    </div>
   </body></html>`;
 }
 
 /** DOKUMEN 2 — kunci tentor: TIDAK untuk dicetak sebagai berkas siswa. */
 export function htmlKunciTentor(paket = {}, soalList = [], opsi = {}) {
+  const jumlahKolom = Number(opsi.kolom) === 2 ? 2 : 1;
   const baris = soalList
     .map((mentah, i) => {
       const s = perbaikiSoalGambarOpsi(mentah);
       const kunci = escapeHtml(teksKunciSoal(s));
       const pembahasan = pembahasanHtml(s);
       const perBaris = kunciPerBaris(s);
-      return `<div class="kotak"><span class="nomor">${i + 1}</span><b>Kunci:</b> ${kunci || '-'}${perBaris ? ` · ${perBaris}` : ''}${pembahasan}</div>`;
+      return `<div class="potong-wrap">
+        <span class="gunting-tag">✂</span>
+        <div class="kotak">
+          ${watermarkButirHtml(opsi)}
+          <div class="kotak-isi">
+            <span class="nomor">${i + 1}</span><b>Kunci:</b> ${kunci || '-'}${perBaris ? ` · ${perBaris}` : ''}${pembahasan}
+          </div>
+        </div>
+      </div>`;
     })
     .join('\n');
   return `<html><head><meta charset="utf-8" /><style>${gayaDasar(opsi.kertas, opsi)}</style></head><body>
-    ${opsi.watermark === false ? '' : watermarkHtml({ ...opsi, mode: 'tetap' })}
+    ${opsi.watermark === false || opsi.watermarkHalaman === false ? '' : watermarkHtml({ ...opsi, mode: 'tetap' })}
     <div class="peringatan">PEGANGAN TENTOR — JANGAN DICETAK UNTUK SISWA</div>
-    ${kepalaHtml(paket, 'KUNCI & PEMBAHASAN')}
-    ${baris}
+    ${kepalaHtml(paket, 'KUNCI & PEMBAHASAN', jumlahKolom)}
+    <div class="grid-soal grid-${jumlahKolom}">
+      ${baris}
+    </div>
   </body></html>`;
 }
 
@@ -273,7 +539,7 @@ export function htmlLembarCatatan(paket = {}, soalList = [], opsi = {}) {
     .join('\n');
   return `<html><head><meta charset="utf-8" /><style>${gayaDasar(opsi.kertas, opsi)}</style></head><body>
     ${opsi.watermark === false ? '' : watermarkHtml({ ...opsi, mode: 'tetap' })}
-    ${kepalaHtml(paket, 'LEMBAR CATATAN PENGERJAAN')}
+    ${kepalaHtml(paket, 'LEMBAR CATATAN PENGERJAAN', 1)}
     <div class="identitas"><span>Nama: </span><span>Kelas: </span><span>Tanggal: </span></div>
     <table class="catat">
       <tr><th>No</th><th>Area tempel soal</th><th>Langkah pikir</th><th>Kesimpulan / hasil</th></tr>
@@ -286,6 +552,9 @@ export default {
   escapeHtml,
   teksKeHtml,
   pilihSoalUntukCetak,
+  isBacaanPanjang,
+  ekstrakBacaanPanjangButir,
+  kelompokkanButirCetak,
   htmlPaketSiswa,
   htmlKunciTentor,
   htmlLembarCatatan,
