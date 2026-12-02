@@ -882,3 +882,106 @@ export function kumpulkanSidikSoalSudahTerbit(daftarTerbitan = [], jenjangAktif 
   };
 }
 
+/**
+ * Mengekstrak daftar kunci mapel (mis. ['MTK'], ['BIN'], ['MTK', 'IPA']) yang diampu
+ * oleh tentor login dari berbagai kemungkinan field profil guru.
+ */
+export function deteksiMapelDiampuTentor(dataGuru = {}) {
+  if (!dataGuru || typeof dataGuru !== 'object') return [];
+  const sumber = [];
+  if (Array.isArray(dataGuru.subjects)) sumber.push(...dataGuru.subjects);
+  if (Array.isArray(dataGuru.mapelAmpu)) sumber.push(...dataGuru.mapelAmpu);
+  if (Array.isArray(dataGuru.daftarMapel)) sumber.push(...dataGuru.daftarMapel);
+  ['mapel', 'mataPelajaran', 'subject', 'bidangStudi', 'kodeMapel'].forEach((k) => {
+    const val = dataGuru[k];
+    if (typeof val === 'string' && val.trim()) {
+      val.split(/[,;/|&]+/).forEach((part) => {
+        if (part.trim()) sumber.push(part.trim());
+      });
+    }
+  });
+
+  const kunci = [];
+  sumber.forEach((raw) => {
+    const det = deteksiKunciMapel(raw, raw);
+    if (det && !kunci.includes(det)) kunci.push(det);
+  });
+  return kunci;
+}
+
+/**
+ * Menyaring paket terbitan (`kelas_pendampingan_terbitan`) agar setiap tentor
+ * HANYA melihat paket milik dirinya sendiri / bidang studinya (mis. Delfi Matematika
+ * tidak melihat paket yang diupload tentor Bahasa Indonesia atau tentor lain).
+ *
+ * - Owner/Admin (atau jika tidak ada identitas guru login) tetap dapat melihat paket sesuai mapel aktif.
+ * - Tentor login:
+ *   1) Jika paket memiliki `tentorId`: WAJIB cocok dengan salah satu ID tentor login (`guruId`/`id`/`teacherId`).
+ *   2) Jika paket lama tidak punya `tentorId` tetapi punya `tentorNama`: WAJIB cocok nama tentor login.
+ *   3) Jika tentor punya bidang studi terdeteksi (mis. MTK): paket dari bidang studi lain (mis. BIN)
+ *      tetap disembunyikan agar ruang kerja tidak penuh.
+ */
+export function saringTerbitanUntukTentor(daftarTerbitan = [], { dataGuru = null, semuaIdGuru = [], mapelAktif = '' } = {}) {
+  const list = Array.isArray(daftarTerbitan) ? daftarTerbitan : [];
+  if (list.length === 0) return [];
+
+  const g = dataGuru && typeof dataGuru === 'object' ? dataGuru : {};
+  const role = String(g.role || g.peran || '').trim().toLowerCase();
+  const isAdminAtauOwner = role === 'owner' || role === 'admin' || role === 'superadmin';
+
+  const idSet = new Set(
+    [
+      ...(Array.isArray(semuaIdGuru) ? semuaIdGuru : []),
+      g.guruId,
+      g.id,
+      g.teacherId,
+    ]
+      .map((x) => String(x || '').trim())
+      .filter(Boolean)
+  );
+  const namaGuruNorm = normalisasiNama(g.nama || g.name || g.guruNama || g.teacherName || '');
+  const mapelAmpu = deteksiMapelDiampuTentor(g);
+  const mapelAktifKunci = deteksiKunciMapel(mapelAktif, '');
+
+  // Jika akun Owner/Admin atau tanpa data guru login: saring hanya berdasarkan mapel aktif bila dipilih
+  if (isAdminAtauOwner || (idSet.size === 0 && !namaGuruNorm)) {
+    if (!mapelAktifKunci) return list;
+    return list.filter((p) => {
+      const pm = deteksiKunciMapel(`${p?.mapel || ''} ${p?.subtes || ''} ${p?.judul || ''}`, p?.subtesKode || '');
+      return !pm || pm === mapelAktifKunci;
+    });
+  }
+
+  return list.filter((p) => {
+    if (!p) return false;
+
+    // 1. Cek isolasi bidang studi (mis. guru Matematika tidak melihat paket Bahasa Indonesia)
+    const mapelPkt = deteksiKunciMapel(`${p.mapel || ''} ${p.subtes || ''} ${p.judul || ''}`, p.subtesKode || '');
+    if (mapelAmpu.length > 0 && mapelPkt && !mapelAmpu.includes(mapelPkt)) {
+      return false;
+    }
+
+    // 2. Cek isolasi kepemilikan tentor (upload tentor lain disembunyikan)
+    const pTentorId = String(p.tentorId || '').trim();
+    const pTentorNama = normalisasiNama(p.tentorNama || '');
+
+    if (pTentorId) {
+      if (idSet.has(pTentorId)) return true;
+      // Fallback bila ID lama berbeda format (mis. docId vs GURU-xxx) tetapi nama persis sama
+      if (namaGuruNorm && pTentorNama && pTentorNama === namaGuruNorm) return true;
+      return false;
+    }
+
+    if (pTentorNama && namaGuruNorm) {
+      return pTentorNama === namaGuruNorm;
+    }
+
+    // Paket legacy tanpa tentorId & tanpa tentorNama: tampilkan hanya jika mapel cocok dengan bidang studi tentor
+    if (mapelAmpu.length > 0) {
+      return !mapelPkt || mapelAmpu.includes(mapelPkt);
+    }
+    return !mapelAktifKunci || !mapelPkt || mapelPkt === mapelAktifKunci;
+  });
+}
+
+

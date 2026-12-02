@@ -53,7 +53,9 @@ import {
   urutkanSiswaAnalitik,
   formatWaktuSingkat,
   kumpulkanSidikSoalSudahTerbit,
+  saringTerbitanUntukTentor,
 } from '../../utils/analitikPendampinganUtils';
+import DashboardGuruTkaView, { HeaderMenuGuruTka } from '../../components/guru/DashboardGuruTkaView';
 import { perluSegar, kebijakanGagalMuat } from '../../utils/keputusanMuat';
 import { pilihSoalUntukCetak, htmlPaketSiswa, htmlKunciTentor, htmlLembarCatatan } from '../../utils/cetakLatihan';
 import {
@@ -556,7 +558,12 @@ function KartuBacaSoal({ soal, nomor, tercentang, onCentang, bacaSaja, modeKunci
 const teksSoalMentah = teksSoalDari;
 
 export default function CetakPaketLatihan() {
-  const [sumber, setSumber] = useState('bank');       // 'bank' | 'paket'
+  const [sumber, setSumber] = useState(() => {
+    if (typeof window !== 'undefined' && window.location.pathname.includes('/guru/pendampingan')) {
+      return 'beranda';
+    }
+    return 'bank';
+  }); // 'beranda' | 'analitik' | 'bank' | 'paket_saya' | 'paket'
   const [bankSoal, setBankSoal] = useState(() => {
     if (cacheBank && cacheBank.length > 0) return cacheBank.map(normalisasiMetaSoal);
     try {
@@ -840,6 +847,18 @@ export default function CetakPaketLatihan() {
     setFilterStatusAnalitik('semua');
   }, [jenjangAktif, mapelAktif, daftarTerbitanGabungan]);
 
+  const identitasGuruLogin = useMemo(() => bacaIdentitasGuru(profilGuruLogin), [profilGuruLogin]);
+
+  // Isolasi ketat per tentor & bidang studi: mis. Delfi (Matematika) HANYA melihat paket miliknya / Matematika,
+  // tidak melihat paket yang diupload tentor Bahasa Indonesia atau tentor lain.
+  const daftarTerbitanSaya = useMemo(() => {
+    return saringTerbitanUntukTentor(daftarTerbitanGabungan, {
+      dataGuru: profilGuruLogin,
+      semuaIdGuru: identitasGuruLogin.semuaId,
+      mapelAktif,
+    });
+  }, [daftarTerbitanGabungan, profilGuruLogin, identitasGuruLogin, mapelAktif]);
+
   const dataSiswaReal = useMemo(() => {
     return gabungHasilPendampinganDenganRoster({
       hasilTerbitanList: analitikRawCache.hasilTerbitanList,
@@ -851,6 +870,12 @@ export default function CetakPaketLatihan() {
       filterPaketId: filterPaketAnalitik,
     });
   }, [analitikRawCache, daftarTerbitanGabungan, mapelAktif, jenjangAktif, filterPaketAnalitik]);
+
+  const ringkasanKelasBeranda = useMemo(() => {
+    const tj = normalisasiJenjang(jenjangAktif || 'SMP') || 'SMP';
+    const cohort = dataSiswaReal.filter((s) => isKelasUjianAkhir(s, tj));
+    return hitungRingkasanAnalitikKelas(cohort, mapelAktif || 'Matematika', statusRemedialSelesai);
+  }, [dataSiswaReal, jenjangAktif, mapelAktif, statusRemedialSelesai]);
 
   const handleMulaiDrillRemedial = async (babNomorTarget = 1, subMateriIdTarget = 'semua', namaBabTarget = '') => {
     // Pertahankan mapelAktif dan jenjangAktif guru — buat paket BARU di bab yang SAMA (soal berbeda) untuk seluruh kelas
@@ -1079,10 +1104,19 @@ export default function CetakPaketLatihan() {
     } catch (err) {
       console.warn('Simpan localStorage terbitan error:', err);
     }
+    setAnalitikRawCache((prev) => ({
+      ...prev,
+      daftarTerbitanDb: [paketBaru, ...(prev.daftarTerbitanDb || [])],
+    }));
 
     setSedangMenerbitkan(false);
     setModalTerbitkanTerbuka(false);
-    alert(`✅ Berhasil Menerbitkan Paket!\n\nPaket "${judulFinal}" (${siap.length} butir) kini resmi aktif di akun siswa Kelas Pendampingan.`);
+    setModePaketSoalBerbeda({ aktif: false, putaranKe: 2, babTarget: '' });
+    if (isJalurPendampingan) {
+      setLangkah(1);
+      setSumber('paket_saya');
+    }
+    alert(`✅ Berhasil Menerbitkan Paket!\n\nPaket "${judulFinal}" (${siap.length} butir · Kode ${kodePaketRingkas}) kini resmi aktif di akun siswa Kelas Pendampingan.`);
   };
 
   const handleHapusTerbitan = async (id) => {
@@ -1104,6 +1138,10 @@ export default function CetakPaketLatihan() {
     } catch (err) {
       console.warn('Hapus localStorage error:', err);
     }
+    setAnalitikRawCache((prev) => ({
+      ...prev,
+      daftarTerbitanDb: (prev.daftarTerbitanDb || []).filter((p) => p.id !== id && p.paketId !== id),
+    }));
   };
 
   const handleToggleAksesTerbitan = async (pkt) => {
@@ -1758,60 +1796,55 @@ export default function CetakPaketLatihan() {
   };
 
   return (
-    <div style={{ maxWidth: 960, margin: '0 auto' }}>
+    <div style={isJalurPendampingan ? {
+      maxWidth: 1180,
+      margin: '0 auto',
+      background: '#f5f4ee',
+      borderRadius: 24,
+      padding: '20px 20px 28px',
+      border: '1px solid #eae8df',
+      boxShadow: '0 8px 30px rgba(15, 23, 42, 0.04)',
+    } : { maxWidth: 960, margin: '0 auto' }}>
       {/* gaya naskah dipakai juga oleh lapisan ukur tersembunyi di bawah */}
       <style>{GAYA_NASKAH}</style>
-      <h2 style={{ margin: '4px 0 4px', fontSize: 18 }}>
-        {isJalurPendampingan ? '📋 Manajemen Soal & Kelas Pendampingan (TKA & UTBK)' : '🖨️ Cetak Paket Latihan'}
-      </h2>
-      <p style={{ fontSize: 12, color: '#64748b', margin: '0 0 12px' }}>
-        {isJalurPendampingan
-          ? 'Pilih butir soal terbaik dari bank soal resmi, terbitkan ke akun siswa binaan untuk latihan di Buku Besar, atau cetak Lembar Gunting & Kunci Pembahasan.'
-          : 'Baca dulu isi soal lengkap di daftar bawah, centang yang mau dicetak, lalu lihat pratinjau susunan naskah sebelum mencetak.'}
-      </p>
 
-      {isJalurPendampingan && (
-        <div style={{
-          background: '#f0fdfa',
-          border: '1.5px solid #5eead4',
-          borderRadius: 12,
-          padding: '14px 18px',
-          marginBottom: 16,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 12,
-          boxShadow: '0 2px 8px rgba(13, 148, 136, 0.08)',
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div style={{
-              width: 42,
-              height: 42,
-              borderRadius: 10,
-              background: '#0d9488',
-              color: '#fff',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: 20,
-              flexShrink: 0,
-            }}>
-              🎓
-            </div>
-            <div>
-              <h3 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#0f766e' }}>
-                Portal Kelas Pendampingan Bersama Tentor (TKA SMP & UTBK SNBT)
-              </h3>
-              <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#134e4a', lineHeight: 1.5 }}>
-                Pilih paket materi pekanan dari Bank Soal. Cetak <strong>PAKET-SISWA (Kotak Siap Gunting ✂️)</strong> untuk ditempel di Buku Besar fisik siswa, dan cetak <strong>KUNCI-TENTOR</strong> sebagai panduan Bedah Akbar di kelas!
-              </p>
-            </div>
-          </div>
-          <span style={{ fontSize: 11, fontWeight: 800, color: '#0f766e', background: '#ccfbf1', padding: '4px 10px', borderRadius: 99 }}>
-            Anti-Nyontek • Ramah Buku Besar
-          </span>
-        </div>
+      {isJalurPendampingan ? (
+        <HeaderMenuGuruTka
+          namaGuru={profilTerdeteksi.namaGuru}
+          mapelAktif={mapelAktif || profilTerdeteksi.mapelAsli || 'Matematika'}
+          jenjangAktif={jenjangAktif || 'SMP'}
+          tabAktif={langkah === 2 ? 'bank' : sumber}
+          onPilihTab={(tab) => {
+            setLangkah(1);
+            setSumber(tab);
+            if (tab === 'analitik' || tab === 'beranda') {
+              muatDataAnalitikSiswa();
+            }
+          }}
+          jumlahPaketSaya={daftarTerbitanSaya.length}
+          jumlahSiswaBelumTuntas={ringkasanKelasBeranda?.butuhRemedialCount || 0}
+          kelasTuntas={Boolean(ringkasanKelasBeranda?.kelasTuntasMemenuhi)}
+          sedangSinkron={sedangMemuatAnalitikLive}
+          onSinkron={() => {
+            muatDataAnalitikSiswa();
+            muatTerbitan();
+          }}
+          onBukaAstro={() => {
+            setLangkah(1);
+            setSumber('bank');
+            setTabBuku('meja');
+            setTimeout(() => document.getElementById('pusat-kendali-ai')?.scrollIntoView({ behavior: 'smooth' }), 100);
+          }}
+        />
+      ) : (
+        <>
+          <h2 style={{ margin: '4px 0 4px', fontSize: 18 }}>
+            🖨️ Cetak Paket Latihan
+          </h2>
+          <p style={{ fontSize: 12, color: '#64748b', margin: '0 0 12px' }}>
+            Baca dulu isi soal lengkap di daftar bawah, centang yang mau dicetak, lalu lihat pratinjau susunan naskah sebelum mencetak.
+          </p>
+        </>
       )}
 
       {pesanError && (
@@ -1827,6 +1860,7 @@ export default function CetakPaketLatihan() {
           keranjang terpisah; bar terpilih menempel di bawah layar. */}
       {langkah === 1 && (<>
       <div style={{ width: '100%' }}>
+      {!isJalurPendampingan && (
       <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
         <button style={gayaPill(sumber === 'bank')} onClick={() => setSumber('bank')}>
           🗂️ Bank Soal & Pusat Kendali AI
@@ -1860,6 +1894,58 @@ export default function CetakPaketLatihan() {
           </span>
         </button>
       </div>
+      )}
+
+      {/* 🏠 BERANDA RINGKASAN KELAS GURU TKA (GAYA DASHBOARD MODERN) */}
+      {isJalurPendampingan && sumber === 'beranda' && (
+        <DashboardGuruTkaView
+          namaGuru={profilTerdeteksi.namaGuru}
+          mapelAktif={mapelAktif || profilTerdeteksi.mapelAsli || 'Matematika'}
+          jenjangAktif={jenjangAktif || 'SMP'}
+          daftarTerbitanSaya={daftarTerbitanSaya}
+          daftarBabResmi={daftarBabResmi}
+          ringkasan={ringkasanKelasBeranda}
+          totalBankSoalMapel={bankSoal.filter((s) => String(s.mapel || s.mataPelajaran || '').toLowerCase().includes(String(mapelAktif || 'matematika').toLowerCase().split(' ')[0])).length}
+          sisiCetakTerbitan={sisiCetakTerbitan}
+          onUbahSisiCetak={setSisiCetakTerbitan}
+          onBukaTab={(tab) => {
+            setSumber(tab);
+            if (tab === 'analitik') muatDataAnalitikSiswa();
+          }}
+          onBukaAnalitikPaket={(pkt) => {
+            if (pkt.jenjang) setJenjangAktif(pkt.jenjang);
+            if (pkt.mapel) setMapelAktif(pkt.mapel);
+            setModeSimulasiDemo(false);
+            setFilterJenjangAnalitik('aktif');
+            setFilterPaketAnalitik(pkt.id || pkt.docId || 'semua');
+            setFilterStatusAnalitik('semua');
+            setSumber('analitik');
+            muatDataAnalitikSiswa();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onCetakSiswa={(pkt) => {
+            const paketMeta = { judul: pkt.judul, mapel: pkt.mapel, subjudul: 'Lembar Kotak Siap Gunting Ramah Buku Besar' };
+            cetakLewatIframe(htmlPaketSiswa(paketMeta, pkt.daftarSoal || [], { kertas: kodeKertas, kolom: sisiCetakTerbitan, cssTambahan: katexCssInline }), 'Paket Siswa');
+          }}
+          onCetakKunci={(pkt) => {
+            const paketMeta = { judul: pkt.judul, mapel: pkt.mapel, subjudul: 'Kunci Jawaban & Pembahasan Pegangan Tentor' };
+            cetakLewatIframe(htmlKunciTentor(paketMeta, pkt.daftarSoal || [], { kertas: kodeKertas, kolom: sisiCetakTerbitan, cssTambahan: katexCssInline }), 'Kunci Tentor');
+          }}
+          onBukaUlangPutaran={(pkt) => handleBukaUlangPaketSama(pkt)}
+          onRacikBab={(namaBab) => {
+            if (namaBab) setBabAktif(namaBab);
+            setModePaketSoalBerbeda({ aktif: false, putaranKe: 1, babTarget: '' });
+            setSumber('bank');
+            setTabBuku('meja');
+            setTimeout(() => document.getElementById('pusat-kendali-ai')?.scrollIntoView({ behavior: 'smooth' }), 100);
+          }}
+          onRacikPaketBaruSoalBeda={(babNo, subId, namaBab) => handleMulaiDrillRemedial(babNo, subId, namaBab)}
+          onTelaahPaket={(pkt) => setPaketTelaahModal({
+            ...pkt,
+            daftarSoal: perbaikiDaftarSoalTerbitan(pkt.daftarSoal || pkt.soalList || []),
+          })}
+        />
+      )}
 
       {memuat && bankSoal.length > 0 && (
         <div style={{ fontSize: 11.5, color: '#0d9488', background: '#f0fdfa', border: '1px solid #ccfbf1', padding: '6px 14px', borderRadius: 8, display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 12 }}>
@@ -2869,8 +2955,8 @@ export default function CetakPaketLatihan() {
         const sumberData = modeSimulasiDemo ? dataSiswaKelas : dataSiswaReal;
         const labelKelasTarget = labelKelasUjianAkhir(targetJenjangAktif);
 
-        // Daftar paket terbitan relevan untuk jenjang aktif (untuk filter dropdown paket)
-        const paketTerbitanRelevan = daftarTerbitanGabungan.filter((p) => {
+        // Daftar paket terbitan relevan milik tentor login untuk jenjang aktif (untuk filter dropdown paket)
+        const paketTerbitanRelevan = daftarTerbitanSaya.filter((p) => {
           const pj = normalisasiJenjang(p.jenjang);
           return !pj || pj === targetJenjangAktif;
         });
@@ -4164,8 +4250,8 @@ export default function CetakPaketLatihan() {
         );
       })()}
 
-        {/* bar terpilih menempel: guru selalu tahu berapa yang terkumpul
-            tanpa panel perantara, dan satu klik membawanya ke kertas */}
+        {/* bar terpilih menempel: tampil hanya saat sedang memilih soal (tab bank / paket) */}
+        {(sumber === 'bank' || sumber === 'paket') && (
         <div style={{ position: 'sticky', bottom: 10, zIndex: 5, background: '#0f172a', color: '#fff', borderRadius: 14, padding: '10px 14px', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginTop: 14, boxShadow: '0 6px 18px rgba(15,23,42,.28)' }}>
           <div style={{ fontSize: 12.5 }}>
             <b style={{ fontSize: 15 }}>{keranjang.length}</b> butir terpilih
@@ -4181,6 +4267,7 @@ export default function CetakPaketLatihan() {
             Lihat kertas →
           </button>
         </div>
+        )}
       </div>
       </>)}
 
@@ -4294,24 +4381,25 @@ export default function CetakPaketLatihan() {
       </div>
       )}
 
-      {/* 📋 SECTION: DAFTAR PAKET SOAL TERBITAN KELAS PENDAMPINGAN */}
+      {/* 📋 SECTION: DAFTAR PAKET SOAL TERBITAN MILIK TENTOR LOGIN (TERISOLASI PER BIDANG STUDI) */}
+      {(!isJalurPendampingan || (langkah === 1 && sumber === 'paket_saya')) && (
       <div style={{
-        marginTop: 32,
+        marginTop: isJalurPendampingan ? 0 : 32,
         background: '#ffffff',
-        border: '1.5px solid #cbd5e1',
-        borderRadius: 16,
-        padding: '22px 24px',
-        boxShadow: '0 4px 14px rgba(0,0,0,0.03)',
+        border: '1px solid #eae8df',
+        borderRadius: 20,
+        padding: '20px 22px',
+        boxShadow: '0 4px 16px rgba(15, 23, 42, 0.03)',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ fontSize: 22 }}>🎓</span>
+            <span style={{ fontSize: 22 }}>📦</span>
             <div>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
-                Paket Soal Terbitan Kelas Pendampingan (Aktif di Akun Siswa)
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900, color: '#141413' }}>
+                Paket Soal Saya — {profilTerdeteksi.namaGuru} ({mapelAktif || profilTerdeteksi.mapelAsli})
               </h3>
-              <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>
-                Paket latihan manual yang diterbitkan Guru di sini langsung muncul di akun siswa pada menu <strong>Kelas Pendampingan → Latihan Bersama Tentor</strong>.
+              <p style={{ margin: '2px 0 0', fontSize: 12, color: '#6b6a65' }}>
+                Ruang terisolasi: hanya menampilkan paket yang <strong>Anda terbitkan sendiri</strong> (tidak bercampur dengan upload tentor mapel lain).
               </p>
             </div>
           </div>
@@ -4340,7 +4428,7 @@ export default function CetakPaketLatihan() {
               <span>→</span>
             </button>
             <span style={{ fontSize: 11, fontWeight: 800, color: '#0f766e', background: '#ccfbf1', padding: '4px 10px', borderRadius: 99 }}>
-              {daftarTerbitan.length} Paket Diterbitkan
+              {daftarTerbitanSaya.length} Paket Milik Anda
             </span>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: 8, padding: 2 }}>
               <span style={{ fontSize: 10.5, fontWeight: 800, color: '#475569', padding: '0 6px' }}>Mode Cetak:</span>
@@ -4382,17 +4470,17 @@ export default function CetakPaketLatihan() {
           </div>
         </div>
 
-        {daftarTerbitan.length === 0 ? (
+        {daftarTerbitanSaya.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '32px 20px', background: '#f8fafc', borderRadius: 12, border: '1px dashed #cbd5e1' }}>
             <div style={{ fontSize: 32, marginBottom: 8 }}>📦</div>
-            <div style={{ fontSize: 13, fontWeight: 700, color: '#334155' }}>Belum Ada Paket Soal yang Diterbitkan ke Kelas</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#334155' }}>Belum Ada Paket {mapelAktif || ''} yang Anda Terbitkan</div>
             <div style={{ fontSize: 12, color: '#64748b', marginTop: 4, maxWidth: 460, margin: '4px auto 0' }}>
-              Pilih topik di atas, manfaatkan <strong>Asisten Astro Gemilang</strong> untuk memilihkan 10 butir soal terbaik, lalu klik tombol hijau <strong>🚀 TERBITKAN KE KELAS SISWA</strong>.
+              Buka tab <strong>✨ Racik & Terbitkan</strong>, pilih topik {mapelAktif || ''}, lalu terbitkan paket pertama ke kelas Anda. Paket dari tentor mapel lain tidak ditampilkan di sini agar portal Anda tetap rapi.
             </div>
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {daftarTerbitan.map((pkt) => {
+            {daftarTerbitanSaya.map((pkt) => {
               const isAktif = pkt.status === 'aktif' || pkt.terbuka !== false;
               return (
                 <div
@@ -4648,6 +4736,7 @@ export default function CetakPaketLatihan() {
           </div>
         )}
       </div>
+      )}
 
       {/* 🚀 MODAL TERBITKAN PAKET KE KELAS SISWA */}
       {modalTerbitkanTerbuka && (
