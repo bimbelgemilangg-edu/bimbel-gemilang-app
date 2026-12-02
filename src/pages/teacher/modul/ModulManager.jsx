@@ -567,9 +567,9 @@ const ModulManager = () => {
             <BookOpen size={22} color="white" />
           </div>
           <div>
-            <h2 style={styles.pageTitle}>E-Learning Console</h2>
+            <h2 style={styles.pageTitle}>Latihan & Kuis Kelas</h2>
             <p style={styles.pageSubtitle}>
-              Kelola Modul Pembelajaran
+              Susun kuis dari kisi-kisi Bank Soal, targetkan ke rombel jadwal admin & pantau siswa
               {guruId && <span style={styles.guruIdBadge}> <Hash size={10} /> {guruId}</span>}
             </p>
           </div>
@@ -582,18 +582,18 @@ const ModulManager = () => {
             <RefreshCw size={16} className={refreshing ? 'spin' : ''} />
           </button>
           <button 
-            onClick={() => navigate('/guru/modul/materi')} 
-            style={styles.btnCreate}
-            title="Upload atau buat modul materi belajar baru"
+            onClick={() => navigate('/guru/modul/quiz')} 
+            style={{...styles.btnCreate, background: '#4f46e5'}}
+            title="Buat kuis baru dari Bank Soal / Kisi-Kisi atau manual"
           >
-            <Plus size={16} /> Buat Modul
+            <FileQuestion size={16} /> + Buat Kuis / Latihan
           </button>
           <button 
-            onClick={() => navigate('/guru/modul/quiz')} 
-            style={{...styles.btnCreate, background: '#f59e0b'}}
-            title="Buat kuis interaktif baru"
+            onClick={() => navigate('/guru/modul/materi')} 
+            style={{...styles.btnCreate, background: '#f8fafc', color: '#334155', border: '1px solid #cbd5e1', boxShadow: 'none'}}
+            title="Upload atau buat modul materi belajar"
           >
-            <FileQuestion size={16} /> Buat Kuis
+            <Plus size={16} /> Modul Materi
           </button>
         </div>
       </div>

@@ -93,12 +93,13 @@ const StudentElearning = () => {
   const [searchTerm, setSearchTerm] = useState(() => new URLSearchParams(location.search).get('cari') || '');
   const [filterMapel, setFilterMapel] = useState("all");
   const [filterType, setFilterType] = useState("all");
+  const [filterStatus, setFilterStatus] = useState("all"); // 'all' | 'belum' | 'selesai'
   const [viewMode, setViewMode] = useState("grid");
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const [showFilters, setShowFilters] = useState(false);
 
-  // 🔥 BARU: mode tampilan dikelompokkan per guru
-  const [viewGroupMode, setViewGroupMode] = useState('perGuru'); // 'perGuru' | 'semua'
+  // ✨ Default berbasis Mapel & Status ('semua') agar siswa tidak bingung saat tentor berganti
+  const [viewGroupMode, setViewGroupMode] = useState('semua'); // 'semua' | 'perGuru'
   const [selectedGuruId, setSelectedGuruId] = useState(null);
   const [teachersData, setTeachersData] = useState([]);
   
@@ -605,19 +606,25 @@ const StudentElearning = () => {
         m.subject === filterMapel || m.kodeMapel === filterMapel
       );
     }
+
+    // Filter status pengerjaan (Belum Dikerjakan / Selesai)
+    if (filterStatus === 'belum') {
+      filtered = filtered.filter(m => !submissions[m.id]);
+    } else if (filterStatus === 'selesai') {
+      filtered = filtered.filter(m => !!submissions[m.id]);
+    }
     
     return filtered;
-  }, [searchTerm, filterType, filterMapel, modules, viewGroupMode, selectedGuruId]);
+  }, [searchTerm, filterType, filterMapel, filterStatus, submissions, modules, viewGroupMode, selectedGuruId]);
 
-  // ===== GET MAPEL UNIK =====
+  // ===== GET MAPEL UNIK (NAMA BERSIH UNTUK CHIPS) =====
   const mapelOptions = useMemo(() => {
     const mapelSet = new Set();
     const source = (viewGroupMode === 'perGuru' && selectedGuruId)
       ? modules.filter(m => (m.guruId || 'unknown') === selectedGuruId)
       : modules;
     source.forEach(m => {
-      if (m.subject) mapelSet.add(m.subject);
-      if (m.kodeMapel) mapelSet.add(m.kodeMapel);
+      if (m.subject && m.subject.trim()) mapelSet.add(m.subject.trim());
     });
     return ['all', ...Array.from(mapelSet)];
   }, [modules, viewGroupMode, selectedGuruId]);
@@ -997,29 +1004,80 @@ const StudentElearning = () => {
         </div>
       </div>
 
-      {/* 🔥 TOGGLE MODE TAMPILAN */}
-      <div style={listStyles.groupToggle}>
+      {/* ✨ TOGGLE MODE TAMPILAN: BERBASIS MAPEL & STATUS (DEFAULT) */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 14 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          <button
+            onClick={() => { setViewGroupMode('semua'); setSelectedGuruId(null); setFilterStatus('belum'); }}
+            style={{
+              ...listStyles.groupToggleBtn,
+              background: viewGroupMode === 'semua' && filterStatus === 'belum' ? '#d97706' : '#fef3c7',
+              color: viewGroupMode === 'semua' && filterStatus === 'belum' ? 'white' : '#92400e',
+            }}
+          >
+            ⏳ Belum Dikerjakan ({Math.max(0, modules.length - stats.submitted)})
+          </button>
+          <button
+            onClick={() => { setViewGroupMode('semua'); setSelectedGuruId(null); setFilterStatus('all'); }}
+            style={{
+              ...listStyles.groupToggleBtn,
+              background: viewGroupMode === 'semua' && filterStatus === 'all' ? '#4f46e5' : '#f1f5f9',
+              color: viewGroupMode === 'semua' && filterStatus === 'all' ? 'white' : '#475569',
+            }}
+          >
+            <BookOpen size={14} /> Semua ({modules.length})
+          </button>
+          <button
+            onClick={() => { setViewGroupMode('semua'); setSelectedGuruId(null); setFilterStatus('selesai'); }}
+            style={{
+              ...listStyles.groupToggleBtn,
+              background: viewGroupMode === 'semua' && filterStatus === 'selesai' ? '#059669' : '#ecfdf5',
+              color: viewGroupMode === 'semua' && filterStatus === 'selesai' ? 'white' : '#065f46',
+            }}
+          >
+            <CheckCircle size={14} /> Selesai ({stats.submitted})
+          </button>
+        </div>
+
         <button
-          onClick={() => { setViewGroupMode('perGuru'); setSelectedGuruId(null); clearFilters(); }}
+          onClick={() => { setViewGroupMode(viewGroupMode === 'perGuru' ? 'semua' : 'perGuru'); setSelectedGuruId(null); setFilterStatus('all'); }}
           style={{
             ...listStyles.groupToggleBtn,
-            background: viewGroupMode === 'perGuru' ? '#652D90' : '#f1f5f9',
-            color: viewGroupMode === 'perGuru' ? 'white' : '#64748b'
+            background: viewGroupMode === 'perGuru' ? '#652D90' : '#f8fafc',
+            color: viewGroupMode === 'perGuru' ? 'white' : '#64748b',
+            border: '1px solid #e2e8f0',
           }}
         >
-          <Users size={14} /> Per Guru
-        </button>
-        <button
-          onClick={() => { setViewGroupMode('semua'); setSelectedGuruId(null); clearFilters(); }}
-          style={{
-            ...listStyles.groupToggleBtn,
-            background: viewGroupMode === 'semua' ? '#652D90' : '#f1f5f9',
-            color: viewGroupMode === 'semua' ? 'white' : '#64748b'
-          }}
-        >
-          <BookOpen size={14} /> Semua Modul
+          <Users size={14} /> {viewGroupMode === 'perGuru' ? 'Kembali ke Per Mapel' : 'Lihat Per Guru'}
         </button>
       </div>
+
+      {/* CHIPS MAPEL CEPAT (TANPA HARUS CARI NAMA TENTOR) */}
+      {!showTeacherGrid && mapelOptions.length > 2 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
+          {mapelOptions.map((m) => {
+            const aktif = filterMapel === m;
+            return (
+              <button
+                key={m}
+                onClick={() => setFilterMapel(m)}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 999,
+                  border: aktif ? '1.5px solid #4f46e5' : '1px solid #e2e8f0',
+                  background: aktif ? '#eef2ff' : '#ffffff',
+                  color: aktif ? '#4338ca' : '#475569',
+                  fontSize: 12,
+                  fontWeight: aktif ? 700 : 600,
+                  cursor: 'pointer',
+                }}
+              >
+                {m === 'all' ? 'Semua Mapel' : m}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* 🔥 TAMPILAN 1: GRID GURU (default) */}
       {showTeacherGrid ? (

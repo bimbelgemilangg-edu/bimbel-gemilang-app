@@ -223,7 +223,7 @@ const loadImageForPdf = async (url) => {
   }
 };
 
-const generateQuizAnswerKeyPDF = async (quizTitle, quizSubject, questions, quizMode, difficulty) => {
+const generateQuizAnswerKeyPDF = async (quizTitle, quizSubject, questions, quizMode, difficulty, includeAnswerKey = true) => {
   const validQuestions = questions.filter(q => q.q.trim() || q.qImage);
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -240,15 +240,25 @@ const generateQuizAnswerKeyPDF = async (quizTitle, quizSubject, questions, quizM
   };
 
   // Header
-  doc.setFillColor(103, 58, 183);
+  if (includeAnswerKey) {
+    doc.setFillColor(103, 58, 183);
+  } else {
+    doc.setFillColor(30, 41, 59);
+  }
   doc.rect(0, 0, pageWidth, 24, 'F');
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(14);
   doc.setFont(undefined, 'bold');
-  doc.text('SOAL & KUNCI JAWABAN LENGKAP', marginX, 11);
+  doc.text(includeAnswerKey ? 'SOAL & KUNCI JAWABAN LENGKAP' : 'NASKAH SOAL LATIHAN / EVALUASI', marginX, 11);
   doc.setFontSize(9);
   doc.setFont(undefined, 'normal');
-  doc.text('Bimbel Gemilang - Dokumen internal guru (bukan untuk siswa)', marginX, 18);
+  doc.text(
+    includeAnswerKey
+      ? 'Bimbel Gemilang - Dokumen internal guru (bukan untuk siswa)'
+      : 'Bimbel Gemilang - Naskah bersih untuk dikerjakan siswa',
+    marginX,
+    18
+  );
   doc.setTextColor(30, 41, 59);
   y = 32;
 
@@ -259,9 +269,19 @@ const generateQuizAnswerKeyPDF = async (quizTitle, quizSubject, questions, quizM
   doc.setFontSize(9);
   doc.setFont(undefined, 'normal');
   doc.setTextColor(100, 116, 139);
-  doc.text(`Mapel: ${quizSubject || '-'}  |  Jumlah soal: ${validQuestions.length}  |  Tingkat: ${difficulty || '-'}  |  Dibuat: ${new Date().toLocaleDateString('id-ID')}`, marginX, y);
+  doc.text(`Mapel: ${quizSubject || '-'}  |  Jumlah soal: ${validQuestions.length}  |  Tingkat: ${difficulty || '-'}  |  Tanggal: ${new Date().toLocaleDateString('id-ID')}`, marginX, y);
   doc.setTextColor(30, 41, 59);
-  y += 8;
+  y += 6;
+
+  if (!includeAnswerKey) {
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(marginX, y, contentWidth, 10, 2, 2);
+    doc.setFontSize(9);
+    doc.text('Nama Siswa: _______________________________    Kelas/Rombel: ____________    Nilai: ______', marginX + 3, y + 6.5);
+    y += 14;
+  } else {
+    y += 2;
+  }
 
   for (let idx = 0; idx < validQuestions.length; idx++) {
     const q = validQuestions[idx];
@@ -325,7 +345,7 @@ const generateQuizAnswerKeyPDF = async (quizTitle, quizSubject, questions, quizM
       if (q.optionsAreImages) {
         for (let oi = 0; oi < q.options.length; oi++) {
           const letter = String.fromCharCode(65 + oi);
-          const isCorrect = q.correct === oi;
+          const isCorrect = includeAnswerKey && q.correct === oi;
           ensureSpace(10);
           doc.setFont(undefined, isCorrect ? 'bold' : 'normal');
           doc.setTextColor(isCorrect ? 16 : 30, isCorrect ? 129 : 41, isCorrect ? 76 : 59);
@@ -336,7 +356,7 @@ const generateQuizAnswerKeyPDF = async (quizTitle, quizSubject, questions, quizM
       } else {
         (q.options || []).forEach((opt, oi) => {
           const letter = String.fromCharCode(65 + oi);
-          const isCorrect = q.correct === oi;
+          const isCorrect = includeAnswerKey && q.correct === oi;
           const lines = doc.splitTextToSize(`${letter}. ${latexToPlainTextForPdf(opt) || '-'}${isCorrect ? '   (KUNCI)' : ''}`, contentWidth - 6);
           ensureSpace(lines.length * 5);
           doc.setFont(undefined, isCorrect ? 'bold' : 'normal');
@@ -349,7 +369,7 @@ const generateQuizAnswerKeyPDF = async (quizTitle, quizSubject, questions, quizM
     } else if (q.type === 'multiselect') {
       (q.options || []).forEach((opt, oi) => {
         const letter = String.fromCharCode(65 + oi);
-        const isCorrect = (q.correctAnswers || []).includes(oi);
+        const isCorrect = includeAnswerKey && (q.correctAnswers || []).includes(oi);
         const lines = doc.splitTextToSize(`${letter}. ${latexToPlainTextForPdf(opt) || '-'}${isCorrect ? '   (KUNCI)' : ''}`, contentWidth - 6);
         ensureSpace(lines.length * 5);
         doc.setFont(undefined, isCorrect ? 'bold' : 'normal');
@@ -360,7 +380,10 @@ const generateQuizAnswerKeyPDF = async (quizTitle, quizSubject, questions, quizM
       });
     } else if (q.type === 'truefalse') {
       (q.statements || []).forEach((stmt, si) => {
-        const lines = doc.splitTextToSize(`${si + 1}. ${latexToPlainTextForPdf(stmt.text) || '-'}   [Kunci: ${stmt.isTrue ? 'BENAR' : 'SALAH'}]`, contentWidth - 6);
+        const suffix = includeAnswerKey
+          ? `   [Kunci: ${stmt.isTrue ? 'BENAR' : 'SALAH'}]`
+          : '   [  ] Benar   [  ] Salah';
+        const lines = doc.splitTextToSize(`${si + 1}. ${latexToPlainTextForPdf(stmt.text) || '-'}${suffix}`, contentWidth - 6);
         ensureSpace(lines.length * 5);
         doc.setFont(undefined, 'normal');
         doc.setTextColor(51, 65, 85);
@@ -370,24 +393,35 @@ const generateQuizAnswerKeyPDF = async (quizTitle, quizSubject, questions, quizM
       });
     } else if (q.type === 'shortanswer') {
       ensureSpace(6);
-      doc.setFont(undefined, 'bold');
-      doc.setTextColor(16, 129, 76);
-      doc.text(`Kunci Jawaban: ${latexToPlainTextForPdf(q.shortAnswer) || '-'}`, marginX + 3, y);
+      if (includeAnswerKey) {
+        doc.setFont(undefined, 'bold');
+        doc.setTextColor(16, 129, 76);
+        doc.text(`Kunci Jawaban: ${latexToPlainTextForPdf(q.shortAnswer) || '-'}`, marginX + 3, y);
+      } else {
+        doc.setFont(undefined, 'normal');
+        doc.setTextColor(51, 65, 85);
+        doc.text('Jawaban: ____________________________________________', marginX + 3, y);
+      }
       doc.setTextColor(30, 41, 59);
       y += 6;
     } else if (q.type === 'causeeffect') {
       ensureSpace(12);
       doc.setFont(undefined, 'normal');
-      const causeLines = doc.splitTextToSize(`SEBAB: ${latexToPlainTextForPdf(q.cause) || '-'}   [${q.isCauseTrue ? 'BENAR' : 'SALAH'}]`, contentWidth - 6);
+      const causeLines = doc.splitTextToSize(`SEBAB: ${latexToPlainTextForPdf(q.cause) || '-'}${includeAnswerKey ? `   [${q.isCauseTrue ? 'BENAR' : 'SALAH'}]` : ''}`, contentWidth - 6);
       doc.text(causeLines, marginX + 3, y);
       y += causeLines.length * 5;
-      const effectLines = doc.splitTextToSize(`AKIBAT: ${latexToPlainTextForPdf(q.effect) || '-'}   [${q.isEffectTrue ? 'BENAR' : 'SALAH'}]`, contentWidth - 6);
+      const effectLines = doc.splitTextToSize(`AKIBAT: ${latexToPlainTextForPdf(q.effect) || '-'}${includeAnswerKey ? `   [${q.isEffectTrue ? 'BENAR' : 'SALAH'}]` : ''}`, contentWidth - 6);
       ensureSpace(effectLines.length * 5);
       doc.text(effectLines, marginX + 3, y);
       y += effectLines.length * 5;
     } else if (q.type === 'matching') {
       (q.matchingPairs || []).forEach((p, pi) => {
-        const lines = doc.splitTextToSize(`${pi + 1}. ${latexToPlainTextForPdf(p.left) || '-'}  ->  ${latexToPlainTextForPdf(p.right) || '-'}`, contentWidth - 6);
+        const lines = doc.splitTextToSize(
+          includeAnswerKey
+            ? `${pi + 1}. ${latexToPlainTextForPdf(p.left) || '-'}  ->  ${latexToPlainTextForPdf(p.right) || '-'}`
+            : `${pi + 1}. ${latexToPlainTextForPdf(p.left) || '-'}  ->  _____________________`,
+          contentWidth - 6
+        );
         ensureSpace(lines.length * 5);
         doc.text(lines, marginX + 3, y);
         y += lines.length * 5;
@@ -411,7 +445,7 @@ const generateQuizAnswerKeyPDF = async (quizTitle, quizSubject, questions, quizM
         doc.setFont(undefined, 'normal');
         (sq.options || []).forEach((opt, oi) => {
           const letter = String.fromCharCode(65 + oi);
-          const isCorrect = sq.correct === oi;
+          const isCorrect = includeAnswerKey && sq.correct === oi;
           const lines = doc.splitTextToSize(`   ${letter}. ${latexToPlainTextForPdf(opt) || '-'}${isCorrect ? '  (KUNCI)' : ''}`, contentWidth - 10);
           ensureSpace(lines.length * 5);
           if (isCorrect) doc.setTextColor(16, 129, 76); else doc.setTextColor(51, 65, 85);
@@ -422,8 +456,8 @@ const generateQuizAnswerKeyPDF = async (quizTitle, quizSubject, questions, quizM
       });
     }
 
-    // Pembahasan
-    if (q.explanation) {
+    // Pembahasan (hanya untuk dokumen kunci guru)
+    if (includeAnswerKey && q.explanation) {
       ensureSpace(10);
       y += 1;
       doc.setFillColor(238, 242, 255);
@@ -452,12 +486,18 @@ const generateQuizAnswerKeyPDF = async (quizTitle, quizSubject, questions, quizM
     doc.setPage(p);
     doc.setFontSize(7);
     doc.setTextColor(148, 163, 184);
-    doc.text('Dokumen internal guru - berisi kunci jawaban lengkap, JANGAN dibagikan ke siswa.', marginX, pageHeight - 8);
+    doc.text(
+      includeAnswerKey
+        ? 'Dokumen internal guru - berisi kunci jawaban lengkap, JANGAN dibagikan ke siswa.'
+        : 'Bimbel Gemilang - Kerjakan dengan jujur dan teliti.',
+      marginX,
+      pageHeight - 8
+    );
     doc.text(`Halaman ${p}/${pageCount}`, pageWidth - marginX, pageHeight - 8, { align: 'right' });
   }
 
   const safeName = String(quizTitle || 'Kuis').replace(/[^a-z0-9]/gi, '_');
-  doc.save(`Soal_Jawaban_${safeName}.pdf`);
+  doc.save(includeAnswerKey ? `Soal_Jawaban_${safeName}.pdf` : `Naskah_Soal_${safeName}.pdf`);
 };
 
 // ============================================================
@@ -596,11 +636,14 @@ const ManageQuiz = () => {
   // 🔥 BERUBAH: opsi "Tautkan ke Modul" DIHAPUS -- kalau guru mau kuis
   // nempel ke sebuah modul, satu-satunya jalan resmi sekarang lewat
   // "Tambah Kuis" DARI DALAM ManageMateri.jsx. Default sekarang 'mandiri'.
-  const [publishTarget, setPublishTarget] = useState('mandiri');
+  const [publishTarget, setPublishTarget] = useState('jadwal');
   // `selectedModul`/`modulList` DIHAPUS -- gak dipakai lagi.
   const [selectedKelas, setSelectedKelas] = useState("Semua");
   const [selectedProgram, setSelectedProgram] = useState("Semua");
   const [mySchedules, setMySchedules] = useState([]);
+  const [allSchedules, setAllSchedules] = useState([]);
+  const [showAllRombelMode, setShowAllRombelMode] = useState(false);
+  const [scheduleSearch, setScheduleSearch] = useState('');
   const [selectedScheduleId, setSelectedScheduleId] = useState('');
   const [targetRombel, setTargetRombel] = useState('');
   
@@ -762,9 +805,7 @@ const ManageQuiz = () => {
       teacherName
         ? getDocs(query(collection(db, "teachers"), where("nama", "==", teacherName)))
         : Promise.resolve({ docs: [] }),
-      teacherId
-        ? getDocs(query(collection(db, "jadwal_bimbel"), where("teacherId", "==", teacherId)))
-        : Promise.resolve({ docs: [] }),
+      getDocs(collection(db, "jadwal_bimbel")),
     ]);
 
     let anyFailed = false;
@@ -845,8 +886,18 @@ const ManageQuiz = () => {
     }
 
     if (schedResult && schedResult.status === 'fulfilled') {
-      const scheds = schedResult.value.docs.map(d => ({ id: d.id, ...d.data() }));
-      setMySchedules(scheds);
+      const semuaSched = schedResult.value.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => String(b.dateStr || '').localeCompare(String(a.dateStr || '')));
+      setAllSchedules(semuaSched);
+      const milikGuru = teacherId
+        ? semuaSched.filter(s => s.teacherId === teacherId || (teacherName && s.teacherName === teacherName))
+        : semuaSched;
+      setMySchedules(milikGuru);
+      // Jika tentor pengganti belum punya jadwal sendiri, otomatis buka semua rombel admin
+      if (milikGuru.length === 0 && semuaSched.length > 0) {
+        setShowAllRombelMode(true);
+      }
     }
 
     setRefsStatus(anyFailed ? 'error' : 'loaded');
@@ -932,7 +983,12 @@ const ManageQuiz = () => {
     // Target sudah "diam-diam" ke-reset, terus klik Simpan, target yang
     // sebenarnya (misal "Siswa Tertentu" yang sudah benar) bisa KETIMPA
     // balik ke default. Sekarang dipulihkan persis sesuai data tersimpan.
-    if (data.sendToSpecificStudents) {
+    if (data.targetJadwalId) {
+      setPublishTarget('jadwal');
+      setSelectedScheduleId(data.targetJadwalId);
+      setTargetRombel(data.targetRombel || '');
+      setSelectedStudentsForQuiz(data.selectedStudents || []);
+    } else if (data.sendToSpecificStudents) {
       setPublishTarget('siswa');
       setSelectedStudentsForQuiz(data.selectedStudents || []);
     } else if ((data.targetKelas && data.targetKelas !== 'Semua') || (data.targetKategori && data.targetKategori !== 'Semua')) {
@@ -2725,18 +2781,38 @@ const ManageQuiz = () => {
               if (!hasContent) return alert("❌ Belum ada soal untuk didownload.");
               setPdfDownloading(true);
               try {
-                await generateQuizAnswerKeyPDF(quizTitle, quizSubject, questions, quizMode, difficulty);
+                await generateQuizAnswerKeyPDF(quizTitle, quizSubject, questions, quizMode, difficulty, false);
               } catch (err) {
                 alert("❌ Gagal membuat PDF: " + err.message);
               }
               setPdfDownloading(false);
             }}
             disabled={pdfDownloading}
-            title="Unduh semua soal + kunci jawaban lengkap sebagai PDF — buat dikirim ke guru pengganti tanpa perlu masuk akun ini"
-            style={{ background: '#0d9488', color: 'white', border: 'none', padding: '8px 14px', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: pdfDownloading ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: 4, opacity: pdfDownloading ? 0.7 : 1 }}
+            title="Unduh naskah soal bersih (TANPA kunci jawaban) siap cetak untuk dibagikan ke siswa"
+            style={{ background: '#334155', color: 'white', border: 'none', padding: '8px 12px', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: pdfDownloading ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: 4, opacity: pdfDownloading ? 0.7 : 1 }}
+          >
+            {pdfDownloading ? <Loader2 size={14} className="spin" /> : <FileText size={14}/>}
+            Cetak Naskah (Siswa)
+          </button>
+          <button
+            onClick={async () => {
+              if (!quizTitle) return alert("❌ Isi dulu judul kuisnya sebelum download.");
+              const hasContent = questions.some(q => q.q.trim() || q.qImage);
+              if (!hasContent) return alert("❌ Belum ada soal untuk didownload.");
+              setPdfDownloading(true);
+              try {
+                await generateQuizAnswerKeyPDF(quizTitle, quizSubject, questions, quizMode, difficulty, true);
+              } catch (err) {
+                alert("❌ Gagal membuat PDF: " + err.message);
+              }
+              setPdfDownloading(false);
+            }}
+            disabled={pdfDownloading}
+            title="Unduh semua soal + kunci jawaban lengkap sebagai PDF — untuk pegangan tentor"
+            style={{ background: '#0d9488', color: 'white', border: 'none', padding: '8px 12px', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: pdfDownloading ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: 4, opacity: pdfDownloading ? 0.7 : 1 }}
           >
             {pdfDownloading ? <Loader2 size={14} className="spin" /> : <Download size={14}/>}
-            {pdfDownloading ? 'Menyiapkan...' : 'Soal + Jawaban (PDF)'}
+            {pdfDownloading ? 'Menyiapkan...' : 'Soal + Kunci (PDF)'}
           </button>
           <button onClick={handlePreviewQuiz} style={{ background: '#8b5cf6', color: 'white', border: 'none', padding: '8px 14px', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}>
             <Eye size={14}/> Preview
@@ -2998,81 +3074,154 @@ const ManageQuiz = () => {
               }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 700, color: '#1e293b' }}>
-                🔓 Kelola Percobaan Siswa
+                📊 Pantau Pengerjaan Siswa (Sudah vs Belum Mengerjakan & Reset)
               </span>
               <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 600 }}>{showAttemptsPanel ? 'Tutup ▲' : 'Buka ▼'}</span>
             </button>
             <p style={{ fontSize: 10, color: '#94a3b8', margin: '6px 2px 0', lineHeight: 1.6 }}>
-              Siswa yang jawabannya sudah tersimpan tapi mau diizinkan mengerjakan ulang dari awal (misal:
-              kuis dibuka lagi, ada kendala teknis, atau salah klik submit) bisa di-<b>reset</b> di sini —
-              tanpa perlu minta bantuan admin buka database.
+              Pantau siapa yang sudah selesai dan siapa yang <b>belum mengerjakan</b> (mis. siswa absen/perlu susulan),
+              salin daftar pengingat WA, atau <b>reset</b> percobaan siswa jika perlu mengulang dari awal.
             </p>
 
-            {showAttemptsPanel && (
+            {showAttemptsPanel && (() => {
+              const sudahSet = new Set(
+                attemptsList.flatMap(a => [
+                  String(a.studentNim || '').toLowerCase().trim(),
+                  String(a.studentName || '').toLowerCase().trim(),
+                ]).filter(Boolean)
+              );
+              const belumList = (selectedStudentsForQuiz || []).filter(st => {
+                const sid = String(st.studentId || st.id || '').toLowerCase().trim();
+                const nama = String(st.nama || '').toLowerCase().trim();
+                return !sudahSet.has(sid) && !sudahSet.has(nama);
+              });
+
+              const salinDaftarBelumWa = () => {
+                const baris = belumList.map((s, i) => `${i + 1}. ${s.nama} (${s.kelasSekolah || '-'})`).join('\n');
+                const teks = `Halo Bapak/Ibu & Adik-adik,\nBerikut daftar siswa yang *belum mengerjakan* latihan "${quizTitle || 'Kuis'}" (${quizSubject || '-'}${targetRombel ? ` · ${targetRombel}` : ''}):\n\n${baris}\n\nSilakan dikerjakan susulan melalui aplikasi Bimbel Gemilang (menu E-Learning → tab Belum Dikerjakan). Terima kasih 🙏`;
+                navigator.clipboard?.writeText(teks);
+                showToast(`📋 Daftar ${belumList.length} siswa belum mengerjakan disalin untuk WA!`);
+              };
+
+              return (
               <div style={{ marginTop: 10 }}>
                 {attemptsLoading ? (
                   <p style={{ fontSize: 11, color: '#94a3b8', textAlign: 'center', padding: 16, margin: 0 }}>
                     <Loader2 size={14} className="spin" style={{ verticalAlign: 'middle', marginRight: 6 }} />
                     Memuat daftar siswa...
                   </p>
-                ) : attemptsList.length === 0 ? (
-                  <p style={{ fontSize: 11, color: '#94a3b8', textAlign: 'center', padding: 16, margin: 0, background: '#f8fafc', borderRadius: 8 }}>
-                    Belum ada siswa yang mengerjakan kuis ini.
-                  </p>
                 ) : (
                   <>
-                    <div style={{ position: 'relative', marginBottom: 8 }}>
-                      <Search size={12} style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
-                      <input
-                        value={attemptSearch}
-                        onChange={e => setAttemptSearch(e.target.value)}
-                        placeholder="Cari nama atau NIM siswa..."
-                        style={{ width: '100%', padding: '8px 10px 8px 28px', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 12, outline: 'none', boxSizing: 'border-box' }}
-                      />
-                    </div>
-                    <div style={{ maxHeight: 280, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: 8 }}>
-                      {filteredAttemptsList.length === 0 ? (
-                        <p style={{ fontSize: 11, color: '#94a3b8', textAlign: 'center', padding: 14, margin: 0 }}>Siswa tidak ditemukan.</p>
-                      ) : (
-                        filteredAttemptsList.map(s => (
-                          <div
-                            key={s.studentNim}
-                            style={{
-                              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
-                              padding: '10px 12px', borderBottom: '1px solid #f1f5f9', fontSize: 12,
-                            }}
-                          >
-                            <div style={{ minWidth: 0 }}>
-                              <div style={{ fontWeight: 700, color: '#1e293b' }}>{s.studentName}</div>
-                              <div style={{ fontSize: 10, color: '#64748b', marginTop: 2 }}>
-                                NIM {s.studentNim} · {s.studentClass} · sudah {s.count}x mengerjakan
-                                {s.bestScore !== null && <> · nilai tertinggi {s.bestScore}</>}
-                              </div>
-                            </div>
+                    {/* RINGKASAN BELUM MENGERJAKAN (KHUSUS TARGET ROMBEL / SISWA) */}
+                    {selectedStudentsForQuiz.length > 0 && (
+                      <div style={{
+                        marginBottom: 12, padding: 12, borderRadius: 10,
+                        background: belumList.length > 0 ? '#fffbeb' : '#ecfdf5',
+                        border: `1px solid ${belumList.length > 0 ? '#fde68a' : '#a7f3d0'}`,
+                      }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                          <div style={{ fontSize: 12, fontWeight: 700, color: belumList.length > 0 ? '#92400e' : '#065f46' }}>
+                            {belumList.length > 0
+                              ? `⏳ Belum Mengerjakan: ${belumList.length} dari ${selectedStudentsForQuiz.length} siswa`
+                              : `✅ Seluruh ${selectedStudentsForQuiz.length} siswa target sudah mengerjakan!`}
+                          </div>
+                          {belumList.length > 0 && (
                             <button
                               type="button"
-                              onClick={() => handleResetAttempt(s)}
-                              disabled={resettingNim === s.studentNim}
+                              onClick={salinDaftarBelumWa}
                               style={{
-                                flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6,
-                                background: resettingNim === s.studentNim ? '#f1f5f9' : '#fee2e2',
-                                color: resettingNim === s.studentNim ? '#94a3b8' : '#dc2626',
-                                border: 'none', borderRadius: 6, padding: '6px 12px',
-                                fontSize: 11, fontWeight: 700, cursor: resettingNim === s.studentNim ? 'default' : 'pointer',
+                                background: '#16a34a', color: '#fff', border: 'none', borderRadius: 6,
+                                padding: '5px 10px', fontSize: 11, fontWeight: 700, cursor: 'pointer',
                               }}
                             >
-                              {resettingNim === s.studentNim
-                                ? <><Loader2 size={12} className="spin" /> Mereset...</>
-                                : <><Unlock size={12} /> Reset</>}
+                              📋 Salin Pengingat WA
                             </button>
+                          )}
+                        </div>
+                        {belumList.length > 0 && (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                            {belumList.map((s) => (
+                              <span
+                                key={s.studentId || s.id}
+                                style={{
+                                  fontSize: 11, fontWeight: 600, color: '#92400e',
+                                  background: '#ffffff', border: '1px solid #fcd34d',
+                                  padding: '3px 9px', borderRadius: 999,
+                                }}
+                              >
+                                {s.nama}
+                              </span>
+                            ))}
                           </div>
-                        ))
-                      )}
+                        )}
+                      </div>
+                    )}
+
+                    {/* DAFTAR SUDAH MENGERJAKAN */}
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>
+                      ✅ Sudah Mengerjakan ({attemptsList.length} siswa)
                     </div>
+                    {attemptsList.length === 0 ? (
+                      <p style={{ fontSize: 11, color: '#94a3b8', textAlign: 'center', padding: 14, margin: 0, background: '#f8fafc', borderRadius: 8 }}>
+                        Belum ada siswa yang mengumpulkan kuis ini.
+                      </p>
+                    ) : (
+                      <>
+                        <div style={{ position: 'relative', marginBottom: 8 }}>
+                          <Search size={12} style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+                          <input
+                            value={attemptSearch}
+                            onChange={e => setAttemptSearch(e.target.value)}
+                            placeholder="Cari nama atau NIM siswa..."
+                            style={{ width: '100%', padding: '8px 10px 8px 28px', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 12, outline: 'none', boxSizing: 'border-box' }}
+                          />
+                        </div>
+                        <div style={{ maxHeight: 280, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: 8 }}>
+                          {filteredAttemptsList.length === 0 ? (
+                            <p style={{ fontSize: 11, color: '#94a3b8', textAlign: 'center', padding: 14, margin: 0 }}>Siswa tidak ditemukan.</p>
+                          ) : (
+                            filteredAttemptsList.map(s => (
+                              <div
+                                key={s.studentNim}
+                                style={{
+                                  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+                                  padding: '10px 12px', borderBottom: '1px solid #f1f5f9', fontSize: 12,
+                                }}
+                              >
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ fontWeight: 700, color: '#1e293b' }}>{s.studentName}</div>
+                                  <div style={{ fontSize: 10, color: '#64748b', marginTop: 2 }}>
+                                    NIM {s.studentNim} · {s.studentClass} · sudah {s.count}x mengerjakan
+                                    {s.bestScore !== null && <> · nilai tertinggi {s.bestScore}</>}
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleResetAttempt(s)}
+                                  disabled={resettingNim === s.studentNim}
+                                  style={{
+                                    flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6,
+                                    background: resettingNim === s.studentNim ? '#f1f5f9' : '#fee2e2',
+                                    color: resettingNim === s.studentNim ? '#94a3b8' : '#dc2626',
+                                    border: 'none', borderRadius: 6, padding: '6px 12px',
+                                    fontSize: 11, fontWeight: 700, cursor: resettingNim === s.studentNim ? 'default' : 'pointer',
+                                  }}
+                                >
+                                  {resettingNim === s.studentNim
+                                    ? <><Loader2 size={12} className="spin" /> Mereset...</>
+                                    : <><Unlock size={12} /> Reset</>}
+                                </button>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </>
+                    )}
                   </>
                 )}
               </div>
-            )}
+              );
+            })()}
           </div>
         )}
       </div>
@@ -3233,16 +3382,52 @@ const ManageQuiz = () => {
           </button>
         </div>
 
-        {publishTarget === 'jadwal' && (
+        {publishTarget === 'jadwal' && (() => {
+          const sourceSchedules = showAllRombelMode ? allSchedules : mySchedules;
+          const qSched = scheduleSearch.trim().toLowerCase();
+          const displayedSchedules = sourceSchedules.filter((sch) => {
+            if (!qSched) return true;
+            const hay = `${sch.title || ''} ${sch.mapelName || ''} ${sch.level || ''} ${sch.teacherName || ''} ${sch.planet || ''} ${sch.dateStr || ''}`.toLowerCase();
+            return hay.includes(qSched);
+          });
+          return (
           <div style={{ marginTop: 10, background: '#f8fafc', padding: 12, borderRadius: 10, border: '1px solid #ccfbf1', marginBottom: 10 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: '#0f766e', marginBottom: 6 }}>
-              📅 Pilih Sesi Jadwal Kelas Anda (Target otomatis terkunci ke siswa di ruangan ini):
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: '#0f766e' }}>
+                📅 Pilih Kelas / Rombel dari Jadwal Admin (mis. 7A, 7B, 9A, 9B):
+              </div>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 600, color: showAllRombelMode ? '#4338ca' : '#475569', background: showAllRombelMode ? '#eef2ff' : '#fff', border: '1px solid #cbd5e1', padding: '4px 10px', borderRadius: 999, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={showAllRombelMode}
+                  onChange={(e) => setShowAllRombelMode(e.target.checked)}
+                />
+                Mode Tentor Pengganti (Semua Rombel Admin · {allSchedules.length})
+              </label>
             </div>
-            {mySchedules.length === 0 ? (
-              <p style={{ margin: 0, fontSize: 11, color: '#64748b' }}>Belum ada jadwal mengajar aktif yang terhubung.</p>
+
+            {sourceSchedules.length > 4 && (
+              <div style={{ position: 'relative', marginBottom: 8 }}>
+                <Search size={12} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+                <input
+                  type="text"
+                  value={scheduleSearch}
+                  onChange={(e) => setScheduleSearch(e.target.value)}
+                  placeholder="Cari rombel, mapel, atau nama tentor (mis. 7A, 9B, IPA)..."
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '7px 10px 7px 28px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 11.5, background: '#fff' }}
+                />
+              </div>
+            )}
+
+            {displayedSchedules.length === 0 ? (
+              <p style={{ margin: 0, fontSize: 11, color: '#64748b' }}>
+                {showAllRombelMode
+                  ? 'Tidak ada jadwal/rombel yang cocok dengan pencarian.'
+                  : 'Belum ada jadwal mengajar milik Anda. Centang "Mode Tentor Pengganti" di atas untuk memilih rombel kelas lain.'}
+              </p>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {mySchedules.map((sch) => {
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 240, overflowY: 'auto' }}>
+                {displayedSchedules.map((sch) => {
                   const isSel = selectedScheduleId === sch.id;
                   const jml = sch.students?.length || 0;
                   return (
@@ -3275,9 +3460,11 @@ const ManageQuiz = () => {
                       <div>
                         <div style={{ fontSize: 12, fontWeight: 700, color: '#1e293b' }}>
                           {sch.title || sch.mapelName || 'Sesi Kelas'}
+                          {sch.level ? <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 600, color: '#0f766e', background: '#f0fdfa', padding: '1px 6px', borderRadius: 6 }}>{sch.level}</span> : null}
                         </div>
                         <div style={{ fontSize: 10, color: '#64748b', marginTop: 2 }}>
-                          {sch.dateStr} • {sch.start}-{sch.end} • {sch.planet || 'Ruang'} • {jml} siswa terdaftar
+                          {sch.dateStr} • {sch.start}-{sch.end} • {sch.planet || 'Ruang'} • {jml} siswa
+                          {showAllRombelMode && sch.teacherName ? ` • Tentor: ${sch.teacherName}` : ''}
                         </div>
                       </div>
                       {isSel && (
@@ -3290,11 +3477,12 @@ const ManageQuiz = () => {
             )}
             {selectedStudentsForQuiz.length > 0 && selectedScheduleId && (
               <div style={{ marginTop: 8, fontSize: 11, color: '#0f766e', fontWeight: 600 }}>
-                👥 {selectedStudentsForQuiz.length} siswa kelas ini otomatis menerima kuis. Siswa kelas/rombel lain TIDAK AKAN menerima kuis ini.
+                👥 {selectedStudentsForQuiz.length} siswa di rombel ini otomatis menerima kuis (termasuk yang hari ini absen bisa kerjakan susulan). Rombel lain TIDAK menerima kuis ini.
               </div>
             )}
           </div>
-        )}
+          );
+        })()}
 
         {refsStatus === 'error' && (
           <div style={{ marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8, fontSize: 11, color: '#ef4444' }}>
