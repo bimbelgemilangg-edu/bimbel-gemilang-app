@@ -1321,7 +1321,7 @@ const StudentModuleView = ({ modulId, onBack, studentData }) => {
             </div>
             <h1 style={{ fontSize: ageTier === 'sd' ? 26 : 22 }}>{renderMath(state.modul?.title)}</h1>
             <div className="cvm">
-              <span><User size={12}/> {state.modul?.authorName||state.modul?.guruName||'Guru'}</span>
+              <span><BookOpen size={12}/> {state.modul?.subject||'Materi'}</span>
               <span><Clock size={12}/> ~{readingMinutes} menit baca</span>
               {studentKelas && <span>🎓 {studentKelas}</span>}
             </div>

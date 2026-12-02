@@ -562,8 +562,6 @@ const ManageMateri = () => {
     { type: 'text', icon: <Type size={16} />, label: 'Teks', sub: 'Tulis materi manual', color: '#3b82f6', bg: '#e0e7ff' },
     { type: 'file', icon: <FileUp size={16} />, label: 'Upload File', sub: 'PDF, Word, Gambar', color: '#10b981', bg: '#dcfce7' },
     { type: 'video', icon: <Video size={16} />, label: 'Tempel Link', sub: 'YouTube, Canva, Google Docs', color: '#ef4444', bg: '#fee2e2' },
-    { type: 'assignment', icon: <Send size={16} />, label: 'Tugas/PR', color: '#f59e0b', bg: '#fef3c7' },
-    { type: 'quiz', icon: <FileQuestion size={16} />, label: 'Kuis', color: '#8b5cf6', bg: '#ede9fe' },
   ];
 
   useEffect(() => {

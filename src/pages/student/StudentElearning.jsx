@@ -33,6 +33,32 @@ const colorForName = (name = '') => {
   return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
 };
 
+const SUBJECT_THEMES = [
+  { match: ['matematika', 'mtk', 'numerasi'], label: 'Matematika', emoji: '📐', color: '#2563eb', bg: '#eff6ff', border: '#bfdbfe' },
+  { match: ['bahasa inggris', 'inggris', 'english', 'big'], label: 'Bahasa Inggris', emoji: '🌐', color: '#4f46e5', bg: '#eef2ff', border: '#c7d2fe' },
+  { match: ['bahasa indonesia', 'indonesia', 'bindo', 'literasi'], label: 'Bahasa Indonesia', emoji: '📖', color: '#dc2626', bg: '#fef2f2', border: '#fecaca' },
+  { match: ['ipas'], label: 'IPAS', emoji: '🔬', color: '#059669', bg: '#ecfdf5', border: '#a7f3d0' },
+  { match: ['ipa', 'ilmu pengetahuan alam', 'sains'], label: 'IPA', emoji: '🔬', color: '#059669', bg: '#ecfdf5', border: '#a7f3d0' },
+  { match: ['ips', 'ilmu pengetahuan sosial'], label: 'IPS', emoji: '🌍', color: '#d97706', bg: '#fffbeb', border: '#fde68a' },
+  { match: ['fisika'], label: 'Fisika', emoji: '⚡', color: '#0284c7', bg: '#f0f9ff', border: '#bae6fd' },
+  { match: ['kimia'], label: 'Kimia', emoji: '🧪', color: '#7c3aed', bg: '#f5f3ff', border: '#ddd6fe' },
+  { match: ['biologi'], label: 'Biologi', emoji: '🧬', color: '#16a34a', bg: '#f0fdf4', border: '#bbf7d0' },
+];
+
+const getSubjectMeta = (rawName = '') => {
+  const clean = String(rawName || '').trim();
+  const lower = clean.toLowerCase();
+  const found = SUBJECT_THEMES.find(t => t.match.some(k => lower.includes(k)));
+  if (found) return found;
+  return {
+    label: clean || 'Materi Umum',
+    emoji: '📚',
+    color: colorForName(clean || 'Umum'),
+    bg: '#f8fafc',
+    border: '#e2e8f0',
+  };
+};
+
 // ============================================================
 // 🔥 FIX BUG BESAR: "siswa sudah didaftarkan mapelnya (enrolledSubjects)
 // tapi tetap kena Akses Ditolak begitu buka modul dari halaman ini"
@@ -98,8 +124,10 @@ const StudentElearning = () => {
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const [showFilters, setShowFilters] = useState(false);
 
-  // ✨ Default berbasis Mapel & Status ('semua') agar siswa tidak bingung saat tentor berganti
-  const [viewGroupMode, setViewGroupMode] = useState('semua'); // 'semua' | 'perGuru'
+  // ✨ E-Learning Berbasis Mata Pelajaran (gaya Kelas Pendampingan, tanpa nama tentor)
+  const [selectedSubject, setSelectedSubject] = useState(null);
+  const [subjectTab, setSubjectTab] = useState('materi'); // 'materi' | 'kuis'
+  const [viewGroupMode, setViewGroupMode] = useState('semua'); // legacy compatibility
   const [selectedGuruId, setSelectedGuruId] = useState(null);
   const [teachersData, setTeachersData] = useState([]);
   
@@ -629,6 +657,56 @@ const StudentElearning = () => {
     return ['all', ...Array.from(mapelSet)];
   }, [modules, viewGroupMode, selectedGuruId]);
 
+  // ============================================================
+  // KELOMPOK MATA PELAJARAN (GAYA KELAS PENDAMPINGAN, TANPA NAMA TENTOR)
+  // ============================================================
+  const subjectGroups = useMemo(() => {
+    const map = {};
+    modules.forEach((m) => {
+      const meta = getSubjectMeta(m.subject || m.kodeMapel || 'Materi Umum');
+      const key = meta.label;
+      if (!map[key]) {
+        map[key] = {
+          key,
+          ...meta,
+          materiList: [],
+          kuisList: [],
+          kuisSelesai: 0,
+          kuisBelum: 0,
+        };
+      }
+      const isKuis = m.type === 'kuis_mandiri' || (m.quizData?.length > 0 && !(m.blocks?.length > 0));
+      if (isKuis) {
+        map[key].kuisList.push(m);
+        if (quizSubmissions[m.id]) map[key].kuisSelesai += 1;
+        else map[key].kuisBelum += 1;
+      } else {
+        map[key].materiList.push(m);
+      }
+    });
+    return Object.values(map).sort(
+      (a, b) => (b.kuisBelum - a.kuisBelum) || ((b.materiList.length + b.kuisList.length) - (a.materiList.length + a.kuisList.length))
+    );
+  }, [modules, quizSubmissions]);
+
+  const activeSubjectGroup = useMemo(
+    () => subjectGroups.find((g) => g.key === selectedSubject) || null,
+    [subjectGroups, selectedSubject]
+  );
+
+  const totalKuisBelum = useMemo(
+    () => subjectGroups.reduce((acc, g) => acc + g.kuisBelum, 0),
+    [subjectGroups]
+  );
+  const totalMateriAll = useMemo(
+    () => subjectGroups.reduce((acc, g) => acc + g.materiList.length, 0),
+    [subjectGroups]
+  );
+  const totalKuisAll = useMemo(
+    () => subjectGroups.reduce((acc, g) => acc + g.kuisList.length, 0),
+    [subjectGroups]
+  );
+
   // ===== HANDLERS =====
   const handleModuleClick = (moduleId) => {
     setSelectedModuleId(moduleId);
@@ -908,7 +986,7 @@ const StudentElearning = () => {
   // ============================================================
   if (selectedModuleId) {
     const selectedModuleData = modules.find(m => m.id === selectedModuleId);
-    const isSelectedQuiz = selectedModuleData?.type === 'kuis_mandiri';
+    const isSelectedQuiz = selectedModuleData?.type === 'kuis_mandiri' || (selectedModuleData?.quizData?.length > 0 && !(selectedModuleData?.blocks?.length > 0));
 
     return (
       <div style={{ width: '100%', padding: isMobile ? 10 : 20, boxSizing: 'border-box' }}>
@@ -922,7 +1000,7 @@ const StudentElearning = () => {
             marginBottom: 16
           }}
         >
-          <ArrowLeft size={16} /> Kembali ke Daftar
+          <ArrowLeft size={16} /> Kembali ke Ruang Belajar
         </button>
         {isSelectedQuiz ? (
           <StudentQuizView
@@ -942,9 +1020,109 @@ const StudentElearning = () => {
   }
 
   // ============================================================
-  // LIST VIEW
+  // LIST VIEW — BERBASIS MATA PELAJARAN (MATERI + LATIHAN TERPISAH)
   // ============================================================
-  const showTeacherGrid = viewGroupMode === 'perGuru' && !selectedGuruId;
+  const renderCleanItemCard = (item, isKuisCard) => {
+    const isQuizDone = !!quizSubmissions[item.id];
+    const quizScore = quizSubmissions[item.id]?.score;
+    const jumlahSoal = item.quizData?.length || item.totalQuestions || 0;
+    const jumlahKonten = item.blocks?.length || 0;
+
+    return (
+      <div
+        key={item.id}
+        onClick={() => handleModuleClick(item.id)}
+        style={{
+          background: '#ffffff',
+          borderRadius: 16,
+          border: isKuisCard && !isQuizDone ? '1.5px solid #c7d2fe' : '1px solid #e2e8f0',
+          padding: 18,
+          cursor: 'pointer',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          gap: 12,
+          boxShadow: '0 2px 8px rgba(15,23,42,0.04)',
+          transition: 'transform 0.15s ease, box-shadow 0.15s ease',
+        }}
+      >
+        <div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 10 }}>
+            <span style={{
+              fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 999,
+              background: isKuisCard ? '#eef2ff' : '#eff6ff',
+              color: isKuisCard ? '#4338ca' : '#1d4ed8',
+              display: 'inline-flex', alignItems: 'center', gap: 4,
+            }}>
+              {isKuisCard ? <><FileQuestion size={11} /> Latihan & Kuis</> : <><BookOpen size={11} /> Materi</>}
+            </span>
+
+            {item.targetRombel && (
+              <span style={{
+                fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 999,
+                background: '#f0fdfa', color: '#0f766e', border: '1px solid #ccfbf1',
+              }}>
+                {item.targetRombel}
+              </span>
+            )}
+
+            {isKuisCard && (
+              isQuizDone ? (
+                <span style={{
+                  fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 999,
+                  background: '#ecfdf5', color: '#059669', marginLeft: 'auto',
+                  display: 'inline-flex', alignItems: 'center', gap: 4,
+                }}>
+                  <CheckCircle size={11} /> Selesai{typeof quizScore === 'number' ? ` · Nilai ${quizScore}` : ''}
+                </span>
+              ) : (
+                <span style={{
+                  fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 999,
+                  background: '#fef3c7', color: '#92400e', marginLeft: 'auto',
+                }}>
+                  ⏳ Belum Dikerjakan
+                </span>
+              )
+            )}
+          </div>
+
+          <h3 style={{ margin: '0 0 6px', fontSize: 15.5, fontWeight: 800, color: '#0f172a', lineHeight: 1.4 }}>
+            {item.title}
+          </h3>
+
+          {item.description && (
+            <p style={{ margin: 0, fontSize: 12.5, color: '#64748b', lineHeight: 1.5 }}>
+              {item.description.length > 110 ? `${item.description.slice(0, 110)}…` : item.description}
+            </p>
+          )}
+        </div>
+
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          paddingTop: 10, borderTop: '1px solid #f1f5f9', gap: 8,
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, color: '#64748b', fontWeight: 600 }}>
+            {isKuisCard ? (
+              <>
+                {jumlahSoal > 0 && <span>📝 {jumlahSoal} soal</span>}
+                {item.timeLimit > 0 && <span><Clock size={12} style={{ verticalAlign: 'middle' }} /> {item.timeLimit} mnt</span>}
+              </>
+            ) : (
+              <span><Layers size={12} style={{ verticalAlign: 'middle' }} /> {jumlahKonten} bagian materi</span>
+            )}
+          </div>
+
+          <span style={{
+            display: 'inline-flex', alignItems: 'center', gap: 4,
+            fontSize: 12.5, fontWeight: 700,
+            color: isKuisCard ? (isQuizDone ? '#059669' : '#4f46e5') : '#2563eb',
+          }}>
+            {isKuisCard ? (isQuizDone ? 'Lihat Hasil' : 'Kerjakan') : 'Pelajari'} <ChevronRight size={15} />
+          </span>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div style={listStyles.container}>
@@ -952,10 +1130,10 @@ const StudentElearning = () => {
       <div style={listStyles.header}>
         <div>
           <h1 style={listStyles.title}>
-            <BookOpen size={28} color="#652D90" /> E-Learning
+            <GraduationCap size={28} color="#4f46e5" /> E-Learning Kelas Reguler
           </h1>
           <p style={listStyles.subtitle}>
-            {studentData.name} • {studentData.program} • 
+            {studentData.name} • {studentData.program} •
             {studentData.kelas ? ` Kelas ${studentData.kelas}` : ' Semua Kelas'}
             {studentData.nim && (
               <span style={listStyles.nimBadge}>
@@ -964,296 +1142,357 @@ const StudentElearning = () => {
             )}
           </p>
         </div>
-        {!showTeacherGrid && (
-          <div style={listStyles.viewToggle}>
-            <button 
-              onClick={() => setViewMode('grid')} 
-              style={{...listStyles.viewBtn, background: viewMode === 'grid' ? '#652D90' : '#f1f5f9', color: viewMode === 'grid' ? 'white' : '#64748b' }}
-            >
-              <Grid3x3 size={16} />
-            </button>
-            <button 
-              onClick={() => setViewMode('list')} 
-              style={{...listStyles.viewBtn, background: viewMode === 'list' ? '#652D90' : '#f1f5f9', color: viewMode === 'list' ? 'white' : '#64748b' }}
-            >
-              <List size={16} />
-            </button>
-          </div>
-        )}
       </div>
 
-      {/* STATS */}
-      <div style={listStyles.statsRow}>
-        <div style={listStyles.statItem}>
-          <span style={listStyles.statValue}>{stats.total}</span>
-          <span style={listStyles.statLabel}>📚 Modul</span>
-        </div>
-        <div style={listStyles.statItem}>
-          <span style={listStyles.statValue}>{stats.tugas}</span>
-          <span style={listStyles.statLabel}>📝 Tugas</span>
-        </div>
-        <div style={listStyles.statItem}>
-          <span style={listStyles.statValue}>{stats.kuis}</span>
-          <span style={listStyles.statLabel}>❓ Kuis</span>
-        </div>
-        <div style={{...listStyles.statItem, background: '#f0fdf4', borderColor: '#bbf7d0'}}>
-          <span style={{...listStyles.statValue, color: '#10b981'}}>
-            {stats.submitted}
-          </span>
-          <span style={listStyles.statLabel}>✅ Selesai</span>
-        </div>
-      </div>
-
-      {/* ✨ TOGGLE MODE TAMPILAN: BERBASIS MAPEL & STATUS (DEFAULT) */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 14 }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-          <button
-            onClick={() => { setViewGroupMode('semua'); setSelectedGuruId(null); setFilterStatus('belum'); }}
-            style={{
-              ...listStyles.groupToggleBtn,
-              background: viewGroupMode === 'semua' && filterStatus === 'belum' ? '#d97706' : '#fef3c7',
-              color: viewGroupMode === 'semua' && filterStatus === 'belum' ? 'white' : '#92400e',
-            }}
-          >
-            ⏳ Belum Dikerjakan ({Math.max(0, modules.length - stats.submitted)})
-          </button>
-          <button
-            onClick={() => { setViewGroupMode('semua'); setSelectedGuruId(null); setFilterStatus('all'); }}
-            style={{
-              ...listStyles.groupToggleBtn,
-              background: viewGroupMode === 'semua' && filterStatus === 'all' ? '#4f46e5' : '#f1f5f9',
-              color: viewGroupMode === 'semua' && filterStatus === 'all' ? 'white' : '#475569',
-            }}
-          >
-            <BookOpen size={14} /> Semua ({modules.length})
-          </button>
-          <button
-            onClick={() => { setViewGroupMode('semua'); setSelectedGuruId(null); setFilterStatus('selesai'); }}
-            style={{
-              ...listStyles.groupToggleBtn,
-              background: viewGroupMode === 'semua' && filterStatus === 'selesai' ? '#059669' : '#ecfdf5',
-              color: viewGroupMode === 'semua' && filterStatus === 'selesai' ? 'white' : '#065f46',
-            }}
-          >
-            <CheckCircle size={14} /> Selesai ({stats.submitted})
-          </button>
-        </div>
-
-        <button
-          onClick={() => { setViewGroupMode(viewGroupMode === 'perGuru' ? 'semua' : 'perGuru'); setSelectedGuruId(null); setFilterStatus('all'); }}
-          style={{
-            ...listStyles.groupToggleBtn,
-            background: viewGroupMode === 'perGuru' ? '#652D90' : '#f8fafc',
-            color: viewGroupMode === 'perGuru' ? 'white' : '#64748b',
-            border: '1px solid #e2e8f0',
-          }}
-        >
-          <Users size={14} /> {viewGroupMode === 'perGuru' ? 'Kembali ke Per Mapel' : 'Lihat Per Guru'}
-        </button>
-      </div>
-
-      {/* CHIPS MAPEL CEPAT (TANPA HARUS CARI NAMA TENTOR) */}
-      {!showTeacherGrid && mapelOptions.length > 2 && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
-          {mapelOptions.map((m) => {
-            const aktif = filterMapel === m;
-            return (
-              <button
-                key={m}
-                onClick={() => setFilterMapel(m)}
-                style={{
-                  padding: '6px 12px',
-                  borderRadius: 999,
-                  border: aktif ? '1.5px solid #4f46e5' : '1px solid #e2e8f0',
-                  background: aktif ? '#eef2ff' : '#ffffff',
-                  color: aktif ? '#4338ca' : '#475569',
-                  fontSize: 12,
-                  fontWeight: aktif ? 700 : 600,
-                  cursor: 'pointer',
-                }}
-              >
-                {m === 'all' ? 'Semua Mapel' : m}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* 🔥 TAMPILAN 1: GRID GURU (default) */}
-      {showTeacherGrid ? (
-        teacherGroups.length === 0 ? (
-          <div style={listStyles.emptyState}>
-            <Users size={56} color="#cbd5e1" />
-            <h3 style={listStyles.emptyTitle}>Belum Ada Guru</h3>
-            <p style={listStyles.emptyDesc}>Belum ada modul yang tersedia untuk kamu saat ini.</p>
-          </div>
-        ) : (
-          <div style={listStyles.teacherGrid}>
-            {teacherGroups.map(t => renderTeacherCard(t))}
-          </div>
-        )
-      ) : (
+      {/* LEVEL 1: BERANDA MATA PELAJARAN */}
+      {!activeSubjectGroup ? (
         <>
-          {/* Header saat lagi di dalam materi 1 guru */}
-          {viewGroupMode === 'perGuru' && selectedTeacher && (
-            <div style={listStyles.teacherHeaderBar}>
-              <button onClick={handleBackToTeachers} style={listStyles.backToTeachersBtn}>
-                <ArrowLeft size={14} /> Semua Guru
-              </button>
-              <div style={listStyles.teacherHeaderInfo}>
-                {selectedTeacher.fotoUrl ? (
-                  <img src={selectedTeacher.fotoUrl} alt={selectedTeacher.nama} style={listStyles.teacherHeaderAvatarImg} />
-                ) : (
-                  <div style={{ ...listStyles.teacherHeaderAvatarPlaceholder, background: colorForName(selectedTeacher.nama) }}>
-                    {selectedTeacher.nama?.charAt(0)?.toUpperCase() || 'G'}
-                  </div>
-                )}
-                <div>
-                  <div style={listStyles.teacherHeaderName}>{selectedTeacher.nama}</div>
-                  <div style={listStyles.teacherHeaderMapel}>{selectedTeacher.mapelList.join(', ') || 'Umum'}</div>
-                </div>
-              </div>
+          {/* RINGKASAN SINGKAT */}
+          <div style={listStyles.statsRow}>
+            <div style={listStyles.statItem}>
+              <span style={listStyles.statValue}>{subjectGroups.length}</span>
+              <span style={listStyles.statLabel}>📚 Mata Pelajaran</span>
             </div>
-          )}
+            <div style={listStyles.statItem}>
+              <span style={listStyles.statValue}>{totalMateriAll}</span>
+              <span style={listStyles.statLabel}>📖 Materi Belajar</span>
+            </div>
+            <div style={listStyles.statItem}>
+              <span style={listStyles.statValue}>{totalKuisAll}</span>
+              <span style={listStyles.statLabel}>📝 Latihan & Kuis</span>
+            </div>
+            <div style={{
+              ...listStyles.statItem,
+              background: totalKuisBelum > 0 ? '#fffbeb' : '#f0fdf4',
+              borderColor: totalKuisBelum > 0 ? '#fde68a' : '#bbf7d0',
+            }}>
+              <span style={{ ...listStyles.statValue, color: totalKuisBelum > 0 ? '#d97706' : '#10b981' }}>
+                {totalKuisBelum}
+              </span>
+              <span style={listStyles.statLabel}>
+                {totalKuisBelum > 0 ? '⏳ Belum Dikerjakan' : '✅ Semua Selesai'}
+              </span>
+            </div>
+          </div>
 
-          {/* FILTER BAR */}
-          <div style={listStyles.filterBar}>
+          {/* PENCARIAN CEPAT */}
+          <div style={{ ...listStyles.filterBar, marginBottom: 18 }}>
             <div style={listStyles.searchBox}>
               <Search size={18} color="#94a3b8" />
-              <input 
-                type="text" 
-                placeholder="Cari judul, mapel, ID guru..." 
-                value={searchTerm} 
-                onChange={e => setSearchTerm(e.target.value)} 
-                style={listStyles.searchInput} 
+              <input
+                type="text"
+                placeholder="Cari materi atau latihan soal (mis. Pythagoras, Narrative, Sel)..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                style={listStyles.searchInput}
               />
               {searchTerm && (
                 <button onClick={() => setSearchTerm('')} style={listStyles.clearBtn}>✕</button>
               )}
             </div>
-            <button 
-              onClick={() => setShowFilters(!showFilters)} 
-              style={{
-                ...listStyles.filterBtn,
-                background: hasActiveFilters ? '#3b82f6' : '#f1f5f9',
-                color: hasActiveFilters ? 'white' : '#64748b'
-              }}
-            >
-              <Filter size={14} /> Filter
-              {hasActiveFilters && <span style={listStyles.filterDot}>●</span>}
-            </button>
-            {hasActiveFilters && (
-              <button onClick={clearFilters} style={listStyles.clearFilterBtn}>
-                <X size={12} /> Reset
-              </button>
-            )}
           </div>
 
-          {/* ADVANCED FILTERS */}
-          {showFilters && (
-            <div style={listStyles.advancedFilters}>
-              <select 
-                value={filterType} 
-                onChange={e => setFilterType(e.target.value)} 
-                style={listStyles.filterSelect}
-              >
-                <option value="all">📚 Semua</option>
-                <option value="modul">📖 Modul</option>
-                <option value="tugas">📝 Tugas</option>
-                <option value="kuis">❓ Kuis</option>
-              </select>
-              <select 
-                value={filterMapel} 
-                onChange={e => setFilterMapel(e.target.value)} 
-                style={listStyles.filterSelect}
-              >
-                <option value="all">📖 Semua Mapel</option>
-                {mapelOptions.filter(s => s !== 'all').map(s => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {/* FILTER INFO */}
-          {hasActiveFilters && (
-            <div style={listStyles.filterInfo}>
-              <span>🔍 {filteredModules.length} modul</span>
-              {filterType !== 'all' && (
-                <span style={listStyles.filterTag}>📋 {filterType}</span>
-              )}
-              {filterMapel !== 'all' && (
-                <span style={listStyles.filterTag}>📖 {filterMapel}</span>
-              )}
-            </div>
-          )}
-
-          {/* CONTENT */}
-          {filteredModules.length === 0 ? (
+          {/* HASIL PENCARIAN LANGSUNG (JIKA MENGETIK) */}
+          {searchTerm.trim() ? (
+            filteredModules.length === 0 ? (
+              <div style={listStyles.emptyState}>
+                <Search size={48} color="#cbd5e1" />
+                <h3 style={listStyles.emptyTitle}>Tidak Ditemukan</h3>
+                <p style={listStyles.emptyDesc}>Coba kata kunci lain atau pilih langsung mata pelajaran di bawah.</p>
+              </div>
+            ) : (
+              <div style={listStyles.grid}>
+                {filteredModules.map((item) => {
+                  const isKuis = item.type === 'kuis_mandiri' || (item.quizData?.length > 0 && !(item.blocks?.length > 0));
+                  return renderCleanItemCard(item, isKuis);
+                })}
+              </div>
+            )
+          ) : subjectGroups.length === 0 ? (
             <div style={listStyles.emptyState}>
               <BookOpen size={56} color="#cbd5e1" />
-              <h3 style={listStyles.emptyTitle}>Tidak Ada Modul</h3>
+              <h3 style={listStyles.emptyTitle}>Belum Ada Materi atau Latihan</h3>
               <p style={listStyles.emptyDesc}>
-                {searchTerm ? 'Coba ubah kata kunci pencarian' : 
-                 `Belum ada modul untuk ${studentData.program}${studentData.kelas ? ` - Kelas ${studentData.kelas}` : ''}`}
+                Materi belajar dan latihan soal untuk kelas {studentData.kelas || 'kamu'} akan muncul otomatis di sini.
               </p>
             </div>
-          ) : viewMode === 'grid' ? (
-            <div style={listStyles.grid}>
-              {filteredModules.map(module => renderModuleCard(module))}
-            </div>
           ) : (
-            <div style={listStyles.list}>
-              {filteredModules.map(module => {
-                const isQuiz = module.type === 'kuis_mandiri';
-                const hasAssignment = module.blocks?.some(b => b.type === 'assignment');
-                const isSubmitted = !!submissions[module.id];
-                const isQuizDone = !!quizSubmissions[module.id];
-                const guruName = module.guruName || module.authorName || module.createdBy || 'Guru';
-                
+            /* GRID KARTU MATA PELAJARAN (TANPA NAMA TENTOR) */
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(280px, 1fr))',
+              gap: 16,
+            }}>
+              {subjectGroups.map((subj) => {
+                const persenKuis = subj.kuisList.length > 0
+                  ? Math.round((subj.kuisSelesai / subj.kuisList.length) * 100)
+                  : 0;
                 return (
-                  <div 
-                    key={module.id} 
-                    onClick={() => handleModuleClick(module.id)} 
-                    style={listStyles.listItem}
+                  <div
+                    key={subj.key}
+                    onClick={() => {
+                      setSelectedSubject(subj.key);
+                      setSubjectTab(subj.kuisBelum > 0 ? 'kuis' : 'materi');
+                      setFilterStatus('all');
+                      setSearchTerm('');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    style={{
+                      background: '#ffffff',
+                      borderRadius: 18,
+                      border: `1.5px solid ${subj.border}`,
+                      padding: 20,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      gap: 14,
+                      boxShadow: '0 4px 14px rgba(15, 23, 42, 0.04)',
+                    }}
                   >
-                    <div style={listStyles.listItemIcon}>
-                      {isQuiz ? <FileQuestion size={20} color="#8b5cf6" /> : <BookOpen size={20} color="#3b82f6" />}
-                    </div>
-                    <div style={listStyles.listItemContent}>
-                      <div style={listStyles.listItemHeader}>
-                        <span style={listStyles.listItemTitle}>{module.title}</span>
-                        {module.kodeMapel && (
-                          <span style={listStyles.listItemTag}><Tag size={8} /> {module.kodeMapel}</span>
-                        )}
-                        {module.guruId && (
-                          <span style={listStyles.listItemTag}><Hash size={8} /> {module.guruId}</span>
-                        )}
-                        {isSubmitted && (
-                          <span style={{...listStyles.listItemTag, background: '#dcfce7', color: '#10b981' }}>
-                            ✅ Tugas
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 14 }}>
+                        <div style={{
+                          width: 48, height: 48, borderRadius: 14,
+                          background: subj.bg, border: `1px solid ${subj.border}`,
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          fontSize: 24,
+                        }}>
+                          {subj.emoji}
+                        </div>
+                        {subj.kuisBelum > 0 ? (
+                          <span style={{
+                            fontSize: 11.5, fontWeight: 700, padding: '4px 10px', borderRadius: 999,
+                            background: '#fef3c7', color: '#92400e', border: '1px solid #fde68a',
+                          }}>
+                            ⏳ {subj.kuisBelum} Latihan Baru
                           </span>
-                        )}
-                        {isQuizDone && (
-                          <span style={{...listStyles.listItemTag, background: '#dcfce7', color: '#10b981' }}>
-                            ✅ Kuis
+                        ) : subj.kuisList.length > 0 ? (
+                          <span style={{
+                            fontSize: 11.5, fontWeight: 700, padding: '4px 10px', borderRadius: 999,
+                            background: '#ecfdf5', color: '#059669', border: '1px solid #a7f3d0',
+                          }}>
+                            ✅ Tuntas
                           </span>
-                        )}
+                        ) : null}
                       </div>
-                      <div style={listStyles.listItemMeta}>
-                        <span>{module.subject || 'Materi'}</span>
-                        <span><User size={10} /> {guruName}</span>
-                        {hasAssignment && <span>📝 Tugas</span>}
-                        {module.blocks?.length > 0 && <span>📄 {module.blocks.length} konten</span>}
+
+                      <h2 style={{ margin: '0 0 6px', fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
+                        {subj.label}
+                      </h2>
+
+                      <div style={{ display: 'flex', gap: 12, fontSize: 12.5, color: '#475569', fontWeight: 600 }}>
+                        <span>📖 {subj.materiList.length} Materi</span>
+                        <span>📝 {subj.kuisList.length} Latihan & Kuis</span>
                       </div>
                     </div>
-                    <ChevronRight size={18} color="#94a3b8" />
+
+                    <div>
+                      {subj.kuisList.length > 0 && (
+                        <div style={{ marginBottom: 12 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: '#64748b', marginBottom: 4 }}>
+                            <span>Progres Latihan</span>
+                            <strong style={{ color: subj.color }}>{subj.kuisSelesai}/{subj.kuisList.length} ({persenKuis}%)</strong>
+                          </div>
+                          <div style={{ height: 6, borderRadius: 999, background: '#f1f5f9', overflow: 'hidden' }}>
+                            <div style={{ width: `${persenKuis}%`, height: '100%', background: subj.color, borderRadius: 999 }} />
+                          </div>
+                        </div>
+                      )}
+
+                      <div style={{
+                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                        paddingTop: 10, borderTop: '1px solid #f1f5f9',
+                        color: subj.color, fontSize: 13, fontWeight: 700,
+                      }}>
+                        <span>Buka Ruang Belajar</span>
+                        <ChevronRight size={16} />
+                      </div>
+                    </div>
                   </div>
                 );
               })}
             </div>
           )}
         </>
+      ) : (
+        /* LEVEL 2: RUANG MATA PELAJARAN (MATERI BELAJAR + LATIHAN & KUIS TERPISAH) */
+        (() => {
+          const q = searchTerm.trim().toLowerCase();
+          const materiTampil = activeSubjectGroup.materiList.filter((m) =>
+            !q || (m.title || '').toLowerCase().includes(q) || (m.description || '').toLowerCase().includes(q)
+          );
+          const kuisTampil = activeSubjectGroup.kuisList.filter((m) => {
+            if (q && !(m.title || '').toLowerCase().includes(q) && !(m.description || '').toLowerCase().includes(q)) {
+              return false;
+            }
+            const done = !!quizSubmissions[m.id];
+            if (filterStatus === 'belum') return !done;
+            if (filterStatus === 'selesai') return done;
+            return true;
+          });
+
+          return (
+            <div>
+              {/* BANNER MAPEL */}
+              <div style={{
+                background: '#ffffff',
+                borderRadius: 18,
+                border: `1.5px solid ${activeSubjectGroup.border}`,
+                padding: isMobile ? 16 : 22,
+                marginBottom: 18,
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 14,
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                  <button
+                    type="button"
+                    onClick={() => { setSelectedSubject(null); setSearchTerm(''); setFilterStatus('all'); }}
+                    style={{
+                      display: 'inline-flex', alignItems: 'center', gap: 6,
+                      padding: '8px 12px', borderRadius: 10, border: '1px solid #e2e8f0',
+                      background: '#f8fafc', color: '#334155', fontSize: 12.5, fontWeight: 700, cursor: 'pointer',
+                    }}
+                  >
+                    <ArrowLeft size={15} /> Semua Mapel
+                  </button>
+                  <div style={{
+                    width: 46, height: 46, borderRadius: 14,
+                    background: activeSubjectGroup.bg, border: `1px solid ${activeSubjectGroup.border}`,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24,
+                  }}>
+                    {activeSubjectGroup.emoji}
+                  </div>
+                  <div>
+                    <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: '#0f172a' }}>
+                      {activeSubjectGroup.label}
+                    </h2>
+                    <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>
+                      {activeSubjectGroup.materiList.length} Materi Belajar · {activeSubjectGroup.kuisList.length} Latihan & Kuis
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2 TAB UTAMA: MATERI BELAJAR vs LATIHAN & KUIS */}
+                <div style={{ display: 'flex', gap: 6, background: '#f1f5f9', padding: 4, borderRadius: 12 }}>
+                  <button
+                    type="button"
+                    onClick={() => setSubjectTab('materi')}
+                    style={{
+                      padding: '9px 16px', borderRadius: 9, border: 'none', cursor: 'pointer',
+                      fontSize: 13, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6,
+                      background: subjectTab === 'materi' ? '#ffffff' : 'transparent',
+                      color: subjectTab === 'materi' ? '#2563eb' : '#64748b',
+                      boxShadow: subjectTab === 'materi' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
+                    }}
+                  >
+                    <BookOpen size={15} /> Materi Belajar ({activeSubjectGroup.materiList.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSubjectTab('kuis')}
+                    style={{
+                      padding: '9px 16px', borderRadius: 9, border: 'none', cursor: 'pointer',
+                      fontSize: 13, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6,
+                      background: subjectTab === 'kuis' ? '#ffffff' : 'transparent',
+                      color: subjectTab === 'kuis' ? '#4f46e5' : '#64748b',
+                      boxShadow: subjectTab === 'kuis' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
+                    }}
+                  >
+                    <FileQuestion size={15} /> Latihan & Kuis ({activeSubjectGroup.kuisList.length})
+                    {activeSubjectGroup.kuisBelum > 0 && (
+                      <span style={{
+                        fontSize: 11, fontWeight: 800, padding: '1px 7px', borderRadius: 999,
+                        background: '#f59e0b', color: '#ffffff',
+                      }}>
+                        {activeSubjectGroup.kuisBelum}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* BAR PENCARIAN + FILTER STATUS (KHUSUS TAB LATIHAN) */}
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 16 }}>
+                <div style={{ ...listStyles.searchBox, flex: '1 1 260px' }}>
+                  <Search size={17} color="#94a3b8" />
+                  <input
+                    type="text"
+                    placeholder={subjectTab === 'materi' ? `Cari materi ${activeSubjectGroup.label}...` : `Cari latihan / kuis ${activeSubjectGroup.label}...`}
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    style={listStyles.searchInput}
+                  />
+                  {searchTerm && (
+                    <button onClick={() => setSearchTerm('')} style={listStyles.clearBtn}>✕</button>
+                  )}
+                </div>
+
+                {subjectTab === 'kuis' && (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {[
+                      { id: 'all', label: `Semua (${activeSubjectGroup.kuisList.length})` },
+                      { id: 'belum', label: `⏳ Belum (${activeSubjectGroup.kuisBelum})` },
+                      { id: 'selesai', label: `✅ Selesai (${activeSubjectGroup.kuisSelesai})` },
+                    ].map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => setFilterStatus(st.id)}
+                        style={{
+                          padding: '7px 12px', borderRadius: 999, fontSize: 12, fontWeight: 700, cursor: 'pointer',
+                          border: filterStatus === st.id ? '1.5px solid #4f46e5' : '1px solid #e2e8f0',
+                          background: filterStatus === st.id ? '#eef2ff' : '#ffffff',
+                          color: filterStatus === st.id ? '#4338ca' : '#475569',
+                        }}
+                      >
+                        {st.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* KONTEN TAB */}
+              {subjectTab === 'materi' ? (
+                materiTampil.length === 0 ? (
+                  <div style={listStyles.emptyState}>
+                    <BookOpen size={48} color="#cbd5e1" />
+                    <h3 style={listStyles.emptyTitle}>Belum Ada Materi {activeSubjectGroup.label}</h3>
+                    <p style={listStyles.emptyDesc}>
+                      Materi belajar akan muncul di sini. Kamu bisa langsung cek tab <strong>Latihan & Kuis</strong> untuk berlatih soal.
+                    </p>
+                  </div>
+                ) : (
+                  <div style={listStyles.grid}>
+                    {materiTampil.map((item) => renderCleanItemCard(item, false))}
+                  </div>
+                )
+              ) : (
+                kuisTampil.length === 0 ? (
+                  <div style={listStyles.emptyState}>
+                    <FileQuestion size={48} color="#cbd5e1" />
+                    <h3 style={listStyles.emptyTitle}>
+                      {filterStatus === 'belum' ? 'Semua Latihan Sudah Dikerjakan!' : `Belum Ada Latihan ${activeSubjectGroup.label}`}
+                    </h3>
+                    <p style={listStyles.emptyDesc}>
+                      {filterStatus === 'belum'
+                        ? 'Hebat! Tidak ada kuis yang tertunda di mata pelajaran ini.'
+                        : 'Latihan soal dari kelasmu akan muncul otomatis di sini.'}
+                    </p>
+                  </div>
+                ) : (
+                  <div style={listStyles.grid}>
+                    {kuisTampil.map((item) => renderCleanItemCard(item, true))}
+                  </div>
+                )
+              )}
+            </div>
+          );
+        })()
       )}
     </div>
   );

@@ -87,8 +87,8 @@ const SidebarSiswa = ({ activeMenu, setActiveMenu, isOpen, setIsOpen }) => {
         // 📅 Try Out Terjadwal: Try out resmi dari tentor / admin (konten disaring sesuai jenjang)
         { id: 'tryout', label: 'Try Out Terjadwal', icon: <Calendar size={18} />, path: '/siswa/tryout', color: '#f59e0b', badge: 'Jadwal' },
         { id: 'latihan-harian', label: 'Latihan Harian', icon: <Flame size={18} />, path: '/siswa/latihan-harian', color: '#dc2626' },
-        // 📖 E-Learning: Materi, kuis mandiri, dan tugas interaktif unggahan tentor/guru
-        { id: 'elearning', label: 'E-Learning (Modul & Kuis)', icon: <BookOpen size={18} />, path: '/siswa/elearning', color: '#652D90', badge: 'Guru' },
+        // 📖 E-Learning Reguler: Ruang belajar per mata pelajaran (Materi Belajar + Latihan & Kuis)
+        { id: 'elearning', label: 'E-Learning Reguler', icon: <BookOpen size={18} />, path: '/siswa/elearning', color: '#4f46e5', badge: 'Mapel' },
         // 📚 Modul Belajar: UTBK untuk Kelas 12 SMA, TKA SMP untuk Kelas 9, TKA SD untuk Kelas 6
         ...((infoTingkat.isKelas12 || infoTingkat.isKelas9 || infoTingkat.isKelas6) ? [{
           id: 'modul',
