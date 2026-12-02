@@ -36,7 +36,7 @@
 
 import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc } from 'firebase/firestore';
+import { collection, query, where, getDocs, getDoc, addDoc, deleteDoc, updateDoc, doc } from 'firebase/firestore';
 import 'katex/dist/katex.min.css';
 import katexCssInline from 'katex/dist/katex.min.css?inline';
 import { db } from '../../firebase';
@@ -138,7 +138,9 @@ export function deteksiProfilGuruMapel(guru) {
   }
 
   let mapelCocok = 'Matematika';
-  if (rawMapel.includes('indonesia') || rawMapel === 'bin' || rawMapel === 'lbin' || rawMapel.includes('bahasa')) {
+  if (rawMapel.includes('matematika') || rawMapel === 'mtk' || rawMapel.includes('numerasi')) {
+    mapelCocok = 'Matematika';
+  } else if (rawMapel.includes('indonesia') || rawMapel === 'bin' || rawMapel === 'lbin' || rawMapel.includes('bahasa')) {
     mapelCocok = 'Bahasa Indonesia';
   } else if (rawMapel.includes('kuantitatif') || rawMapel === 'pk') {
     mapelCocok = 'Pengetahuan Kuantitatif';
@@ -165,6 +167,7 @@ export function deteksiProfilGuruMapel(guru) {
     jenjangCocok,
     mapelCocok,
     namaGuru,
+    fotoUrl: g.fotoUrl || g.photoUrl || g.photoURL || g.foto || '',
     mapelAsli: g.mapel || g.mataPelajaran || mapelCocok,
     idGuru: g.guruId || g.id || 'tentor_gemilang',
   };
@@ -671,6 +674,31 @@ export default function CetakPaketLatihan() {
   const [modePaketSoalBerbeda, setModePaketSoalBerbeda] = useState({ aktif: false, putaranKe: 2, babTarget: '' });
   const [sedangBukaUlangPutaran, setSedangBukaUlangPutaran] = useState(false);
   const [sisiCetakTerbitan, setSisiCetakTerbitan] = useState(2); // 2 = 2 sisi (2 kolom hemat kertas), 1 = 1 sisi (1 kolom lebar)
+  const [fotoGuruLive, setFotoGuruLive] = useState(() => profilTerdeteksi.fotoUrl || '');
+  const sudahAutoSinkronMapelRef = useRef(false);
+
+  // Tarik foto asli guru dari Firestore `teachers/{docId}` jika belum ada di cache login lokal
+  useEffect(() => {
+    const docIdGuru = profilGuruLogin?.id || '';
+    if (fotoGuruLive || !docIdGuru) return;
+    let aktif = true;
+    getDoc(doc(db, 'teachers', docIdGuru))
+      .then((snap) => {
+        if (!aktif || !snap.exists()) return;
+        const f = snap.data()?.fotoUrl || snap.data()?.photoUrl || '';
+        if (f) {
+          setFotoGuruLive(f);
+          try {
+            const cur = JSON.parse(localStorage.getItem('teacherData') || '{}');
+            if (cur && cur.id === docIdGuru) {
+              localStorage.setItem('teacherData', JSON.stringify({ ...cur, fotoUrl: f }));
+            }
+          } catch {}
+        }
+      })
+      .catch(() => {});
+    return () => { aktif = false; };
+  }, [profilGuruLogin, fotoGuruLive]);
 
   const idGuruKey = useMemo(() => {
     const idt = bacaIdentitasGuru();
@@ -858,6 +886,25 @@ export default function CetakPaketLatihan() {
       mapelAktif,
     });
   }, [daftarTerbitanGabungan, profilGuruLogin, identitasGuruLogin, mapelAktif]);
+
+  // Auto-sinkron mapelAktif SEKALI ke mapel paket aktif milik tentor sendiri
+  // (misal Delfi dulu terdaftar IPA di data admin lama, namun kini menerbitkan Matematika TKA SMP ->
+  // langsung arahkan ke Matematika agar 16/18 nilai siswanya langsung muncul tanpa kosong 0/17!)
+  useEffect(() => {
+    if (sudahAutoSinkronMapelRef.current || daftarTerbitanSaya.length === 0) return;
+    const normM = (v) => String(v || '').trim().toLowerCase();
+    const cocokSekarang = daftarTerbitanSaya.some((p) => {
+      const pm = normM(p.mapel || p.subtes);
+      const ma = normM(mapelAktif);
+      return pm && ma && (pm.includes(ma) || ma.includes(pm));
+    });
+    if (!cocokSekarang) {
+      const pktUtama = daftarTerbitanSaya[0];
+      if (pktUtama?.mapel) setMapelAktif(pktUtama.mapel);
+      if (pktUtama?.jenjang) setJenjangAktif(pktUtama.jenjang);
+    }
+    sudahAutoSinkronMapelRef.current = true;
+  }, [daftarTerbitanSaya, mapelAktif]);
 
   const dataSiswaReal = useMemo(() => {
     return gabungHasilPendampinganDenganRoster({
@@ -1811,7 +1858,13 @@ export default function CetakPaketLatihan() {
       {isJalurPendampingan ? (
         <HeaderMenuGuruTka
           namaGuru={profilTerdeteksi.namaGuru}
+          fotoGuru={fotoGuruLive || profilTerdeteksi.fotoUrl}
           mapelAktif={mapelAktif || profilTerdeteksi.mapelAsli || 'Matematika'}
+          opsiMapelTka={daftarMapel}
+          onUbahMapel={(mBaru) => {
+            sudahAutoSinkronMapelRef.current = true;
+            setMapelAktif(mBaru);
+          }}
           jenjangAktif={jenjangAktif || 'SMP'}
           tabAktif={langkah === 2 ? 'bank' : sumber}
           onPilihTab={(tab) => {
@@ -1900,6 +1953,7 @@ export default function CetakPaketLatihan() {
       {isJalurPendampingan && sumber === 'beranda' && (
         <DashboardGuruTkaView
           namaGuru={profilTerdeteksi.namaGuru}
+          fotoGuru={fotoGuruLive || profilTerdeteksi.fotoUrl}
           mapelAktif={mapelAktif || profilTerdeteksi.mapelAsli || 'Matematika'}
           jenjangAktif={jenjangAktif || 'SMP'}
           daftarTerbitanSaya={daftarTerbitanSaya}

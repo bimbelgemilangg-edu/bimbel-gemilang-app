@@ -955,28 +955,26 @@ export function saringTerbitanUntukTentor(daftarTerbitan = [], { dataGuru = null
   return list.filter((p) => {
     if (!p) return false;
 
-    // 1. Cek isolasi bidang studi (mis. guru Matematika tidak melihat paket Bahasa Indonesia)
-    const mapelPkt = deteksiKunciMapel(`${p.mapel || ''} ${p.subtes || ''} ${p.judul || ''}`, p.subtesKode || '');
-    if (mapelAmpu.length > 0 && mapelPkt && !mapelAmpu.includes(mapelPkt)) {
-      return false;
-    }
-
-    // 2. Cek isolasi kepemilikan tentor (upload tentor lain disembunyikan)
     const pTentorId = String(p.tentorId || '').trim();
     const pTentorNama = normalisasiNama(p.tentorNama || '');
+    const mapelPkt = deteksiKunciMapel(`${p.mapel || ''} ${p.subtes || ''} ${p.judul || ''}`, p.subtesKode || '');
 
-    if (pTentorId) {
-      if (idSet.has(pTentorId)) return true;
-      // Fallback bila ID lama berbeda format (mis. docId vs GURU-xxx) tetapi nama persis sama
-      if (namaGuruNorm && pTentorNama && pTentorNama === namaGuruNorm) return true;
+    // 1. PRIORITAS UTAMA: Kepemilikan tentor.
+    // Paket yang memang diupload tentor login (berdasarkan tentorId atau tentorNama)
+    // WAJIB selalu tampil untuk dirinya sendiri — meskipun di data admin lama field
+    // `teachers.mapel` miliknya masih tercatat mapel lain (mis. IPA saat kini mengampu MTK TKA).
+    const milikSendiriById = Boolean(pTentorId && idSet.has(pTentorId));
+    const milikSendiriByNama = Boolean(pTentorNama && namaGuruNorm && pTentorNama === namaGuruNorm);
+    if (milikSendiriById || milikSendiriByNama) {
+      return true;
+    }
+
+    // 2. Paket yang jelas milik tentor lain (punya tentorId atau tentorNama berbeda) WAJIB disembunyikan
+    if (pTentorId || pTentorNama) {
       return false;
     }
 
-    if (pTentorNama && namaGuruNorm) {
-      return pTentorNama === namaGuruNorm;
-    }
-
-    // Paket legacy tanpa tentorId & tanpa tentorNama: tampilkan hanya jika mapel cocok dengan bidang studi tentor
+    // 3. Paket legacy tanpa tentorId & tanpa tentorNama: tampilkan hanya jika cocok bidang studi
     if (mapelAmpu.length > 0) {
       return !mapelPkt || mapelAmpu.includes(mapelPkt);
     }

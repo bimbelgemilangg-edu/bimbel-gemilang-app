@@ -1,5 +1,7 @@
 // src/pages/teacher/TeacherLayout.jsx
 import React, { useState, useEffect } from 'react';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '../../firebase';
 import SidebarGuru from '../../components/SidebarGuru';
 
 const TeacherLayout = ({ children }) => { // ← PAKAI children, BUKAN Outlet
@@ -15,7 +17,7 @@ const TeacherLayout = ({ children }) => { // ← PAKAI children, BUKAN Outlet
   // Lazy initializer, bukan effect: membaca localStorage tidak butuh siklus
   // render tambahan, dan setState sinkron di dalam effect ditolak aturan
   // react-hooks/set-state-in-effect.
-  const [guru] = useState(() => {
+  const [guru, setGuru] = useState(() => {
     const stored = localStorage.getItem('teacherData');
     if (!stored) return null;
     try {
@@ -25,6 +27,29 @@ const TeacherLayout = ({ children }) => { // ← PAKAI children, BUKAN Outlet
       return null;
     }
   });
+  const [fotoGagal, setFotoGagal] = useState(false);
+
+  // Tarik foto asli guru dari Firestore `teachers/{id}` bila belum tersimpan di cache login lokal
+  useEffect(() => {
+    if (!guru?.id || guru?.fotoUrl) return;
+    let aktif = true;
+    getDoc(doc(db, 'teachers', guru.id))
+      .then((snap) => {
+        if (!aktif || !snap.exists()) return;
+        const f = snap.data()?.fotoUrl || snap.data()?.photoUrl || '';
+        if (f) {
+          setGuru((prev) => {
+            const updated = prev ? { ...prev, fotoUrl: f } : prev;
+            try {
+              if (updated) localStorage.setItem('teacherData', JSON.stringify(updated));
+            } catch {}
+            return updated;
+          });
+        }
+      })
+      .catch(() => {});
+    return () => { aktif = false; };
+  }, [guru?.id, guru?.fotoUrl]);
 
   return (
     <div style={{ display: 'flex', minHeight: '100vh', width: '100%', background: '#f8fafc' }}>
@@ -60,21 +85,37 @@ const TeacherLayout = ({ children }) => { // ← PAKAI children, BUKAN Outlet
               Bimbel Gemilang - Portal Akademik
             </small>
           </div>
-          <div style={{
-            width: 34,
-            height: 34,
-            background: '#3498db',
-            borderRadius: '50%',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontWeight: 'bold',
-            color: 'white',
-            fontSize: 13,
-            flexShrink: 0
-          }}>
-            {guru?.nama?.charAt(0) || 'G'}
-          </div>
+          {guru?.fotoUrl && !fotoGagal ? (
+            <img
+              src={guru.fotoUrl}
+              alt={guru?.nama || 'Pengajar'}
+              onError={() => setFotoGagal(true)}
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: '50%',
+                objectFit: 'cover',
+                flexShrink: 0,
+                border: '2px solid #e2e8f0',
+              }}
+            />
+          ) : (
+            <div style={{
+              width: 34,
+              height: 34,
+              background: '#3498db',
+              borderRadius: '50%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontWeight: 'bold',
+              color: 'white',
+              fontSize: 13,
+              flexShrink: 0
+            }}>
+              {guru?.nama?.charAt(0) || 'G'}
+            </div>
+          )}
         </header>
         <div style={{
           padding: isMobile ? '8px 8px 28px' : 20,

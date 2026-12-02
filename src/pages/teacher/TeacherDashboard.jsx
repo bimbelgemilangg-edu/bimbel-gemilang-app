@@ -954,10 +954,18 @@ const TeacherDashboard = () => {
           <button
             type="button"
             onClick={() => navigate('/guru/profile')}
-            style={styles.avatar}
+            style={{ ...styles.avatar, overflow: 'hidden', padding: 0 }}
             aria-label={`Profil ${guru?.nama || 'guru'}`}
           >
-            {getInitials(guru?.nama)}
+            {guru?.fotoUrl ? (
+              <img
+                src={guru.fotoUrl}
+                alt={guru?.nama || 'Guru'}
+                style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }}
+              />
+            ) : (
+              getInitials(guru?.nama)
+            )}
           </button>
           <button type="button" onClick={handleLogout} style={styles.logoutBtn} aria-label="Keluar">
             <LogOut size={16} />

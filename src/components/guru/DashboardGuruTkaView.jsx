@@ -141,7 +141,10 @@ function DonutKetuntasanSvg({ ringkasan }) {
  */
 export function HeaderMenuGuruTka({
   namaGuru = 'Tentor Gemilang',
+  fotoGuru = '',
   mapelAktif = 'Matematika',
+  opsiMapelTka = [],
+  onUbahMapel,
   jenjangAktif = 'SMP',
   tabAktif = 'beranda',
   onPilihTab,
@@ -153,6 +156,9 @@ export function HeaderMenuGuruTka({
   onBukaAstro,
 }) {
   const labelKelas = labelKelasUjianAkhir(jenjangAktif);
+  const daftarOpsiMapel = Array.isArray(opsiMapelTka) && opsiMapelTka.length > 0
+    ? opsiMapelTka
+    : ['Matematika', 'Bahasa Indonesia', 'IPA', 'Bahasa Inggris'];
 
   const menuTabs = [
     {
@@ -226,10 +232,37 @@ export function HeaderMenuGuruTka({
           >
             <span>{sapaanWaktu()}, {namaGuru} 👋</span>
           </h2>
-          <div style={{ fontSize: 12.5, color: '#6b6a65', marginTop: 3, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ fontSize: 12.5, color: '#6b6a65', marginTop: 4, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span>Portal Kelas Pendampingan TKA</span>
             <span>•</span>
-            <span style={{ fontWeight: 800, color: '#0f766e' }}>Bidang Studi: {mapelAktif}</span>
+            {typeof onUbahMapel === 'function' ? (
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 800, color: '#0f766e' }}>
+                <span>Mapel:</span>
+                <select
+                  value={mapelAktif}
+                  onChange={(e) => onUbahMapel(e.target.value)}
+                  style={{
+                    background: '#ffffff',
+                    border: '1.5px solid #2dd4bf',
+                    borderRadius: 99,
+                    padding: '2px 10px',
+                    fontSize: 12,
+                    fontWeight: 800,
+                    color: '#0f766e',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {!daftarOpsiMapel.includes(mapelAktif) && (
+                    <option value={mapelAktif}>{mapelAktif}</option>
+                  )}
+                  {daftarOpsiMapel.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <span style={{ fontWeight: 800, color: '#0f766e' }}>Bidang Studi: {mapelAktif}</span>
+            )}
             <span>•</span>
             <span>{labelKelas}</span>
             <span
@@ -381,6 +414,7 @@ export function HeaderMenuGuruTka({
  */
 export default function DashboardGuruTkaView({
   namaGuru = 'Tentor Gemilang',
+  fotoGuru = '',
   mapelAktif = 'Matematika',
   jenjangAktif = 'SMP',
   daftarTerbitanSaya = [],
@@ -399,6 +433,11 @@ export default function DashboardGuruTkaView({
   onTelaahPaket,
 }) {
   const [isSemput, setIsSempit] = useState(() => (typeof window !== 'undefined' ? window.innerWidth <= 980 : false));
+  const [fotoGagal, setFotoGagal] = useState(false);
+
+  useEffect(() => {
+    setFotoGagal(false);
+  }, [fotoGuru]);
 
   useEffect(() => {
     const onResize = () => setIsSempit(window.innerWidth <= 980);
@@ -914,24 +953,42 @@ export default function DashboardGuruTkaView({
             border: '1px solid #eae8df',
           }}
         >
-          <div
-            style={{
-              width: 60,
-              height: 60,
-              borderRadius: '50%',
-              background: 'linear-gradient(135deg, #0d9488 0%, #6366f1 100%)',
-              color: '#ffffff',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: 21,
-              fontWeight: 900,
-              margin: '0 auto 10px',
-              boxShadow: '0 6px 16px rgba(13, 148, 136, 0.25)',
-            }}
-          >
-            {inisialNama(namaGuru)}
-          </div>
+          {fotoGuru && !fotoGagal ? (
+            <img
+              src={fotoGuru}
+              alt={namaGuru}
+              onError={() => setFotoGagal(true)}
+              style={{
+                width: 68,
+                height: 68,
+                borderRadius: '50%',
+                objectFit: 'cover',
+                display: 'block',
+                margin: '0 auto 10px',
+                border: '3px solid #ffffff',
+                boxShadow: '0 6px 16px rgba(15, 23, 42, 0.16)',
+              }}
+            />
+          ) : (
+            <div
+              style={{
+                width: 64,
+                height: 64,
+                borderRadius: '50%',
+                background: 'linear-gradient(135deg, #0d9488 0%, #6366f1 100%)',
+                color: '#ffffff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 21,
+                fontWeight: 900,
+                margin: '0 auto 10px',
+                boxShadow: '0 6px 16px rgba(13, 148, 136, 0.25)',
+              }}
+            >
+              {inisialNama(namaGuru)}
+            </div>
+          )}
           <div style={{ fontSize: 15, fontWeight: 900, color: '#141413' }}>{namaGuru}</div>
           <div style={{ fontSize: 11.5, color: '#6b6a65', marginTop: 2 }}>
             Tentor {mapelAktif} · {jenjangAktif}
