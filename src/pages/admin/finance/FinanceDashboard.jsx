@@ -4,6 +4,7 @@ import { db } from '../../../firebase';
 import { saldoKasAdmin, statusPlafon, PLAFON_DEFAULT } from '../../../utils/keuanganAudit';
 import { isAkunTrial } from '../../../utils/akunTrialUtils';
 import { bersihkanAkunTrialKadaluarsa } from '../../../utils/bersihkanAkunTrial';
+import { isKeringananAktif } from '../../../utils/statusAkunSiswa';
 import { collection, query, onSnapshot, getDocs, where , doc, getDoc} from "firebase/firestore";
 import { 
   Eye, EyeOff, TrendingUp, TrendingDown,
@@ -251,6 +252,8 @@ const FinanceDashboard = () => {
                 tanggalSelesai: d.tanggalSelesai,
                 diffDays: diffDaysExpiry,
                 sudahHabis: diffDaysExpiry < 0,
+                keringananAktif: isKeringananAktif(d),
+                keringananSampai: d.keringananSampai || '',
                 // 🔥 BARU: dibawa juga buat tombol "Kirim WA" -- field ini
                 // sama yang dipakai di AddStudent.jsx (`noHp`, sudah
                 // dinormalisasi ke format 628xxx saat pendaftaran).
@@ -538,6 +541,15 @@ const FinanceDashboard = () => {
                 <div>
                   <strong>{s.nama}</strong>
                   <span style={{fontSize: 10, color: '#94a3b8', marginLeft: 8}}>{s.studentId}</span>
+                  {s.keringananAktif && s.keringananSampai && (
+                    <span style={{
+                      marginLeft: 8, fontSize: 10.5, fontWeight: 800,
+                      background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d',
+                      padding: '2px 7px', borderRadius: 999,
+                    }}>
+                      🛡️ Janji Bayar s.d. {s.keringananSampai}
+                    </span>
+                  )}
                 </div>
                 <div style={{display: 'flex', alignItems: 'center', gap: 10}}>
                   <span style={{fontWeight: 'bold', color: s.sudahHabis ? '#ef4444' : '#f59e0b', fontSize: 12}}>
@@ -583,6 +595,15 @@ const FinanceDashboard = () => {
                 <div>
                   <strong>{s.nama}</strong>
                   <span style={{fontSize: 10, color: '#94a3b8', marginLeft: 8}}>{s.studentId}</span>
+                  {s.keringananAktif && s.keringananSampai && (
+                    <span style={{
+                      marginLeft: 8, fontSize: 10.5, fontWeight: 800,
+                      background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d',
+                      padding: '2px 7px', borderRadius: 999,
+                    }}>
+                      🛡️ Janji Bayar s.d. {s.keringananSampai}
+                    </span>
+                  )}
                 </div>
                 <div style={{display: 'flex', alignItems: 'center', gap: 10}}>
                   <span style={{fontWeight: 'bold', color: '#ef4444', fontSize: 12}}>Menunggu Pembayaran</span>

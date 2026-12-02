@@ -133,11 +133,16 @@ const StudentFinance = () => {
     // dicatat terstruktur di finance_logs supaya pembalikan transaksi
     // (TransactionHistory) tetap akurat.
     bonusBulan: 0,
+    modeMulai: 'otomatis', // 'otomatis' | 'mulai_baru' | 'sambung_lama'
+    tanggalMulaiManual: tanggalLokalHariIni(),
+    abaikanSisaLama: false,
     metodeBayar: 'Tunai',
     tenor: 1,
     tanggalCicilan1: tanggalLokalHariIni(),
     customDueDates: []
   });
+  // Tab modal terpadu Kelola Paket ('perpanjang' | 'upgrade')
+  const [tabKelolaPaket, setTabKelolaPaket] = useState('perpanjang');
   
   // 🔥 Harga paket (di-cache)
   const [hargaPaket, setHargaPaket] = useState(0);
@@ -183,6 +188,7 @@ const StudentFinance = () => {
     paketId: '',
     paketNama: '',
     durasiBulan: 6,
+    tanggalMulai: tanggalLokalHariIni(),
     hargaPaketBaru: 1800000,
     metodeBayar: 'Cicilan',
     tenorCicilan: 3,
@@ -396,6 +402,8 @@ const StudentFinance = () => {
     bulanBonus: perpanjangData.bonusBulan,
     tanggalSelesaiLama: student?.tanggalSelesai || '',
     tanggalAcuan: tanggalLokalHariIni(),
+    modeMulai: perpanjangData.modeMulai || 'otomatis',
+    tanggalMulaiManual: perpanjangData.tanggalMulaiManual || tanggalLokalHariIni(),
   });
 
   const hitungTotalPerpanjangan = () => {
@@ -836,13 +844,17 @@ const StudentFinance = () => {
   };
 
   // === KERINGANAN / JANJI BAYAR (AKSES BELAJAR SEMENTARA TANPA UBAH KEUANGAN) ===
+  const hitungTanggalPlusHari = (jumlahHari) => {
+    const dt = new Date();
+    dt.setDate(dt.getDate() + jumlahHari);
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const d = String(dt.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  };
+
   const openKeringananModal = () => {
-    const defaultDate = new Date();
-    defaultDate.setDate(defaultDate.getDate() + 7);
-    const y = defaultDate.getFullYear();
-    const m = String(defaultDate.getMonth() + 1).padStart(2, '0');
-    const d = String(defaultDate.getDate()).padStart(2, '0');
-    setKeringananSampai(student?.keringananSampai || `${y}-${m}-${d}`);
+    setKeringananSampai(student?.keringananSampai || hitungTanggalPlusHari(5));
     setKeringananAlasan(student?.keringananAlasan || '');
     setShowKeringananModal(true);
   };
@@ -996,26 +1008,22 @@ const StudentFinance = () => {
         ? await ambilNomorKwitansiBerikutnya(new Date(`${today}T00:00:00`))
         : '';
 
-      // 1. Hitung tanggal selesai baru — MAJU SEJUMLAH BULAN TOTAL
-      // (bayar + bonus promo) via util murni (clamp akhir bulan: 31 Okt
-      // + 1 bln = 30 Nov, bukan meluber). setMonth mentah + toISOString
-      // lama juga rawan geser zona waktu.
+      // 1. Tanggal mulai & selesai baru — SELALU SINKRON 100% dari rencanaPaketPromo
+      // (mode 'mulai_baru' untuk siswa lanjut setelah off/cuti, 'sambung_lama' jika sambung periode).
+      const newMulaiStr = rencana.tanggalMulaiBaru || today;
       const newSelesaiStr = rencana.tanggalSelesaiBaru || today;
 
       // 2. Hitung nilai baru buat students
       // 🔥 FIX SIKLUS PAKET BERJALAN (2026-11-16):
       // Kartu tagihan siswa mencerminkan PAKET BERJALAN, bukan akumulasi investasi seumur hidup.
-      // Sisa tagihan lama yang belum lunas (bila ada) tetap dibawa sebagai kewajiban.
-      const sisaTagihanLama = Math.max(0, (parseInt(student.totalTagihan || 0)) - (parseInt(student.totalBayar || 0)));
+      // Sisa tagihan lama yang belum lunas (bila ada) tetap dibawa kecuali admin mencentang tutup/putihkan masa off.
+      const sisaTagihanLama = perpanjangData.abaikanSisaLama
+        ? 0
+        : Math.max(0, (parseInt(student.totalTagihan || 0)) - (parseInt(student.totalBayar || 0)));
       const newTotalTagihan = totalPerpanjangan + sisaTagihanLama;
       const newTotalBayar = (perpanjangData.metodeBayar === 'Tunai' || perpanjangData.metodeBayar === 'Transfer')
         ? totalPerpanjangan
         : 0;
-
-      // Tanggal mulai siklus paket baru
-      const newMulaiStr = (student.tanggalSelesai && student.tanggalSelesai >= today)
-        ? student.tanggalSelesai
-        : today;
 
       const batch = writeBatch(db);
 
@@ -1295,13 +1303,32 @@ const StudentFinance = () => {
     return found ? found.price : (hargaPaket || 300000);
   };
 
-  const openUpgradeModal = () => {
+  const openKelolaPaketModal = (tabAwal = 'perpanjang') => {
+    const today = tanggalLokalHariIni();
+    const selesaiLama = String(student?.tanggalSelesai || '').slice(0, 10);
+    const sudahHabis = Boolean(selesaiLama && selesaiLama < today);
+
+    // Siapkan state Tab 1: Perpanjang / Lanjut Setelah Off
+    setPerpanjangData({
+      durasiTambah: 0,
+      bonusBulan: 0,
+      modeMulai: sudahHabis ? 'mulai_baru' : 'sambung_lama',
+      tanggalMulaiManual: today,
+      abaikanSisaLama: false,
+      metodeBayar: 'Tunai',
+      tenor: 1,
+      tanggalCicilan1: today,
+      customDueDates: []
+    });
+    setPerpanjangRef('');
+    setPerpanjangBukti(null);
+
+    // Siapkan state Tab 2: Ganti / Upgrade Paket (Kredit Uang Lama)
     const pkgs = getDaftarPaketUpgrade();
     const currentPkg = pkgs.find(p => p.id === student?.paket) || pkgs[0] || null;
     const durasiAwal = 6;
     const hargaBulanan = currentPkg?.price || hargaPaket || 300000;
     const totalHargaDefault = hargaBulanan * durasiAwal;
-    const today = tanggalLokalHariIni();
     const defaultTenor = 3;
     const dates = [];
     for (let i = 1; i <= defaultTenor; i++) {
@@ -1312,6 +1339,7 @@ const StudentFinance = () => {
       paketId: currentPkg?.id || student?.paket || '',
       paketNama: currentPkg?.name || student?.paketNama || '',
       durasiBulan: durasiAwal,
+      tanggalMulai: sudahHabis ? today : (student?.tanggalMulai || today),
       hargaPaketBaru: totalHargaDefault,
       metodeBayar: 'Cicilan',
       tenorCicilan: defaultTenor,
@@ -1322,8 +1350,11 @@ const StudentFinance = () => {
       customDueDates: dates
     });
     setUpgradeBukti(null);
-    setShowUpgradeModal(true);
+    setTabKelolaPaket(tabAwal);
+    setShowPerpanjangModal(true);
   };
+
+  const openUpgradeModal = () => openKelolaPaketModal('upgrade');
 
   const handleSimpanUpgrade = async (e) => {
     e.preventDefault();
@@ -1346,7 +1377,7 @@ const StudentFinance = () => {
     try {
       const today = tanggalLokalHariIni();
       const kodeUnik = student?.studentId || id;
-      const tglMulai = student?.tanggalMulai || today;
+      const tglMulai = upgradeData.tanggalMulai || student?.tanggalMulai || today;
       const tglSelesaiBaru = tambahBulanKeTanggal(tglMulai, durasi);
 
       let buktiUrl = '';
@@ -1504,6 +1535,7 @@ const StudentFinance = () => {
 
       showAlert(`🎉 Paket berhasil di-upgrade ke ${durasi} Bulan! Data siswa & cicilan telah sinkron.`);
       setShowUpgradeModal(false);
+      setShowPerpanjangModal(false);
       setUpgradeBukti(null);
       fetchData();
     } catch (err) {
@@ -2100,53 +2132,28 @@ const StudentFinance = () => {
                 </button>
               )}
 
-              {/* 2. Tombol Ganti / Upgrade Paket (Untuk kasus Kanita dll: 1 bln -> 6 bln, ubah ke cicilan, dll) */}
+              {/* 2. Tombol Terpadu: Perpanjang, Lanjut Setelah Off, atau Ganti/Upgrade Paket */}
               <button
                 type="button"
-                onClick={openUpgradeModal}
+                onClick={() => openKelolaPaketModal('perpanjang')}
                 style={{
                   width: '100%',
-                  padding: '12px 14px',
-                  background: 'linear-gradient(135deg, #2563eb, #1d4ed8)',
+                  padding: '13px 14px',
+                  background: 'linear-gradient(135deg, #2563eb, #6d28d9)',
                   color: 'white',
                   border: 'none',
                   borderRadius: 10,
                   fontWeight: 'bold',
-                  fontSize: 13,
+                  fontSize: 13.5,
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: 8,
-                  boxShadow: '0 3px 10px rgba(37,99,235,0.25)'
+                  boxShadow: '0 4px 12px rgba(79,70,229,0.28)'
                 }}
               >
-                <RefreshCw size={16} /> 🔄 Ganti / Upgrade Paket Siswa
-              </button>
-
-              {/* 3. Tombol Perpanjang Masa Paket (Tambah durasi ke depan) */}
-              <button
-                type="button"
-                onClick={() => {
-                  setPerpanjangData({
-                    durasiTambah: 0,
-                    metodeBayar: 'Tunai',
-                    tenor: 1,
-                    tanggalCicilan1: tanggalLokalHariIni(),
-                    customDueDates: []
-                  });
-                  setPerpanjangRef('');
-                  setPerpanjangBukti(null);
-                  setShowPerpanjangModal(true);
-                }}
-                style={{
-                  ...styles.btnPerpanjang,
-                  marginTop: 0,
-                  background: 'linear-gradient(135deg, #7c3aed, #6d28d9)',
-                  boxShadow: '0 3px 10px rgba(124,58,237,0.2)'
-                }}
-              >
-                <Calendar size={16} /> 📅 Perpanjang Masa Paket (Tambah Durasi)
+                <Calendar size={16} /> 🎓 Perpanjang / Lanjut Belajar / Ganti Paket
               </button>
 
               {/* 4. Tombol Tambah Program English Course / Lainnya */}
@@ -2585,425 +2592,527 @@ const StudentFinance = () => {
           </div>
         )}
 
-        {/* ===== MODAL PERPANJANGAN ===== */}
-        {showPerpanjangModal && (
-          <div style={styles.modalOverlay} onClick={() => setShowPerpanjangModal(false)}>
-            <div style={{...styles.modalContent(isMobile), maxWidth: '500px'}} onClick={e => e.stopPropagation()}>
+        {/* ===== MODAL TERPADU: PERPANJANG / LANJUT SETELAH OFF / GANTI PAKET ===== */}
+        {(showPerpanjangModal || showUpgradeModal) && (
+          <div style={styles.modalOverlay} onClick={() => { if (!isProcessing && !isUpgradeProcessing) { setShowPerpanjangModal(false); setShowUpgradeModal(false); } }}>
+            <div style={{...styles.modalContent(isMobile), maxWidth: '560px'}} onClick={e => e.stopPropagation()}>
               <div style={styles.modalHeader}>
-                <h3 style={styles.modalTitle}><RefreshCw size={20} /> Perpanjang Paket</h3>
-                <button onClick={() => setShowPerpanjangModal(false)} style={styles.modalClose}><X size={18} /></button>
+                <h3 style={styles.modalTitle}>
+                  <RefreshCw size={20} color="#4f46e5" /> Kelola Paket &amp; Masa Aktif Siswa
+                </h3>
+                <button onClick={() => { setShowPerpanjangModal(false); setShowUpgradeModal(false); }} style={styles.modalClose}><X size={18} /></button>
               </div>
               <div style={styles.modalBody}>
-                <div style={styles.payInfo}>
-                  <span>Paket Saat Ini</span>
-                  <strong>{namaPaketAktif || student.detailProgram || '-'}</strong>
-                </div>
-                <div style={styles.payInfo}>
-                  <span>Harga per Bulan</span>
-                  <strong style={{color: hargaPaket <= 0 ? '#ef4444' : '#1e293b'}}>
-                    Rp {hargaPaket.toLocaleString()}
-                    {hargaPaket <= 0 && ' ⚠️ Cek Settings'}
-                  </strong>
-                </div>
-                <div style={styles.payInfo}>
-                  <span>Berakhir</span>
-                  <strong style={{color: '#ef4444'}}>{student.tanggalSelesai || '-'}</strong>
+                {/* 2 TAB TERPADU */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 14, background: '#f1f5f9', padding: 5, borderRadius: 12 }}>
+                  <button
+                    type="button"
+                    onClick={() => setTabKelolaPaket('perpanjang')}
+                    style={{
+                      padding: '10px 8px',
+                      borderRadius: 9,
+                      border: 'none',
+                      cursor: 'pointer',
+                      fontWeight: 800,
+                      fontSize: 12,
+                      background: tabKelolaPaket === 'perpanjang' ? '#4f46e5' : 'transparent',
+                      color: tabKelolaPaket === 'perpanjang' ? '#ffffff' : '#475569',
+                      boxShadow: tabKelolaPaket === 'perpanjang' ? '0 2px 6px rgba(79,70,229,0.25)' : 'none',
+                    }}
+                  >
+                    📅 Perpanjang / Lanjut Setelah Off
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTabKelolaPaket('upgrade')}
+                    style={{
+                      padding: '10px 8px',
+                      borderRadius: 9,
+                      border: 'none',
+                      cursor: 'pointer',
+                      fontWeight: 800,
+                      fontSize: 12,
+                      background: tabKelolaPaket === 'upgrade' ? '#2563eb' : 'transparent',
+                      color: tabKelolaPaket === 'upgrade' ? '#ffffff' : '#475569',
+                      boxShadow: tabKelolaPaket === 'upgrade' ? '0 2px 6px rgba(37,99,235,0.25)' : 'none',
+                    }}
+                  >
+                    🔄 Ganti / Upgrade Paket
+                  </button>
                 </div>
 
-                <form onSubmit={handlePerpanjang}>
-                  <div style={styles.inputGroup}>
-                    <label style={styles.label}>Tambah Durasi</label>
-                    {/* 🔥 21 Okt (durasi bebas + promo): preset kini termasuk
-                        2 & 4 bulan + "Lainnya (custom)" sampai 60 bulan —
-                        sesuai paket promo yang berubah-ubah. Mode wajib
-                        pilih ("-- Pilih Durasi --") DIPERTAHANKAN: guard
-                        anti-salah-default Okt 2026 tetap hidup. */}
-                    <PilihDurasiBulan
-                      value={perpanjangData.durasiTambah}
-                      onChange={(n) => setPerpanjangData(prev => ({ ...prev, durasiTambah: n }))}
-                      hargaPerBulan={hargaPaket}
-                      bolehKosong
-                      style={styles.input}
-                    />
-                  </div>
+                {tabKelolaPaket === 'perpanjang' ? (
+                  <>
+                    <div style={{ background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: 10, padding: '9px 12px', marginBottom: 12, fontSize: 11.5, color: '#4c1d95', lineHeight: 1.5 }}>
+                      📌 <b>Pakai tab ini</b> untuk memperpanjang periode baru ATAU mengaktifkan lagi siswa yang sempat berhenti/off (mis. off Agustus → lanjut lagi Desember).
+                    </div>
 
-                  {/* 🔥 BARU (21 Okt, promo): bonus bulan GRATIS — "bayar 2
-                      dapat 3". Tidak menambah tagihan; tanggal selesai &
-                      durasi paket maju bulan bayar + bonus. */}
-                  {perpanjangData.durasiTambah > 0 && (
-                    <div style={{ background: '#fdf4ff', border: '1px solid #f5d0fe', borderRadius: 10, padding: '12px 12px 6px', marginBottom: 12 }}>
-                      <div style={styles.inputGroup}>
-                        <label style={styles.label}>🎁 Bonus Bulan Promo (opsional — tidak ditagih)</label>
-                        <input
-                          type="number"
-                          min={0}
-                          max={24}
-                          value={normalisasiBonus(perpanjangData.bonusBulan)}
-                          onChange={e => setPerpanjangData(prev => ({ ...prev, bonusBulan: e.target.value === '' ? 0 : parseInt(e.target.value, 10) }))}
-                          style={styles.input}
-                        />
-                        <p style={{ fontSize: 10.5, color: '#86198f', margin: '4px 0 0', lineHeight: 1.5 }}>
-                          Promo seperti "bayar 2 dapat 3": pilih durasi 2 bulan, isi bonus 1.
-                          Bonus tidak ditagih, tapi masa aktif paket tetap bertambah.
-                        </p>
-                      </div>
-                      {normalisasiBonus(perpanjangData.bonusBulan) > 0 && rencanaPerpanjangSaatIni()?.tanggalSelesaiBaru && (
-                        <p style={{ fontSize: 11, color: '#701a75', fontWeight: 700, margin: '0 0 6px' }}>
-                          📅 Masa paket: {perpanjangData.durasiTambah} bulan bayar + {normalisasiBonus(perpanjangData.bonusBulan)} bulan bonus = {rencanaPerpanjangSaatIni().bulanTotal} bulan → berakhir {rencanaPerpanjangSaatIni().tanggalSelesaiBaru}.
-                        </p>
+                    <div style={styles.payInfo}>
+                      <span>Paket Saat Ini</span>
+                      <strong>{namaPaketAktif || student.detailProgram || '-'}</strong>
+                    </div>
+                    <div style={styles.payInfo}>
+                      <span>Harga per Bulan</span>
+                      <strong style={{color: hargaPaket <= 0 ? '#ef4444' : '#1e293b'}}>
+                        Rp {hargaPaket.toLocaleString()}
+                        {hargaPaket <= 0 && ' ⚠️ Cek Settings'}
+                      </strong>
+                    </div>
+                    <div style={styles.payInfo}>
+                      <span>Berakhir Sebelumnya</span>
+                      <strong style={{color: (student.tanggalSelesai && student.tanggalSelesai < tanggalLokalHariIni()) ? '#ef4444' : '#0f766e'}}>
+                        {student.tanggalSelesai || '-'}
+                        {student.tanggalSelesai && student.tanggalSelesai < tanggalLokalHariIni() && ' (Sudah Habis / Off)'}
+                      </strong>
+                    </div>
+
+                    <form onSubmit={handlePerpanjang}>
+                      {/* 🔥 PILIHAN MODE TANGGAL MULAI (UNTUK SISWA HABIS / OFF LAMA) */}
+                      {student.tanggalSelesai && student.tanggalSelesai < tanggalLokalHariIni() && (
+                        <div style={{ background: '#ecfdf5', border: '1.5px solid #6ee7b7', borderRadius: 10, padding: 12, marginBottom: 12 }}>
+                          <div style={{ fontSize: 12, fontWeight: 800, color: '#065f46', marginBottom: 8 }}>
+                            📅 Cara Hitung Mulai Masa Paket Baru:
+                          </div>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            <label style={{
+                              display: 'flex', alignItems: 'flex-start', gap: 8, padding: '8px 10px', borderRadius: 8, cursor: 'pointer',
+                              background: perpanjangData.modeMulai !== 'sambung_lama' ? '#ffffff' : 'transparent',
+                              border: perpanjangData.modeMulai !== 'sambung_lama' ? '1.5px solid #10b981' : '1px solid #cbd5e1',
+                            }}>
+                              <input
+                                type="radio"
+                                name="modeMulaiPerpanjang"
+                                checked={perpanjangData.modeMulai !== 'sambung_lama'}
+                                onChange={() => setPerpanjangData(prev => ({ ...prev, modeMulai: 'mulai_baru' }))}
+                                style={{ marginTop: 2 }}
+                              />
+                              <div style={{ flex: 1 }}>
+                                <div style={{ fontSize: 12, fontWeight: 800, color: '#065f46' }}>
+                                  🚀 Mulai Baru dari Tanggal Aktif (Untuk Siswa Lanjut Setelah Off / Cuti)
+                                </div>
+                                <div style={{ fontSize: 10.5, color: '#047857', marginTop: 2 }}>
+                                  Contoh: off sejak Agustus, baru masuk lagi Desember → dihitung penuh mulai tanggal masuk Desember.
+                                </div>
+                                {perpanjangData.modeMulai !== 'sambung_lama' && (
+                                  <div style={{ marginTop: 8 }}>
+                                    <label style={{ display: 'block', fontSize: 10.5, fontWeight: 700, color: '#065f46', marginBottom: 3 }}>
+                                      Tanggal Mulai Periode Baru:
+                                    </label>
+                                    <input
+                                      type="date"
+                                      value={perpanjangData.tanggalMulaiManual || tanggalLokalHariIni()}
+                                      onChange={e => setPerpanjangData(prev => ({ ...prev, modeMulai: 'mulai_baru', tanggalMulaiManual: e.target.value }))}
+                                      style={{ ...styles.input, padding: '6px 10px', fontSize: 12, background: 'white' }}
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                            </label>
+
+                            <label style={{
+                              display: 'flex', alignItems: 'flex-start', gap: 8, padding: '8px 10px', borderRadius: 8, cursor: 'pointer',
+                              background: perpanjangData.modeMulai === 'sambung_lama' ? '#ffffff' : 'transparent',
+                              border: perpanjangData.modeMulai === 'sambung_lama' ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                            }}>
+                              <input
+                                type="radio"
+                                name="modeMulaiPerpanjang"
+                                checked={perpanjangData.modeMulai === 'sambung_lama'}
+                                onChange={() => setPerpanjangData(prev => ({ ...prev, modeMulai: 'sambung_lama' }))}
+                                style={{ marginTop: 2 }}
+                              />
+                              <div>
+                                <div style={{ fontSize: 12, fontWeight: 800, color: '#1e3a8a' }}>
+                                  🔗 Sambung dari Tanggal Habis Lama ({student.tanggalSelesai})
+                                </div>
+                                <div style={{ fontSize: 10.5, color: '#475569', marginTop: 2 }}>
+                                  Pakai ini hanya jika siswa <b>tetap masuk les tanpa jeda</b> (cuma telat bayar beberapa hari).
+                                </div>
+                              </div>
+                            </label>
+                          </div>
+
+                          {/* Opsi bila ada sisa tagihan lama dari periode sebelum off */}
+                          {sisa > 0 && (
+                            <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginTop: 10, padding: '8px 10px', borderRadius: 8, background: '#fffbeb', border: '1px solid #fde68a', fontSize: 11, color: '#92400e', cursor: 'pointer' }}>
+                              <input
+                                type="checkbox"
+                                checked={Boolean(perpanjangData.abaikanSisaLama)}
+                                onChange={e => setPerpanjangData(prev => ({ ...prev, abaikanSisaLama: e.target.checked }))}
+                                style={{ marginTop: 2 }}
+                              />
+                              <span>
+                                <b>Tutup sisa tagihan periode lama (Rp {sisa.toLocaleString()})</b> — centang jika siswa mulai lembaran baru setelah off dan sisa lama sudah dianggap selesai/putih.
+                              </span>
+                            </label>
+                          )}
+                        </div>
                       )}
-                    </div>
-                  )}
 
-                  <div style={styles.inputGroup}>
-                    <label style={styles.label}>Total: <strong style={{color: '#10b981'}}>Rp {hitungTotalPerpanjangan().toLocaleString()}</strong> (hanya {perpanjangData.durasiTambah || 0} bulan bayar{normalisasiBonus(perpanjangData.bonusBulan) > 0 ? `; ${normalisasiBonus(perpanjangData.bonusBulan)} bulan bonus GRATIS` : ''})</label>
-                  </div>
-
-                  <div style={styles.inputGroup}>
-                    <label style={styles.label}>Metode Pembayaran</label>
-                    <div style={styles.tabRow3}>
-                      <button type="button" onClick={() => setPerpanjangData(prev => ({...prev, metodeBayar: 'Tunai'}))} style={styles.methodBtn(perpanjangData.metodeBayar === 'Tunai')}>💵 Tunai</button>
-                      <button type="button" onClick={() => setPerpanjangData(prev => ({...prev, metodeBayar: 'Transfer'}))} style={styles.methodBtn(perpanjangData.metodeBayar === 'Transfer')}>💳 Transfer</button>
-                      <button type="button" onClick={() => setPerpanjangData(prev => ({...prev, metodeBayar: 'Cicilan'}))} style={styles.methodBtn(perpanjangData.metodeBayar === 'Cicilan')}>📋 Cicilan</button>
-                    </div>
-                  </div>
-
-                  {/* 🔥 BARU (modul rekonsiliasi): perpanjangan transfer
-                      wajib meninggalkan jejak (no. struk / foto bukti). */}
-                  {perpanjangData.metodeBayar === 'Transfer' && (
-                    <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: '12px 12px 2px', marginBottom: 12 }}>
                       <div style={styles.inputGroup}>
-                        <label style={styles.label}>🏦 Masuk ke Rekening Bimbel</label>
-                        <select style={styles.input} value={rekeningBankTransfer} onChange={e => setRekeningBankTransfer(e.target.value)}>
-                          <option value="BSI">🟢 BSI — Rekening Utama Bimbel (7373265521)</option>
-                          <option value="BCA">🔵 BCA — Rekening BCA (8620553205)</option>
-                        </select>
-                      </div>
-                      <div style={styles.inputGroup}>
-                        <label style={styles.label}>
-                          🏦 Atas Nama Rekening Pengirim (di Mutasi Bank) <span style={{ color: '#ef4444' }}>*sangat penting</span>
-                        </label>
-                        <input
-                          type="text"
+                        <label style={styles.label}>Pilih Durasi (bisa 1–60 bulan termasuk 5 bulan)</label>
+                        <PilihDurasiBulan
+                          value={perpanjangData.durasiTambah}
+                          onChange={(n) => setPerpanjangData(prev => ({ ...prev, durasiTambah: n }))}
+                          hargaPerBulan={hargaPaket}
+                          bolehKosong
                           style={styles.input}
-                          value={perpanjangRef}
-                          onChange={e => setPerpanjangRef(e.target.value)}
-                          placeholder="Contoh: BCA a.n. Ibu Astatik / Utji Istanti / Bobby Lazuardi"
                         />
-                        <div style={{ fontSize: 10, color: '#1e40af', marginTop: 4 }}>
-                          💡 Tuliskan nama pemilik rekening bank pengirim persis seperti di bukti transfer, agar Owner langsung cocok saat audit mutasi BCA.
+                      </div>
+
+                      {perpanjangData.durasiTambah > 0 && (
+                        <div style={{ background: '#fdf4ff', border: '1px solid #f5d0fe', borderRadius: 10, padding: '12px 12px 6px', marginBottom: 12 }}>
+                          <div style={styles.inputGroup}>
+                            <label style={styles.label}>🎁 Bonus Bulan Promo (opsional — tidak ditagih)</label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={24}
+                              value={normalisasiBonus(perpanjangData.bonusBulan)}
+                              onChange={e => setPerpanjangData(prev => ({ ...prev, bonusBulan: e.target.value === '' ? 0 : parseInt(e.target.value, 10) }))}
+                              style={styles.input}
+                            />
+                            <p style={{ fontSize: 10.5, color: '#86198f', margin: '4px 0 0', lineHeight: 1.5 }}>
+                              Promo seperti "bayar 2 dapat 3": pilih durasi 2 bulan, isi bonus 1. Bonus tidak ditagih, tapi masa aktif tetap bertambah.
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* PREVIEW PERIODE BARU YANG SELALU SINKRON */}
+                      {rencanaPerpanjangSaatIni()?.tanggalSelesaiBaru && (
+                        <div style={{ background: '#eff6ff', border: '1.5px solid #93c5fd', borderRadius: 10, padding: '10px 12px', marginBottom: 12, fontSize: 12, color: '#1e3a8a' }}>
+                          📅 <b>Masa Paket Baru (Sinkron):</b>{' '}
+                          <b>{rencanaPerpanjangSaatIni().tanggalMulaiBaru}</b> → <b>{rencanaPerpanjangSaatIni().tanggalSelesaiBaru}</b>{' '}
+                          ({rencanaPerpanjangSaatIni().bulanTotal} Bulan Penuh)
+                        </div>
+                      )}
+
+                      <div style={styles.inputGroup}>
+                        <label style={styles.label}>Total: <strong style={{color: '#10b981'}}>Rp {hitungTotalPerpanjangan().toLocaleString()}</strong> (hanya {perpanjangData.durasiTambah || 0} bulan bayar{normalisasiBonus(perpanjangData.bonusBulan) > 0 ? `; ${normalisasiBonus(perpanjangData.bonusBulan)} bulan bonus GRATIS` : ''})</label>
+                      </div>
+
+                      <div style={styles.inputGroup}>
+                        <label style={styles.label}>Metode Pembayaran</label>
+                        <div style={styles.tabRow3}>
+                          <button type="button" onClick={() => setPerpanjangData(prev => ({...prev, metodeBayar: 'Tunai'}))} style={styles.methodBtn(perpanjangData.metodeBayar === 'Tunai')}>💵 Tunai</button>
+                          <button type="button" onClick={() => setPerpanjangData(prev => ({...prev, metodeBayar: 'Transfer'}))} style={styles.methodBtn(perpanjangData.metodeBayar === 'Transfer')}>💳 Transfer</button>
+                          <button type="button" onClick={() => setPerpanjangData(prev => ({...prev, metodeBayar: 'Cicilan'}))} style={styles.methodBtn(perpanjangData.metodeBayar === 'Cicilan')}>📋 Cicilan</button>
                         </div>
                       </div>
-                      <div style={styles.inputGroup}>
-                        <label style={styles.label}>Foto Bukti Transfer</label>
-                        <input type="file" accept="image/*" style={{ ...styles.input, padding: 8, background: 'white' }} onChange={e => setPerpanjangBukti(e.target.files?.[0] || null)} />
-                      </div>
-                    </div>
-                  )}
 
-                  {/* 🔥 BARU (modul amortisasi): penegas alur uang paket --
-                      biar admin paham bedanya jalur lunas vs cicilan
-                      SEBELUM memproses (akar kebingungan alur pendaftaran/
-                      perpanjangan yang dilaporkan owner). */}
-                  {perpanjangData.durasiTambah > 0 && perpanjangData.metodeBayar !== 'Cicilan' && (
-                    <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: '10px 12px', marginBottom: 12, fontSize: 10.5, color: '#166534', lineHeight: 1.6 }}>
-                      💡 <b>Alur uang paket (lunas):</b> Kas diterima hari ini <b>Rp {hitungTotalPerpanjangan().toLocaleString()}</b> —
-                      tapi omzet yang diakui bulan ini cuma <b>Rp {Math.round(hitungTotalPerpanjangan() / Math.max(1, (rencanaPerpanjangSaatIni()?.bulanTotal || perpanjangData.durasiTambah))).toLocaleString()}</b> ({(rencanaPerpanjangSaatIni()?.bulanTotal || perpanjangData.durasiTambah)} bulan pertama{normalisasiBonus(perpanjangData.bonusBulan) > 0 ? ', termasuk bulan bonus promo' : ''});
-                      sisanya jadi <b>DANA TITIPAN</b> yang cair bertahap ke laporan tiap bulan. Kwitansi terbit otomatis.
-                    </div>
-                  )}
-                  {perpanjangData.durasiTambah > 0 && perpanjangData.metodeBayar === 'Cicilan' && (
-                    <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '10px 12px', marginBottom: 12, fontSize: 10.5, color: '#92400e', lineHeight: 1.6 }}>
-                      📋 <b>Alur cicilan:</b> hari ini baru tercatat KOMITMEN — belum ada uang masuk & belum ada kwitansi.
-                      Kwitansi + kas bertambah tiap kali cicilannya beneran dibayar (tombol Bayar di daftar cicilan).
-                    </div>
-                  )}
-
-                  {perpanjangData.metodeBayar === 'Cicilan' && (
-                    <>
-                      <div style={styles.inputGroup}>
-                        <label style={styles.label}>Tenor</label>
-                        <div style={{display: 'flex', gap: 6, flexWrap: 'wrap'}}>
-                          {[1,2,3,4,5,6].map(t => (
-                            <button key={t} type="button" onClick={() => setPerpanjangData(prev => ({...prev, tenor: t}))} style={styles.tenorBtn(perpanjangData.tenor === t)}>
-                              {t}x @ Rp {hitungCicilanPerpanjang().toLocaleString()}
-                            </button>
-                          ))}
+                      {perpanjangData.metodeBayar === 'Transfer' && (
+                        <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: '12px 12px 2px', marginBottom: 12 }}>
+                          <div style={styles.inputGroup}>
+                            <label style={styles.label}>🏦 Masuk ke Rekening Bimbel</label>
+                            <select style={styles.input} value={rekeningBankTransfer} onChange={e => setRekeningBankTransfer(e.target.value)}>
+                              <option value="BSI">🟢 BSI — Rekening Utama Bimbel (7373265521)</option>
+                              <option value="BCA">🔵 BCA — Rekening BCA (8620553205)</option>
+                            </select>
+                          </div>
+                          <div style={styles.inputGroup}>
+                            <label style={styles.label}>
+                              🏦 Atas Nama Rekening Pengirim (di Mutasi Bank) <span style={{ color: '#ef4444' }}>*sangat penting</span>
+                            </label>
+                            <input
+                              type="text"
+                              style={styles.input}
+                              value={perpanjangRef}
+                              onChange={e => setPerpanjangRef(e.target.value)}
+                              placeholder="Contoh: BCA a.n. Ibu Astatik / Utji Istanti / Bobby Lazuardi"
+                            />
+                            <div style={{ fontSize: 10, color: '#1e40af', marginTop: 4 }}>
+                              💡 Tuliskan nama pemilik rekening bank pengirim persis seperti di bukti transfer, agar Owner langsung cocok saat audit mutasi.
+                            </div>
+                          </div>
+                          <div style={styles.inputGroup}>
+                            <label style={styles.label}>Foto Bukti Transfer</label>
+                            <input type="file" accept="image/*" style={{ ...styles.input, padding: 8, background: 'white' }} onChange={e => setPerpanjangBukti(e.target.files?.[0] || null)} />
+                          </div>
                         </div>
+                      )}
+
+                      {perpanjangData.durasiTambah > 0 && perpanjangData.metodeBayar !== 'Cicilan' && (
+                        <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: '10px 12px', marginBottom: 12, fontSize: 10.5, color: '#166534', lineHeight: 1.6 }}>
+                          💡 <b>Alur uang paket (lunas):</b> Kas diterima hari ini <b>Rp {hitungTotalPerpanjangan().toLocaleString()}</b> —
+                          omzet diakui bertahap <b>Rp {Math.round(hitungTotalPerpanjangan() / Math.max(1, (rencanaPerpanjangSaatIni()?.bulanTotal || perpanjangData.durasiTambah))).toLocaleString()}/bulan</b> selama {rencanaPerpanjangSaatIni()?.bulanTotal || perpanjangData.durasiTambah} bulan;
+                          sisanya tercatat sebagai <b>DANA TITIPAN</b>. Kwitansi terbit otomatis.
+                        </div>
+                      )}
+                      {perpanjangData.durasiTambah > 0 && perpanjangData.metodeBayar === 'Cicilan' && (
+                        <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '10px 12px', marginBottom: 12, fontSize: 10.5, color: '#92400e', lineHeight: 1.6 }}>
+                          📋 <b>Alur cicilan:</b> hari ini baru tercatat KOMITMEN — belum ada uang masuk &amp; belum ada kwitansi.
+                          Kwitansi + kas bertambah tiap kali cicilannya beneran dibayar.
+                        </div>
+                      )}
+
+                      {perpanjangData.metodeBayar === 'Cicilan' && (
+                        <>
+                          <div style={styles.inputGroup}>
+                            <label style={styles.label}>Tenor</label>
+                            <div style={{display: 'flex', gap: 6, flexWrap: 'wrap'}}>
+                              {[1,2,3,4,5,6].map(t => (
+                                <button key={t} type="button" onClick={() => setPerpanjangData(prev => ({...prev, tenor: t}))} style={styles.tenorBtn(perpanjangData.tenor === t)}>
+                                  {t}x @ Rp {hitungCicilanPerpanjang().toLocaleString()}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          <div style={styles.inputGroup}>
+                            <label style={styles.label}>Cicilan Pertama</label>
+                            <input type="date" style={styles.input} value={perpanjangData.tanggalCicilan1} onChange={e => setPerpanjangData(prev => ({...prev, tanggalCicilan1: e.target.value}))} />
+                          </div>
+                        </>
+                      )}
+
+                      <div style={styles.modalFooter}>
+                        <button type="button" onClick={() => { setShowPerpanjangModal(false); setShowUpgradeModal(false); }} style={styles.btnCancel}>Batal</button>
+                        <button type="submit" style={styles.btnSave} disabled={isProcessing || hargaPaket <= 0}>
+                          {isProcessing ? '⏳' : <><PlusCircle size={16} /> Simpan &amp; Aktifkan Paket</>}
+                        </button>
                       </div>
+                    </form>
+                  </>
+                ) : (
+                  <>
+                    {/* TAB 2: GANTI / UPGRADE PAKET (KREDIT UANG LAMA) */}
+                    <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: '10px 14px', marginBottom: 14 }}>
+                      <div style={{ fontSize: 12, fontWeight: 'bold', color: '#1e40af', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                        💡 Pakai Tab Ini Untuk Ganti / Naik Paket di Tengah Periode
+                      </div>
+                      <div style={{ fontSize: 11, color: '#1e3a8a', lineHeight: 1.5 }}>
+                        Uang yang sudah dibayar siswa di paket berjalan sebesar <b>Rp {parseInt(student.totalBayar || 0).toLocaleString()}</b> otomatis menjadi kredit pengurang paket baru. Orang tua cukup bayar selisihnya!
+                      </div>
+                    </div>
+
+                    <form onSubmit={handleSimpanUpgrade}>
+                      {/* PILIH DURASI PAKET BARU (BEBAS 1–60 BULAN TERMASUK 5 BULAN) */}
                       <div style={styles.inputGroup}>
-                        <label style={styles.label}>Cicilan Pertama</label>
-                        <input type="date" style={styles.input} value={perpanjangData.tanggalCicilan1} onChange={e => setPerpanjangData(prev => ({...prev, tanggalCicilan1: e.target.value}))} />
-                      </div>
-                    </>
-                  )}
-
-                  <div style={styles.modalFooter}>
-                    <button type="button" onClick={() => setShowPerpanjangModal(false)} style={styles.btnCancel}>Batal</button>
-                    <button type="submit" style={styles.btnSave} disabled={isProcessing || hargaPaket <= 0}>
-                      {isProcessing ? '⏳' : <><PlusCircle size={16} /> Perpanjang</>}
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* 🔥 BARU (2026-11-16): MODAL GANTI / UPGRADE PAKET SISWA (KASUS KANITA: 1 BLN -> 6 BLN DENGAN CICILAN) */}
-        {showUpgradeModal && (
-          <div style={styles.modalOverlay} onClick={() => !isUpgradeProcessing && setShowUpgradeModal(false)}>
-            <div style={{ ...styles.modalContent(isMobile), maxWidth: '560px' }} onClick={e => e.stopPropagation()}>
-              <div style={styles.modalHeader}>
-                <h3 style={styles.modalTitle}><RefreshCw size={20} color="#2563eb" /> Ganti / Upgrade Paket Siswa</h3>
-                <button onClick={() => setShowUpgradeModal(false)} style={styles.modalClose}><X size={18} /></button>
-              </div>
-              <div style={styles.modalBody}>
-                {/* PANDUAN OTOMATIS */}
-                <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: '10px 14px', marginBottom: 14 }}>
-                  <div style={{ fontSize: 12, fontWeight: 'bold', color: '#1e40af', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                    💡 Uang Pembayaran Sebelumnya Diakui Utuh
-                  </div>
-                  <div style={{ fontSize: 11, color: '#1e3a8a', lineHeight: 1.5 }}>
-                    Uang yang sudah dibayar siswa sebesar <b>Rp {parseInt(student.totalBayar || 0).toLocaleString()}</b> otomatis menjadi kredit pengurang paket baru. Uang orang tua tidak hangus!
-                  </div>
-                </div>
-
-                <form onSubmit={handleSimpanUpgrade}>
-                  {/* PILIH DURASI PAKET BARU */}
-                  <div style={styles.inputGroup}>
-                    <label style={styles.label}>Pilih Durasi Paket Baru</label>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 8 }}>
-                      {[1, 3, 6, 12].map(dur => (
-                        <button
-                          key={dur}
-                          type="button"
-                          onClick={() => {
+                        <label style={styles.label}>Pilih Durasi Paket Baru (1–60 bulan termasuk 5 bulan)</label>
+                        <PilihDurasiBulan
+                          value={upgradeData.durasiBulan}
+                          onChange={(dur) => {
                             const hargaBln = getHargaBulananPaket(upgradeData.paketId);
-                            const totalBaru = hargaBln * dur;
+                            const totalBaru = dur > 0 ? hargaBln * dur : upgradeData.hargaPaketBaru;
                             setUpgradeData(prev => ({
                               ...prev,
                               durasiBulan: dur,
                               hargaPaketBaru: totalBaru
                             }));
                           }}
-                          style={{
-                            padding: '10px 6px',
-                            borderRadius: 8,
-                            border: upgradeData.durasiBulan === dur ? '2px solid #2563eb' : '1px solid #cbd5e1',
-                            background: upgradeData.durasiBulan === dur ? '#dbeafe' : 'white',
-                            color: upgradeData.durasiBulan === dur ? '#1e40af' : '#475569',
-                            fontWeight: 'bold',
-                            fontSize: 12,
-                            cursor: 'pointer',
-                            textAlign: 'center'
-                          }}
-                        >
-                          {dur === 12 ? '1 Tahun' : `${dur} Bulan`}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* PILIH JENIS PAKET */}
-                  <div style={styles.inputGroup}>
-                    <label style={styles.label}>Jenis Paket</label>
-                    <select
-                      value={upgradeData.paketId}
-                      onChange={e => {
-                        const pkgId = e.target.value;
-                        const pkgs = getDaftarPaketUpgrade();
-                        const found = pkgs.find(p => p.id === pkgId);
-                        const hargaBln = found ? found.price : hargaPaket;
-                        const totalBaru = hargaBln * (parseInt(upgradeData.durasiBulan) || 1);
-                        setUpgradeData(prev => ({
-                          ...prev,
-                          paketId: pkgId,
-                          paketNama: found?.name || prev.paketNama,
-                          hargaPaketBaru: totalBaru
-                        }));
-                      }}
-                      style={styles.input}
-                    >
-                      {getDaftarPaketUpgrade().map(p => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} (Rp {p.price.toLocaleString()} / bln)
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* TOTAL BIAYA PAKET BARU */}
-                  <div style={styles.inputGroup}>
-                    <label style={styles.label}>
-                      Total Biaya Paket Baru (Rp)
-                      <small style={{ color: '#64748b', fontWeight: 'normal', marginLeft: 6 }}>(Bisa disesuaikan jika ada diskon khusus)</small>
-                    </label>
-                    <InputRupiah
-                      placeholder="Contoh: 1.800.000"
-                      value={upgradeData.hargaPaketBaru}
-                      onChange={e => setUpgradeData(prev => ({ ...prev, hargaPaketBaru: e.target.value }))}
-                      style={{ ...styles.input, fontWeight: 'bold', fontSize: 16, color: '#1e40af' }}
-                      required
-                    />
-                  </div>
-
-                  {/* KARTU KALKULATOR REKONSILIASI */}
-                  <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: 12, marginBottom: 14 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 4 }}>
-                      <span style={{ color: '#64748b' }}>Total Tagihan Paket Baru:</span>
-                      <strong>Rp {(parseInt(upgradeData.hargaPaketBaru) || 0).toLocaleString()}</strong>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 4 }}>
-                      <span style={{ color: '#16a34a' }}>Sudah Dibayar Sebelumnya:</span>
-                      <strong style={{ color: '#16a34a' }}>- Rp {parseInt(student.totalBayar || 0).toLocaleString()}</strong>
-                    </div>
-                    <div style={{ height: 1, background: '#cbd5e1', margin: '6px 0' }} />
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 'bold' }}>
-                      <span style={{ color: '#b45309' }}>Sisa Kewajiban yang Harus Diselesaikan:</span>
-                      <strong style={{ color: '#b45309' }}>
-                        Rp {Math.max(0, (parseInt(upgradeData.hargaPaketBaru) || 0) - parseInt(student.totalBayar || 0)).toLocaleString()}
-                      </strong>
-                    </div>
-                  </div>
-
-                  {/* SKEMA PENYELESAIAN SISA TAGIHAN */}
-                  <div style={styles.inputGroup}>
-                    <label style={styles.label}>Cara Penyelesaian Sisa Tagihan</label>
-                    <div style={styles.tabRow3}>
-                      <button
-                        type="button"
-                        onClick={() => setUpgradeData(prev => ({ ...prev, metodeBayar: 'Cicilan' }))}
-                        style={styles.methodBtn(upgradeData.metodeBayar === 'Cicilan')}
-                      >
-                        📋 Cicilan Bertahap
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setUpgradeData(prev => ({ ...prev, metodeBayar: 'Tunai', bayarHariIni: Math.max(0, (parseInt(upgradeData.hargaPaketBaru) || 0) - parseInt(student.totalBayar || 0)), metodeBayarHariIni: 'Tunai' }))}
-                        style={styles.methodBtn(upgradeData.metodeBayar === 'Tunai')}
-                      >
-                        💵 Lunas Tunai
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setUpgradeData(prev => ({ ...prev, metodeBayar: 'Transfer', bayarHariIni: Math.max(0, (parseInt(upgradeData.hargaPaketBaru) || 0) - parseInt(student.totalBayar || 0)), metodeBayarHariIni: 'Transfer' }))}
-                        style={styles.methodBtn(upgradeData.metodeBayar === 'Transfer')}
-                      >
-                        💳 Lunas Transfer
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* JIKA CICILAN */}
-                  {upgradeData.metodeBayar === 'Cicilan' && (
-                    <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '12px 12px 6px', marginBottom: 14 }}>
-                      <div style={styles.inputGroup}>
-                        <label style={styles.label}>Jumlah Angsuran Sisa Tagihan (Tenor)</label>
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          {[2, 3, 4, 5, 6].map(t => {
-                            const sisa = Math.max(0, (parseInt(upgradeData.hargaPaketBaru) || 0) - parseInt(student.totalBayar || 0) - (parseInt(upgradeData.bayarHariIni) || 0));
-                            const angsuran = Math.round(sisa / t);
-                            return (
-                              <button
-                                key={t}
-                                type="button"
-                                onClick={() => {
-                                  const today = tanggalLokalHariIni();
-                                  const dates = [];
-                                  for (let i = 1; i <= t; i++) {
-                                    dates.push(tambahBulanKeTanggal(today, i));
-                                  }
-                                  setUpgradeData(prev => ({ ...prev, tenorCicilan: t, customDueDates: dates }));
-                                }}
-                                style={styles.tenorBtn(upgradeData.tenorCicilan === t)}
-                              >
-                                {t}x @ Rp {angsuran.toLocaleString()}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* OPSI BAYAR SEBAGIAN HARI INI */}
-                      <div style={styles.inputGroup}>
-                        <label style={styles.label}>
-                          Bayar Tambahan Hari Ini? (Opsional)
-                        </label>
-                        <InputRupiah
-                          placeholder="0 jika belum bayar lagi hari ini"
-                          value={upgradeData.bayarHariIni}
-                          onChange={e => setUpgradeData(prev => ({ ...prev, bayarHariIni: e.target.value }))}
+                          hargaPerBulan={getHargaBulananPaket(upgradeData.paketId)}
                           style={styles.input}
                         />
-                        <div style={{ fontSize: 10.5, color: '#92400e', marginTop: 4 }}>
-                          💡 Contoh: jika saat upgrade orang tua langsung titip bayar Rp 300.000 lagi, masukkan di sini. Kwitansi akan otomatis terbit.
-                        </div>
                       </div>
 
-                      {parseInt(upgradeData.bayarHariIni) > 0 && (
-                        <div style={styles.inputGroup}>
-                          <label style={styles.label}>Metode Pembayaran Hari Ini</label>
-                          <select
-                            value={upgradeData.metodeBayarHariIni}
-                            onChange={e => setUpgradeData(prev => ({ ...prev, metodeBayarHariIni: e.target.value }))}
-                            style={styles.input}
-                          >
-                            <option value="Tunai">💵 Tunai (Kasir Brankas)</option>
-                            <option value="Transfer">💳 Transfer Bank</option>
-                          </select>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* JIKA ADA PEMBAYARAN VIA TRANSFER */}
-                  {(upgradeData.metodeBayar === 'Transfer' || (upgradeData.metodeBayar === 'Cicilan' && parseInt(upgradeData.bayarHariIni) > 0 && upgradeData.metodeBayarHariIni === 'Transfer')) && (
-                    <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: 12, marginBottom: 14 }}>
+                      {/* PILIH JENIS PAKET */}
                       <div style={styles.inputGroup}>
-                        <label style={styles.label}>🏦 Masuk ke Rekening Bimbel</label>
-                        <select style={styles.input} value={rekeningBankTransfer} onChange={e => setRekeningBankTransfer(e.target.value)}>
-                          <option value="BSI">🟢 BSI — Rekening Utama Bimbel (7373265521)</option>
-                          <option value="BCA">🔵 BCA — Rekening BCA (8620553205)</option>
+                        <label style={styles.label}>Jenis Paket</label>
+                        <select
+                          value={upgradeData.paketId}
+                          onChange={e => {
+                            const pkgId = e.target.value;
+                            const pkgs = getDaftarPaketUpgrade();
+                            const found = pkgs.find(p => p.id === pkgId);
+                            const hargaBln = found ? found.price : hargaPaket;
+                            const totalBaru = hargaBln * (parseInt(upgradeData.durasiBulan) || 1);
+                            setUpgradeData(prev => ({
+                              ...prev,
+                              paketId: pkgId,
+                              paketNama: found?.name || prev.paketNama,
+                              hargaPaketBaru: totalBaru
+                            }));
+                          }}
+                          style={styles.input}
+                        >
+                          {getDaftarPaketUpgrade().map(p => (
+                            <option key={p.id} value={p.id}>
+                              {p.name} (Rp {p.price.toLocaleString()} / bln)
+                            </option>
+                          ))}
                         </select>
                       </div>
+
+                      {/* TANGGAL MULAI PAKET BARU */}
+                      <div style={styles.inputGroup}>
+                        <label style={styles.label}>Tanggal Mulai Periode Paket</label>
+                        <input
+                          type="date"
+                          value={upgradeData.tanggalMulai || student.tanggalMulai || tanggalLokalHariIni()}
+                          onChange={e => setUpgradeData(prev => ({ ...prev, tanggalMulai: e.target.value }))}
+                          style={styles.input}
+                        />
+                      </div>
+
+                      {/* TOTAL BIAYA PAKET BARU */}
                       <div style={styles.inputGroup}>
                         <label style={styles.label}>
-                          🏦 Atas Nama Rekening Pengirim (di Mutasi Bank) <span style={{ color: '#ef4444' }}>*Wajib</span>
+                          Total Biaya Paket Baru (Rp)
+                          <small style={{ color: '#64748b', fontWeight: 'normal', marginLeft: 6 }}>(Bisa disesuaikan jika ada diskon khusus)</small>
                         </label>
-                        <input
-                          type="text"
-                          value={upgradeData.refTransfer}
-                          onChange={e => setUpgradeData(prev => ({ ...prev, refTransfer: e.target.value }))}
-                          placeholder="Contoh: BCA a.n. Orang Tua Siswa"
-                          style={styles.input}
+                        <InputRupiah
+                          placeholder="Contoh: 1.750.000"
+                          value={upgradeData.hargaPaketBaru}
+                          onChange={e => setUpgradeData(prev => ({ ...prev, hargaPaketBaru: e.target.value }))}
+                          style={{ ...styles.input, fontWeight: 'bold', fontSize: 16, color: '#1e40af' }}
                           required
                         />
                       </div>
-                      <div style={styles.inputGroup}>
-                        <label style={styles.label}>Foto Bukti Transfer (Opsional)</label>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={e => setUpgradeBukti(e.target.files?.[0] || null)}
-                          style={{ ...styles.input, padding: 8, background: 'white' }}
-                        />
+
+                      {/* KARTU KALKULATOR REKONSILIASI */}
+                      <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: 12, marginBottom: 14 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 4 }}>
+                          <span style={{ color: '#64748b' }}>Total Tagihan Paket Baru:</span>
+                          <strong>Rp {(parseInt(upgradeData.hargaPaketBaru) || 0).toLocaleString()}</strong>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 4 }}>
+                          <span style={{ color: '#16a34a' }}>Sudah Dibayar Sebelumnya:</span>
+                          <strong style={{ color: '#16a34a' }}>- Rp {parseInt(student.totalBayar || 0).toLocaleString()}</strong>
+                        </div>
+                        <div style={{ height: 1, background: '#cbd5e1', margin: '6px 0' }} />
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 'bold' }}>
+                          <span style={{ color: '#b45309' }}>Sisa Kewajiban yang Harus Diselesaikan:</span>
+                          <strong style={{ color: '#b45309' }}>
+                            Rp {Math.max(0, (parseInt(upgradeData.hargaPaketBaru) || 0) - parseInt(student.totalBayar || 0)).toLocaleString()}
+                          </strong>
+                        </div>
                       </div>
-                    </div>
-                  )}
 
-                  {/* PREVIEW PERIODE MASA AKTIF BARU */}
-                  <div style={{ padding: '8px 12px', background: '#f1f5f9', borderRadius: 8, marginBottom: 14, fontSize: 11.5, color: '#334155' }}>
-                    📅 <b>Masa Aktif Paket Baru:</b> {student.tanggalMulai || tanggalLokalHariIni()} s.d. <b>{tambahBulanKeTanggal(student.tanggalMulai || tanggalLokalHariIni(), parseInt(upgradeData.durasiBulan) || 1)}</b> ({upgradeData.durasiBulan} Bulan)
-                  </div>
+                      {/* SKEMA PENYELESAIAN SISA TAGIHAN */}
+                      <div style={styles.inputGroup}>
+                        <label style={styles.label}>Cara Penyelesaian Sisa Tagihan</label>
+                        <div style={styles.tabRow3}>
+                          <button
+                            type="button"
+                            onClick={() => setUpgradeData(prev => ({ ...prev, metodeBayar: 'Cicilan' }))}
+                            style={styles.methodBtn(upgradeData.metodeBayar === 'Cicilan')}
+                          >
+                            📋 Cicilan Bertahap
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setUpgradeData(prev => ({ ...prev, metodeBayar: 'Tunai', bayarHariIni: Math.max(0, (parseInt(upgradeData.hargaPaketBaru) || 0) - parseInt(student.totalBayar || 0)), metodeBayarHariIni: 'Tunai' }))}
+                            style={styles.methodBtn(upgradeData.metodeBayar === 'Tunai')}
+                          >
+                            💵 Lunas Tunai
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setUpgradeData(prev => ({ ...prev, metodeBayar: 'Transfer', bayarHariIni: Math.max(0, (parseInt(upgradeData.hargaPaketBaru) || 0) - parseInt(student.totalBayar || 0)), metodeBayarHariIni: 'Transfer' }))}
+                            style={styles.methodBtn(upgradeData.metodeBayar === 'Transfer')}
+                          >
+                            💳 Lunas Transfer
+                          </button>
+                        </div>
+                      </div>
 
-                  <div style={styles.modalFooter}>
-                    <button type="button" onClick={() => setShowUpgradeModal(false)} style={styles.btnCancel}>Batal</button>
-                    <button type="submit" style={styles.btnSave} disabled={isUpgradeProcessing}>
-                      {isUpgradeProcessing ? '⏳ Menyimpan...' : <><Save size={16} /> Simpan &amp; Terapkan Upgrade</>}
-                    </button>
-                  </div>
-                </form>
+                      {upgradeData.metodeBayar === 'Cicilan' && (
+                        <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '12px 12px 6px', marginBottom: 14 }}>
+                          <div style={styles.inputGroup}>
+                            <label style={styles.label}>Jumlah Angsuran Sisa Tagihan (Tenor)</label>
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              {[2, 3, 4, 5, 6].map(t => {
+                                const sisaUp = Math.max(0, (parseInt(upgradeData.hargaPaketBaru) || 0) - parseInt(student.totalBayar || 0) - (parseInt(upgradeData.bayarHariIni) || 0));
+                                const angsuran = Math.round(sisaUp / t);
+                                return (
+                                  <button
+                                    key={t}
+                                    type="button"
+                                    onClick={() => {
+                                      const today = tanggalLokalHariIni();
+                                      const dates = [];
+                                      for (let i = 1; i <= t; i++) {
+                                        dates.push(tambahBulanKeTanggal(today, i));
+                                      }
+                                      setUpgradeData(prev => ({ ...prev, tenorCicilan: t, customDueDates: dates }));
+                                    }}
+                                    style={styles.tenorBtn(upgradeData.tenorCicilan === t)}
+                                  >
+                                    {t}x @ Rp {angsuran.toLocaleString()}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <div style={styles.inputGroup}>
+                            <label style={styles.label}>Bayar Tambahan Hari Ini? (Opsional)</label>
+                            <InputRupiah
+                              placeholder="0 jika belum bayar lagi hari ini"
+                              value={upgradeData.bayarHariIni}
+                              onChange={e => setUpgradeData(prev => ({ ...prev, bayarHariIni: e.target.value }))}
+                              style={styles.input}
+                            />
+                            <div style={{ fontSize: 10.5, color: '#92400e', marginTop: 4 }}>
+                              💡 Jika saat upgrade orang tua langsung titip bayar, masukkan nominalnya di sini. Kwitansi otomatis terbit.
+                            </div>
+                          </div>
+
+                          {parseInt(upgradeData.bayarHariIni) > 0 && (
+                            <div style={styles.inputGroup}>
+                              <label style={styles.label}>Metode Pembayaran Hari Ini</label>
+                              <select
+                                value={upgradeData.metodeBayarHariIni}
+                                onChange={e => setUpgradeData(prev => ({ ...prev, metodeBayarHariIni: e.target.value }))}
+                                style={styles.input}
+                              >
+                                <option value="Tunai">💵 Tunai (Kasir Brankas)</option>
+                                <option value="Transfer">💳 Transfer Bank</option>
+                              </select>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {(upgradeData.metodeBayar === 'Transfer' || (upgradeData.metodeBayar === 'Cicilan' && parseInt(upgradeData.bayarHariIni) > 0 && upgradeData.metodeBayarHariIni === 'Transfer')) && (
+                        <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: 12, marginBottom: 14 }}>
+                          <div style={styles.inputGroup}>
+                            <label style={styles.label}>🏦 Masuk ke Rekening Bimbel</label>
+                            <select style={styles.input} value={rekeningBankTransfer} onChange={e => setRekeningBankTransfer(e.target.value)}>
+                              <option value="BSI">🟢 BSI — Rekening Utama Bimbel (7373265521)</option>
+                              <option value="BCA">🔵 BCA — Rekening BCA (8620553205)</option>
+                            </select>
+                          </div>
+                          <div style={styles.inputGroup}>
+                            <label style={styles.label}>
+                              🏦 Atas Nama Rekening Pengirim (di Mutasi Bank) <span style={{ color: '#ef4444' }}>*Wajib</span>
+                            </label>
+                            <input
+                              type="text"
+                              value={upgradeData.refTransfer}
+                              onChange={e => setUpgradeData(prev => ({ ...prev, refTransfer: e.target.value }))}
+                              placeholder="Contoh: BCA a.n. Orang Tua Siswa"
+                              style={styles.input}
+                              required
+                            />
+                          </div>
+                          <div style={styles.inputGroup}>
+                            <label style={styles.label}>Foto Bukti Transfer (Opsional)</label>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={e => setUpgradeBukti(e.target.files?.[0] || null)}
+                              style={{ ...styles.input, padding: 8, background: 'white' }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {/* PREVIEW PERIODE MASA AKTIF BARU */}
+                      <div style={{ padding: '8px 12px', background: '#f1f5f9', borderRadius: 8, marginBottom: 14, fontSize: 11.5, color: '#334155' }}>
+                        📅 <b>Masa Aktif Paket Baru:</b> {upgradeData.tanggalMulai || student.tanggalMulai || tanggalLokalHariIni()} s.d.{' '}
+                        <b>{tambahBulanKeTanggal(upgradeData.tanggalMulai || student.tanggalMulai || tanggalLokalHariIni(), parseInt(upgradeData.durasiBulan) || 1)}</b> ({upgradeData.durasiBulan || 1} Bulan)
+                      </div>
+
+                      <div style={styles.modalFooter}>
+                        <button type="button" onClick={() => { setShowPerpanjangModal(false); setShowUpgradeModal(false); }} style={styles.btnCancel}>Batal</button>
+                        <button type="submit" style={styles.btnSave} disabled={isUpgradeProcessing}>
+                          {isUpgradeProcessing ? '⏳ Menyimpan...' : <><Save size={16} /> Simpan &amp; Terapkan Upgrade</>}
+                        </button>
+                      </div>
+                    </form>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -3182,6 +3291,34 @@ const StudentFinance = () => {
                   </span>
                 </div>
                 <form onSubmit={handleSimpanKeringanan}>
+                  <div style={styles.inputGroup}>
+                    <label style={styles.label}>Pilih Cepat Durasi Toleransi (Janji Bayar)</label>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginBottom: 8 }}>
+                      {[3, 5, 7, 10].map((hari) => {
+                        const targetTgl = hitungTanggalPlusHari(hari);
+                        const aktif = keringananSampai === targetTgl;
+                        return (
+                          <button
+                            key={hari}
+                            type="button"
+                            onClick={() => setKeringananSampai(targetTgl)}
+                            style={{
+                              padding: '8px 6px',
+                              borderRadius: 8,
+                              border: aktif ? '2px solid #d97706' : '1px solid #cbd5e1',
+                              background: aktif ? '#fef3c7' : '#ffffff',
+                              color: aktif ? '#92400e' : '#475569',
+                              fontWeight: 800,
+                              fontSize: 12,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            +{hari} Hari
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                   <div style={styles.inputGroup}>
                     <label style={styles.label}>Aktifkan Akses Sampai Tanggal (s.d. 23:59)</label>
                     <input

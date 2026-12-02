@@ -17,7 +17,7 @@
 // ============================================================
 
 /** Preset durasi yang paling sering dipakai admin (urut naik). */
-export const PRESET_DURASI = [1, 2, 3, 4, 6, 12, 24];
+export const PRESET_DURASI = [1, 2, 3, 4, 5, 6, 12, 24];
 
 /** Label manusiawi per preset (dipakai dropdown bersama). */
 export const LABEL_DURASI = {
@@ -25,6 +25,7 @@ export const LABEL_DURASI = {
   2: '2 Bulan',
   3: '3 Bulan (1 Term)',
   4: '4 Bulan',
+  5: '5 Bulan',
   6: '6 Bulan (1 Semester)',
   12: '12 Bulan (1 Tahun)',
   24: '24 Bulan (2 Tahun)',
@@ -95,6 +96,8 @@ export function rencanaPaketPromo({
   bulanBonus = 0,
   tanggalSelesaiLama = '',
   tanggalAcuan = '',
+  modeMulai = 'otomatis', // 'otomatis' | 'mulai_baru' | 'sambung_lama'
+  tanggalMulaiManual = '',
 } = {}) {
   const bayar = normalisasiDurasi(bulanBayar);
   if (!bayar) return null;
@@ -102,14 +105,50 @@ export function rencanaPaketPromo({
   const bulanTotal = bayar + bonus;
   const harga = Math.max(0, Math.round(Number(hargaPerBulan) || 0));
   const totalTagihan = harga * bayar;
-  const dasar = String(tanggalSelesaiLama || tanggalAcuan || '').slice(0, 10);
-  const tanggalSelesaiBaru = tambahBulanKeTanggal(dasar, bulanTotal);
+
+  const selesaiLamaIso = /^\d{4}-\d{2}-\d{2}$/.test(String(tanggalSelesaiLama || '').slice(0, 10))
+    ? String(tanggalSelesaiLama).slice(0, 10)
+    : '';
+  const acuanIso = /^\d{4}-\d{2}-\d{2}$/.test(String(tanggalAcuan || '').slice(0, 10))
+    ? String(tanggalAcuan).slice(0, 10)
+    : '';
+  const manualIso = /^\d{4}-\d{2}-\d{2}$/.test(String(tanggalMulaiManual || '').slice(0, 10))
+    ? String(tanggalMulaiManual).slice(0, 10)
+    : '';
+
+  // 🔥 FIX BUG MASA PAKET TIDAK SINKRON (2026-12-02):
+  // Sebelumnya tanggalSelesaiBaru SELALU ditambah dari tanggalSelesaiLama walau sudah
+  // lewat (mis. siswa off Agustus -> lanjut Desember, atau telat bayar 4 hari),
+  // sementara tanggalMulai diset ke hari ini -> periode jadi timpang atau langsung expired!
+  // Sekarang tanggalMulaiBaru dan tanggalSelesaiBaru SELALU SINKRON 100%:
+  // tanggalSelesaiBaru === tambahBulanKeTanggal(tanggalMulaiBaru, bulanTotal).
+  let tanggalMulaiBaru = '';
+  if (modeMulai === 'mulai_baru') {
+    tanggalMulaiBaru = manualIso || acuanIso || selesaiLamaIso;
+  } else if (modeMulai === 'sambung_lama') {
+    tanggalMulaiBaru = selesaiLamaIso || manualIso || acuanIso;
+  } else {
+    // Mode 'otomatis':
+    // - Jika tanggalSelesaiLama masih aktif (>= tanggalAcuan) -> sambung tanpa hangus
+    // - Jika tanggalSelesaiLama sudah lewat (< tanggalAcuan) -> mulai baru dari hari ini/manual
+    // - Jika tanggalAcuan kosong (pemanggil lama/unit test) -> pakai tanggalSelesaiLama
+    if (selesaiLamaIso && acuanIso) {
+      tanggalMulaiBaru = selesaiLamaIso >= acuanIso
+        ? selesaiLamaIso
+        : (manualIso || acuanIso);
+    } else {
+      tanggalMulaiBaru = manualIso || selesaiLamaIso || acuanIso;
+    }
+  }
+
+  const tanggalSelesaiBaru = tambahBulanKeTanggal(tanggalMulaiBaru, bulanTotal);
   return {
     bulanBayar: bayar,
     bulanBonus: bonus,
     bulanTotal,
     totalTagihan,
     omzetPerBulan: bulanTotal > 0 ? Math.round(totalTagihan / bulanTotal) : totalTagihan,
+    tanggalMulaiBaru,
     tanggalSelesaiBaru,
   };
 }
