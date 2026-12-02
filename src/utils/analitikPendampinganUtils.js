@@ -444,6 +444,9 @@ export function gabungHasilPendampinganDenganRoster({
         waktu: null,
         jumlahPercobaan: 0,
         riwayatPercobaan: [],
+        riwayatPutaran: [],
+        skorAwal: null,
+        deltaSkorTerakhir: null,
         paketJudul: '',
         paketId: '',
         isPaketTerbitan: false,
@@ -462,6 +465,25 @@ export function gabungHasilPendampinganDenganRoster({
     const attemptsTerbitan = urut.filter((a) => a.isPaketTerbitan);
     const sumberUtama = attemptsTerbitan.length > 0 ? attemptsTerbitan : urut;
     const terbaru = sumberUtama[0];
+    const kronologis = [...sumberUtama].reverse();
+    const riwayatPutaran = kronologis.map((item, idx) => {
+      const sk = Number(item.skor || 0);
+      const prevSk = idx > 0 ? Number(kronologis[idx - 1].skor || 0) : null;
+      return {
+        putaranKe: idx + 1,
+        skor: sk,
+        benar: item.benar ?? null,
+        total: item.total ?? null,
+        waktu: item.waktu || 0,
+        durasiMenit: item.durasiMenit ?? null,
+        paketJudul: item.paketJudul || '',
+        delta: prevSk != null ? sk - prevSk : null,
+      };
+    });
+    const skorAwal = riwayatPutaran.length > 0 ? riwayatPutaran[0].skor : null;
+    const deltaSkorTerakhir = riwayatPutaran.length >= 2
+      ? riwayatPutaran[riwayatPutaran.length - 1].delta
+      : null;
     const skorTerbaik = Math.max(...sumberUtama.map((a) => Number(a.skor || 0)));
     const skorUtama = Number(terbaru.skor || 0);
     const isTuntas = skorUtama >= 75;
@@ -509,6 +531,9 @@ export function gabungHasilPendampinganDenganRoster({
       jumlahPercobaan: sumberUtama.length,
       totalSemuaSesi: urut.length,
       riwayatPercobaan: urut,
+      riwayatPutaran,
+      skorAwal,
+      deltaSkorTerakhir,
       paketJudul: terbaru.paketJudul || '',
       paketId: terbaru.paketId || '',
       isPaketTerbitan: terbaru.isPaketTerbitan,
@@ -590,7 +615,103 @@ export function hitungRingkasanAnalitikKelas(cohortAktif = [], mapelAktif = 'Mat
     .sort((a, b) => b.jumlahSalah - a.jumlahSalah)
     .slice(0, 5);
 
-  // Keputusan pedagogis untuk tentor
+  // Bagan 1: Distribusi Sebaran Nilai Kelas (5 rentang dengan batas KKM 75)
+  const distribusiSkor = [
+    {
+      kode: 'sangat_rendah',
+      label: '< 40',
+      keterangan: 'Perlu bimbingan intensif',
+      diAtasKkm: false,
+      warna: '#dc2626',
+      bg: '#fee2e2',
+      jumlah: siswaSudah.filter((s) => s.bab1 < 40).length,
+    },
+    {
+      kode: 'rendah',
+      label: '40 – 59',
+      keterangan: 'Belum paham konsep dasar',
+      diAtasKkm: false,
+      warna: '#ef4444',
+      bg: '#fee2e2',
+      jumlah: siswaSudah.filter((s) => s.bab1 >= 40 && s.bab1 < 60).length,
+    },
+    {
+      kode: 'hampir',
+      label: '60 – 74',
+      keterangan: 'Mendekati KKM (bedah salah)',
+      diAtasKkm: false,
+      warna: '#f97316',
+      bg: '#ffedd5',
+      jumlah: siswaSudah.filter((s) => s.bab1 >= 60 && s.bab1 < 75).length,
+    },
+    {
+      kode: 'tuntas',
+      label: '75 – 84',
+      keterangan: 'Tuntas KKM',
+      diAtasKkm: true,
+      warna: '#2563eb',
+      bg: '#dbeafe',
+      jumlah: siswaSudah.filter((s) => s.bab1 >= 75 && s.bab1 < 85).length,
+    },
+    {
+      kode: 'sangat_paham',
+      label: '85 – 100',
+      keterangan: 'Sangat paham',
+      diAtasKkm: true,
+      warna: '#16a34a',
+      bg: '#dcfce7',
+      jumlah: siswaSudah.filter((s) => s.bab1 >= 85).length,
+    },
+  ].map((d) => ({
+    ...d,
+    persen: sudahMengerjakanCount > 0 ? Math.round((d.jumlah / sudahMengerjakanCount) * 100) : 0,
+  }));
+
+  // Bagan 2: Tren Perkembangan Kelas Antar Putaran (Putaran 1, Putaran 2, Putaran 3...)
+  const mapPutaran = new Map();
+  siswaSudah.forEach((s) => {
+    const riw = Array.isArray(s.riwayatPutaran) && s.riwayatPutaran.length > 0
+      ? s.riwayatPutaran
+      : [{ putaranKe: 1, skor: Number(s.bab1 || 0) }];
+    riw.forEach((r) => {
+      const pk = Number(r.putaranKe || 1);
+      if (!mapPutaran.has(pk)) mapPutaran.set(pk, []);
+      mapPutaran.get(pk).push(Number(r.skor || 0));
+    });
+  });
+  const trenPutaran = [...mapPutaran.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([putaranKe, scores]) => {
+      const avg = Math.round(scores.reduce((acc, v) => acc + v, 0) / Math.max(1, scores.length));
+      const tuntasN = scores.filter((v) => v >= 75).length;
+      return {
+        putaranKe,
+        jumlahSiswa: scores.length,
+        rataRata: avg,
+        jumlahTuntas: tuntasN,
+        persenTuntas: Math.round((tuntasN / Math.max(1, scores.length)) * 100),
+      };
+    });
+
+  // Bagan 3: Peta Skor Per Siswa (terendah -> tertinggi) untuk tampilan grafik batang
+  const petaSiswa = [...siswaSudah]
+    .sort((a, b) => (a.bab1 || 0) - (b.bab1 || 0))
+    .map((s) => {
+      const parts = String(s.nama || 'Siswa').trim().split(/\s+/);
+      const namaPendek = parts.length >= 2 ? `${parts[0]} ${parts[1][0]}.` : parts[0];
+      return {
+        id: s.id,
+        nama: s.nama,
+        namaPendek,
+        skorAwal: s.skorAwal != null ? s.skorAwal : s.bab1,
+        skorTerakhir: s.bab1,
+        jumlahPercobaan: s.jumlahPercobaan || 1,
+        delta: s.deltaSkorTerakhir,
+        tuntas: s.bab1 >= 75,
+      };
+    });
+
+  // Keputusan pedagogis untuk tentor (Berbasis Ketuntasan Kelas Bersama, bukan Try Out)
   let keputusan;
   if (sudahMengerjakanCount === 0) {
     keputusan = {
@@ -607,45 +728,45 @@ export function hitungRingkasanAnalitikKelas(cohortAktif = [], mapelAktif = 'Mat
   } else if (statusRemedialSelesai || (persenKetuntasan >= 75 && (persenPartisipasi >= 50 || totalSiswa <= 3))) {
     const catatanTambahan = [];
     if (butuhRemedialCount > 0) {
-      catatanTambahan.push(`${butuhRemedialCount} siswa di bawah KKM (${siswaRemedial.slice(0, 3).map((s) => s.nama).join(', ')}${butuhRemedialCount > 3 ? ', dll.' : ''}) cukup diberi penguatan singkat.`);
+      catatanTambahan.push(`${butuhRemedialCount} siswa yang masih di bawah KKM (${siswaRemedial.slice(0, 3).map((s) => s.nama).join(', ')}${butuhRemedialCount > 3 ? ', dll.' : ''}) tetap dibimbing sebentar di awal sesi.`);
     }
     if (belumMengerjakanCount > 0) {
-      catatanTambahan.push(`${belumMengerjakanCount} siswa belum mengumpulkan agar menyusul sebagai tugas mandiri.`);
+      catatanTambahan.push(`${belumMengerjakanCount} siswa belum mengumpulkan agar menyusul.`);
     }
     keputusan = {
       kode: 'LANJUT',
-      label: 'SIAP LANJUT BAB BERIKUTNYA',
+      label: 'KELAS TUNTAS · SIAP LANJUT BAB 2',
       badgeBg: '#16a34a',
       bg: '#f0fdf4',
       border: '#22c55e',
       textColor: '#166534',
-      judul: `✅ Rekomendasi Tentor: Lanjut ke Bab Berikutnya (${persenKetuntasan}% Tuntas)`,
-      penjelasan: `${totalTuntas} dari ${sudahMengerjakanCount} siswa yang mengerjakan telah mencapai KKM ≥ 75 (rata-rata ${rataRataSkor}/100, partisipasi ${persenPartisipasi}%). ${catatanTambahan.join(' ')}`,
-      langkahTentor: 'Buka dan racik paket latihan Bab 2 untuk pertemuan berikutnya. Siswa yang belum tuntas tetap dibimbing 10 menit awal sesi.',
+      judul: `✅ Status Kelas: Tuntas (${persenKetuntasan}% Mencapai KKM ≥ 75) — Siap Lanjut Bab Berikutnya`,
+      penjelasan: `${totalTuntas} dari ${sudahMengerjakanCount} siswa telah mencapai KKM ≥ 75 (rata-rata kelas ${rataRataSkor}/100, partisipasi ${persenPartisipasi}%). Pemahaman kelas di Bab ini sudah cukup kuat. ${catatanTambahan.join(' ')}`,
+      langkahTentor: 'Silakan lanjut membuka & meracik materi Bab 2 bersama seluruh kelas pada pertemuan berikutnya.',
     };
   } else if (persenKetuntasan >= 75 && persenPartisipasi < 50) {
     keputusan = {
       kode: 'LANJUT_BERSYARAT',
-      label: 'TUNTAS · TUNGGU PARTISIPASI',
+      label: 'SKOR TUNTAS · TUNGGU PARTISIPASI',
       badgeBg: '#0284c7',
       bg: '#f0f9ff',
       border: '#38bdf8',
       textColor: '#0c4a6e',
       judul: `🔵 Skor Sudah Tuntas (${persenKetuntasan}%), tetapi Baru ${sudahMengerjakanCount}/${totalSiswa} Siswa (${persenPartisipasi}%) Mengerjakan`,
-      penjelasan: `Siswa yang sudah mengumpulkan rata-rata sudah tuntas (${rataRataSkor}/100), namun masih ada ${belumMengerjakanCount} siswa yang belum mengerjakan sehingga data kelas belum mewakili mayoritas.`,
-      langkahTentor: `Ingatkan ${belumMengerjakanCount} siswa yang belum mengerjakan untuk menyelesaikan paket dulu sebelum resmi pindah ke Bab 2 (atau lanjut jika siswa lain memang izin/tidak hadir).`,
+      penjelasan: `Siswa yang sudah mengumpulkan rata-rata sudah tuntas (${rataRataSkor}/100), namun masih ada ${belumMengerjakanCount} siswa yang belum mengerjakan sehingga belum mewakili satu kelas penuh.`,
+      langkahTentor: `Ajak ${belumMengerjakanCount} siswa yang belum mengerjakan agar menyelesaikan paket ini dulu sebelum kelas resmi pindah ke Bab 2.`,
     };
   } else {
     keputusan = {
       kode: 'TAHAN_REMEDIAL',
-      label: 'TAHAN MATERI · PERLU REMEDIAL',
+      label: 'KELAS BELUM TUNTAS · TAHAN BAB INI',
       badgeBg: '#ea580c',
       bg: '#fff7ed',
       border: '#f97316',
       textColor: '#9a3412',
-      judul: `🟠 Rekomendasi Tentor: Tahan & Bedah Soal / Remedial Bab 1 (${butuhRemedialCount} Siswa < KKM)`,
-      penjelasan: `Baru ${totalTuntas} dari ${sudahMengerjakanCount} siswa (${persenKetuntasan}%) yang mencapai KKM ≥ 75 (rata-rata ${rataRataSkor}/100). Masih ada ${siswaRemedialBerat.length} siswa skor <60 dan ${siswaHampirTuntas.length} siswa skor 60–74.`,
-      langkahTentor: 'Jangan dulu pindah ke Bab 2. Bedah soal yang paling banyak salah di papan tulis, lalu terbitkan Paket Drill Remedial untuk siswa di bawah KKM.',
+      judul: `🟠 Status Kelas Bab Ini: Belum Tuntas (Baru ${totalTuntas}/${sudahMengerjakanCount} Siswa ≥ KKM 75 · Rata-rata ${rataRataSkor})`,
+      penjelasan: `Karena masih banyak nilai merah (${butuhRemedialCount} siswa < 75), sistem menetapkan seluruh kelas BELUM TUNTAS Bab ini dan menahan perpindahan ke Bab 2. Semua siswa belajar pelan-pelan bersama tentor sampai pemahaman kelas benar-benar matang.`,
+      langkahTentor: 'Pertemuan berikutnya: bedah soal bersama di papan tulis, lalu pilih (1) Buka Ulang Paket Soal Sama agar semua siswa menaikkan nilainya dengan riwayat tetap tercatat, atau (2) Terbitkan Paket Baru Bab Ini dengan soal berbeda untuk seluruh kelas.',
     };
   }
 
@@ -670,6 +791,11 @@ export function hitungRingkasanAnalitikKelas(cohortAktif = [], mapelAktif = 'Mat
     siswaRemedial,
     siswaBelum,
     topikKendalaTerbanyak,
+    bagan: {
+      distribusiSkor,
+      trenPutaran,
+      petaSiswa,
+    },
     keputusan,
   };
 }
@@ -708,3 +834,51 @@ export function formatWaktuSingkat(ms) {
     return '-';
   }
 }
+
+/**
+ * Mengumpulkan sidik jari (ID & potongan awal teks soal) dari semua soal yang sudah pernah
+ * diterbitkan pada jenjang + mapel aktif, agar fitur "Paket Baru Bab Ini (Soal Berbeda)"
+ * dapat menyaring soal-soal lama secara otomatis.
+ */
+export function kumpulkanSidikSoalSudahTerbit(daftarTerbitan = [], jenjangAktif = 'SMP', mapelAktif = 'Matematika') {
+  const idSet = new Set();
+  const teksSet = new Set();
+  const jTarget = normalisasiJenjang(jenjangAktif);
+  const mTarget = deteksiKunciMapel(mapelAktif, '');
+
+  const normTeks = (s) =>
+    String(s?.soal || s?.teksSoal || s?.teks_soal || '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 70);
+
+  (daftarTerbitan || []).forEach((p) => {
+    if (!p) return;
+    const pj = normalisasiJenjang(p.jenjang);
+    if (pj && jTarget && pj !== jTarget) return;
+    const pm = deteksiKunciMapel(`${p.mapel || ''} ${p.subtes || ''} ${p.judul || ''}`, p.subtesKode || '');
+    if (pm && mTarget && pm !== mTarget) return;
+
+    const listSoal = Array.isArray(p.daftarSoal) ? p.daftarSoal : (Array.isArray(p.soalList) ? p.soalList : []);
+    listSoal.forEach((s) => {
+      if (!s) return;
+      if (s.id) idSet.add(String(s.id));
+      const t = normTeks(s);
+      if (t.length >= 15) teksSet.add(t);
+    });
+  });
+
+  return {
+    idSet,
+    teksSet,
+    totalUnik: Math.max(idSet.size, teksSet.size),
+    isSudahTerbit: (s) => {
+      if (!s) return false;
+      if (s.id && idSet.has(String(s.id))) return true;
+      const t = normTeks(s);
+      return t.length >= 15 && teksSet.has(t);
+    },
+  };
+}
+

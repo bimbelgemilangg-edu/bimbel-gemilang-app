@@ -52,6 +52,7 @@ import {
   hitungRingkasanAnalitikKelas,
   urutkanSiswaAnalitik,
   formatWaktuSingkat,
+  kumpulkanSidikSoalSudahTerbit,
 } from '../../utils/analitikPendampinganUtils';
 import { perluSegar, kebijakanGagalMuat } from '../../utils/keputusanMuat';
 import { pilihSoalUntukCetak, htmlPaketSiswa, htmlKunciTentor, htmlLembarCatatan } from '../../utils/cetakLatihan';
@@ -659,6 +660,8 @@ export default function CetakPaketLatihan() {
   const [cariSiswaAnalitik, setCariSiswaAnalitik] = useState('');
   const [terakhirSinkronAnalitik, setTerakhirSinkronAnalitik] = useState(null);
   const [sedangMemuatAnalitikLive, setSedangMemuatAnalitikLive] = useState(false);
+  const [modePaketSoalBerbeda, setModePaketSoalBerbeda] = useState({ aktif: false, putaranKe: 2, babTarget: '' });
+  const [sedangBukaUlangPutaran, setSedangBukaUlangPutaran] = useState(false);
 
   const idGuruKey = useMemo(() => {
     const idt = bacaIdentitasGuru();
@@ -848,11 +851,20 @@ export default function CetakPaketLatihan() {
   }, [analitikRawCache, daftarTerbitanGabungan, mapelAktif, jenjangAktif, filterPaketAnalitik]);
 
   const handleMulaiDrillRemedial = async (babNomorTarget = 1, subMateriIdTarget = 'semua', namaBabTarget = '') => {
-    // Pertahankan mapelAktif dan jenjangAktif guru
+    // Pertahankan mapelAktif dan jenjangAktif guru — buat paket BARU di bab yang SAMA (soal berbeda) untuk seluruh kelas
     const targetBab = namaBabTarget || (daftarBabResmi && daftarBabResmi[babNomorTarget - 1]?.namaBab) || babAktif;
+    const jumlahPaketBabIni = daftarTerbitanGabungan.filter(
+      (p) => (!p.jenjang || normalisasiJenjang(p.jenjang) === normalisasiJenjang(jenjangAktif)) &&
+        Number(p.babNomor || 1) === Number(babNomorTarget || 1)
+    ).length;
     setBabAktif(targetBab);
     setSubMateriAktif(subMateriIdTarget || 'semua');
-    setTargetJumlahSoal(20); // Preset drill remedial = 20 butir
+    setTargetJumlahSoal(15); // Preset penguatan kelas = 15 butir soal berbeda
+    setModePaketSoalBerbeda({
+      aktif: true,
+      putaranKe: Math.max(2, jumlahPaketBabIni + 1),
+      babTarget: targetBab,
+    });
     setSumber('bank'); // Beralih langsung ke Meja Racik & Pusat Kendali AI
     setTabBuku('meja');
 
@@ -860,8 +872,76 @@ export default function CetakPaketLatihan() {
       document.getElementById('pusat-kendali-ai')?.scrollIntoView({ behavior: 'smooth' });
     }, 120);
 
-    // Otomatis mulai racik Pure AI 20 butir untuk topik remedial
-    await handleGeneratePureAiSoal(null, subMateriIdTarget);
+    // Otomatis mulai racik soal BARU berbeda dari paket sebelumnya untuk seluruh kelas
+    await handleGeneratePureAiSoal(null, subMateriIdTarget, true);
+  };
+
+  // 🔁 Buka ulang paket soal yang SAMA (Putaran Ke-2, Ke-3, dst.) untuk SEMUA siswa di kelas
+  // Riwayat skor putaran 1, 2, 3 tetap tersimpan utuh agar siswa & tentor memantau kenaikan nilai.
+  const handleBukaUlangPaketSama = async (pktTarget) => {
+    if (!pktTarget) {
+      alert('Belum ada paket soal yang diterbitkan untuk bab ini. Silakan terbitkan paket pertama terlebih dahulu.');
+      return;
+    }
+    const putaranBaru = Number(pktTarget.putaranKe || 1) + 1;
+    const judulPkt = pktTarget.judulPaket || pktTarget.judul || 'Paket Latihan';
+    const yakin = window.confirm(
+      `Buka Putaran Ke-${putaranBaru} untuk paket "${judulPkt}"?\n\n` +
+      `• Paket soal yang SAMA akan terbuka lagi untuk SEMUA siswa di kelas ini.\n` +
+      `• Riwayat nilai Putaran 1${putaranBaru > 2 ? `–${putaranBaru - 1}` : ''} setiap siswa TETAP TERSIMPAN agar siswa bisa membandingkan dan menaikkan nilainya (target KKM ≥ 75).`
+    );
+    if (!yakin) return;
+
+    setSedangBukaUlangPutaran(true);
+    const catatanBaru = `Putaran ke-${putaranBaru} dibuka setelah pembahasan kelas! Cek nilaimu di putaran sebelumnya dan targetkan skor lebih tinggi (KKM ≥ 75).`;
+    const waktuPutaran = new Date().toISOString();
+
+    try {
+      const targetId = pktTarget.id || pktTarget.paketId;
+      if (targetId) {
+        const q = query(collection(db, 'kelas_pendampingan_terbitan'), where('id', '==', targetId));
+        const snap = await getDocs(q);
+        await Promise.all(
+          snap.docs.map((d) =>
+            updateDoc(d.ref, {
+              status: 'aktif',
+              terbuka: true,
+              putaranKe: putaranBaru,
+              tanggalPutaranTerakhir: waktuPutaran,
+              catatanTentor: catatanBaru,
+            })
+          )
+        );
+      } else if (pktTarget.docId) {
+        await updateDoc(doc(db, 'kelas_pendampingan_terbitan', pktTarget.docId), {
+          status: 'aktif',
+          terbuka: true,
+          putaranKe: putaranBaru,
+          tanggalPutaranTerakhir: waktuPutaran,
+          catatanTentor: catatanBaru,
+        });
+      }
+    } catch (e) {
+      console.warn('Update putaran ulang firestore:', e);
+    }
+
+    const patchItem = (l) =>
+      (l.id === pktTarget.id || l.docId === pktTarget.docId)
+        ? { ...l, status: 'aktif', terbuka: true, putaranKe: putaranBaru, tanggalPutaranTerakhir: waktuPutaran, catatanTentor: catatanBaru }
+        : l;
+
+    try {
+      const lokalLama = JSON.parse(localStorage.getItem('gemilang_paket_pendampingan_terbitan') || '[]');
+      localStorage.setItem('gemilang_paket_pendampingan_terbitan', JSON.stringify(lokalLama.map(patchItem)));
+    } catch {}
+
+    setDaftarTerbitan((prev) => prev.map(patchItem));
+    setAnalitikRawCache((prev) => ({
+      ...prev,
+      daftarTerbitanDb: (prev.daftarTerbitanDb || []).map(patchItem),
+    }));
+    setSedangBukaUlangPutaran(false);
+    alert(`🔁 Putaran Ke-${putaranBaru} Resmi Dibuka!\n\nPaket "${judulPkt}" kini terbuka lagi untuk seluruh kelas dengan riwayat nilai sebelumnya tetap tersimpan.`);
   };
 
   const handleSimulasiSiswaTuntasDrill = () => {
@@ -904,9 +984,16 @@ export default function CetakPaketLatihan() {
   }, [muatTerbitan]);
 
   const handleBukaModalTerbitkan = () => {
-    const judulOtomatis = `${jenjangAktif || 'TKA'} ${mapelAktif || 'Matematika'} - ${babAktif || 'Latihan Pekanan'}`;
+    const suffixPutaran = modePaketSoalBerbeda.aktif
+      ? ` · Penguatan Putaran ${modePaketSoalBerbeda.putaranKe} (Soal Baru)`
+      : '';
+    const judulOtomatis = `${jenjangAktif || 'TKA'} ${mapelAktif || 'Matematika'} - ${babAktif || 'Latihan Pekanan'}${suffixPutaran}`;
     setJudulTerbitInput(judulOtomatis);
-    setCatatanTerbitInput('Catat nomor & langkah rumus di Buku Besar fisikmu! Soal yang belum tuntas akan dibedah bersama Tentor di kelas.');
+    setCatatanTerbitInput(
+      modePaketSoalBerbeda.aktif
+        ? `Latihan penguatan putaran ke-${modePaketSoalBerbeda.putaranKe} (soal baru di bab yang sama) untuk seluruh kelas. Targetkan nilai lebih tinggi dari putaran sebelumnya (KKM ≥ 75)!`
+        : 'Catat nomor & langkah rumus di Buku Besar fisikmu! Soal yang belum tuntas akan dibedah bersama Tentor di kelas.'
+    );
     setModalTerbitkanTerbuka(true);
   };
 
@@ -1058,13 +1145,25 @@ export default function CetakPaketLatihan() {
         setTimeout(() => {
           setAstroStep(4);
 
+          const poolDasar = activePool && activePool.length > 0 ? activePool : bankSoal;
+          let poolTerfilter = poolDasar;
+          let jumlahDihindari = 0;
+          if (modePaketSoalBerbeda.aktif) {
+            const sidikLama = kumpulkanSidikSoalSudahTerbit(daftarTerbitanGabungan, targetJenjang, targetMapel);
+            const poolSegar = poolDasar.filter((s) => !sidikLama.isSudahTerbit(s));
+            if (poolSegar.length >= Math.min(5, targetJumlahSoal)) {
+              jumlahDihindari = poolDasar.length - poolSegar.length;
+              poolTerfilter = poolSegar;
+            }
+          }
+
           const final10Healed = kurasiDanMixSoalAi({
             jenjang: targetJenjang,
             mapel: targetMapel,
             babNomor: targetBabNomor,
             subMateriId: targetSubId,
             subMateriNama: subObj?.label || '',
-            bankSoalPool: activePool && activePool.length > 0 ? activePool : bankSoal,
+            bankSoalPool: poolTerfilter,
             targetJumlah: targetJumlahSoal,
           });
 
@@ -1073,7 +1172,11 @@ export default function CetakPaketLatihan() {
             setAstroStep(5);
             setAstroSedangBekerja(false);
             setKeranjang(final10Healed);
-            setPesanKeranjang(`✨ Astro Gemilang berhasil menyiapkan ${final10Healed.length} butir soal (Mix Bank Asli + AI HOTS) untuk ${subObj?.label || babAktifObj?.namaBab}!`);
+            setPesanKeranjang(
+              modePaketSoalBerbeda.aktif
+                ? `✨ Paket Baru Putaran ${modePaketSoalBerbeda.putaranKe}: ${final10Healed.length} butir soal berbeda disiapkan${jumlahDihindari > 0 ? ` (${jumlahDihindari} soal lama dilewati)` : ''}!`
+                : `✨ Astro Gemilang berhasil menyiapkan ${final10Healed.length} butir soal (Mix Bank Asli + AI HOTS) untuk ${subObj?.label || babAktifObj?.namaBab}!`
+            );
             setModeTampil('preview');
             setIndeksPreview(0);
 
@@ -1097,12 +1200,13 @@ export default function CetakPaketLatihan() {
     }, 1000);
   };
 
-  const handleGeneratePureAiSoal = async (babTargetManual = null, subMateriIdManual = null) => {
+  const handleGeneratePureAiSoal = async (babTargetManual = null, subMateriIdManual = null, paksaSoalBerbeda = false) => {
     const targetJenjang = jenjangAktif || 'SMP';
     const targetMapel = mapelAktif || 'Matematika';
     const targetBabNomor = babAktifObj?.babNomor || 1;
     const targetSubId = subMateriIdManual || subMateriAktif || 'semua';
     const subObj = daftarSubMateri.find((s) => s.id === targetSubId) || daftarSubMateri[0];
+    const pakaiAntiDuplikat = paksaSoalBerbeda || modePaketSoalBerbeda.aktif;
 
     // Buka Modal AI Thinking mode Pure AI
     setAstroMode('pure_ai');
@@ -1125,15 +1229,28 @@ export default function CetakPaketLatihan() {
 
           let final10Pure = [];
           try {
-            final10Pure = await generatePureAiHotsSoal({
+            const sidikLama = pakaiAntiDuplikat
+              ? kumpulkanSidikSoalSudahTerbit(daftarTerbitanGabungan, targetJenjang, targetMapel)
+              : null;
+            const poolSegar = sidikLama
+              ? bankSoal.filter((s) => !sidikLama.isSudahTerbit(s))
+              : bankSoal;
+            const mentahPure = await generatePureAiHotsSoal({
               jenjang: targetJenjang,
               mapel: targetMapel,
               babNomor: targetBabNomor,
               subMateriId: targetSubId,
               subMateriNama: subObj?.label || '',
-              targetJumlah: targetJumlahSoal,
-              bankSoalPool: bankSoal,
+              targetJumlah: pakaiAntiDuplikat ? targetJumlahSoal + 15 : targetJumlahSoal,
+              bankSoalPool: poolSegar.length >= 5 ? poolSegar : bankSoal,
             });
+            if (sidikLama && Array.isArray(mentahPure)) {
+              const benarBaru = mentahPure.filter((s) => !sidikLama.isSudahTerbit(s));
+              const sisaCadangan = mentahPure.filter((s) => sidikLama.isSudahTerbit(s));
+              final10Pure = [...benarBaru, ...sisaCadangan].slice(0, targetJumlahSoal);
+            } else {
+              final10Pure = mentahPure;
+            }
           } catch (err) {
             console.warn('Pure AI Generator fallback:', err);
           }
@@ -3044,13 +3161,14 @@ export default function CetakPaketLatihan() {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 210 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 235 }}>
                 {adaSiswaMengerjakan && (keputusan.kode === 'LANJUT' || keputusan.kode === 'LANJUT_BERSYARAT') && (
                   <button
                     type="button"
                     onClick={() => {
                       const bab2Obj = daftarBabResmi && daftarBabResmi[1];
                       if (bab2Obj) setBabAktif(bab2Obj.namaBab || bab2Obj.ringkas);
+                      setModePaketSoalBerbeda({ aktif: false, putaranKe: 1, babTarget: '' });
                       setSumber('bank');
                       setTabBuku('meja');
                       setTimeout(() => document.getElementById('pusat-kendali-ai')?.scrollIntoView({ behavior: 'smooth' }), 100);
@@ -3069,24 +3187,55 @@ export default function CetakPaketLatihan() {
                     🚀 Siapkan Paket Bab 2 →
                   </button>
                 )}
-                {butuhRemedialCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => handleMulaiDrillRemedial(1, 'semua', daftarBabResmi?.[0]?.namaBab || babAktif)}
-                    style={{
-                      background: 'linear-gradient(135deg, #ea580c 0%, #c2410c 100%)',
-                      color: '#ffffff',
-                      border: 'none',
-                      borderRadius: 10,
-                      padding: '10px 14px',
-                      fontSize: 12,
-                      fontWeight: 900,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    🔥 Buat Drill Remedial ({butuhRemedialCount} Siswa)
-                  </button>
-                )}
+                {!kelasTuntasMemenuhi && (() => {
+                  const paketAktifKelas = (filterPaketAnalitik !== 'semua' && filterPaketAnalitik !== 'terbitan_only')
+                    ? paketTerbitanRelevan.find((p) => (p.id || p.docId) === filterPaketAnalitik)
+                    : paketTerbitanRelevan[0];
+                  const putaranBerikutnya = Number(paketAktifKelas?.putaranKe || 1) + 1;
+                  return (
+                    <>
+                      {paketAktifKelas && (
+                        <button
+                          type="button"
+                          disabled={sedangBukaUlangPutaran}
+                          onClick={() => handleBukaUlangPaketSama(paketAktifKelas)}
+                          style={{
+                            background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+                            color: '#ffffff',
+                            border: 'none',
+                            borderRadius: 10,
+                            padding: '10px 14px',
+                            fontSize: 12,
+                            fontWeight: 900,
+                            cursor: sedangBukaUlangPutaran ? 'not-allowed' : 'pointer',
+                            textAlign: 'left',
+                          }}
+                          title="Buka lagi paket soal yang sama untuk SEMUA siswa setelah pembahasan; riwayat nilai sebelumnya tetap tersimpan"
+                        >
+                          🔁 Buka Ulang Paket Sama (Putaran {putaranBerikutnya} · Semua Siswa)
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleMulaiDrillRemedial(1, 'semua', daftarBabResmi?.[0]?.namaBab || babAktif)}
+                        style={{
+                          background: 'linear-gradient(135deg, #ea580c 0%, #c2410c 100%)',
+                          color: '#ffffff',
+                          border: 'none',
+                          borderRadius: 10,
+                          padding: '10px 14px',
+                          fontSize: 12,
+                          fontWeight: 900,
+                          cursor: 'pointer',
+                          textAlign: 'left',
+                        }}
+                        title="Racik paket baru di Bab yang SAMA dengan soal berbeda dari sebelumnya untuk dikerjakan seluruh kelas"
+                      >
+                        ✨ Buat Paket Baru Bab Ini (Soal Berbeda)
+                      </button>
+                    </>
+                  );
+                })()}
               </div>
             </div>
 
@@ -3181,6 +3330,159 @@ export default function CetakPaketLatihan() {
               </div>
             )}
           </div>
+
+          {/* 📈 BAGAN VISUAL ANALITIK PENGUASAAN & PERKEMBANGAN KELAS */}
+          {adaSiswaMengerjakan && ringkasan.bagan && (
+            <div style={gayaKartu}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+                <div>
+                  <h4 style={{ margin: 0, fontSize: 15, fontWeight: 900, color: '#0f172a' }}>
+                    📈 Bagan Analitik Pemahaman Kelas & Tren Kenaikan Nilai
+                  </h4>
+                  <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>
+                    Visualisasi sebaran nilai terhadap garis KKM 75 dan peta kemampuan seluruh siswa di kelas agar tentor mudah melihat apakah kelas sudah siap naik bab.
+                  </p>
+                </div>
+                <span style={{
+                  fontSize: 11.5,
+                  fontWeight: 800,
+                  padding: '4px 10px',
+                  borderRadius: 99,
+                  background: kelasTuntasMemenuhi ? '#dcfce7' : '#ffedd5',
+                  color: kelasTuntasMemenuhi ? '#15803d' : '#c2410c',
+                }}>
+                  {kelasTuntasMemenuhi ? 'Mayoritas Di Atas KKM 75' : `${ringkasan.butuhRemedialCount} dari ${ringkasan.sudahMengerjakanCount} Siswa Masih Di Bawah KKM 75`}
+                </span>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
+                {/* BAGAN 1: DISTRIBUSI SEBARAN NILAI TERHADAP KKM 75 */}
+                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: '14px 16px' }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 900, color: '#0f172a', marginBottom: 10 }}>
+                    📊 Bagan Sebaran Rentang Nilai Kelas
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {ringkasan.bagan.distribusiSkor.map((d, idx) => (
+                      <React.Fragment key={d.kode}>
+                        {idx === 3 && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '2px 0' }}>
+                            <div style={{ flex: 1, borderTop: '1.5px dashed #0d9488' }} />
+                            <span style={{ fontSize: 10, fontWeight: 900, color: '#0f766e', background: '#ccfbf1', padding: '1px 8px', borderRadius: 99 }}>
+                              BATAS KKM 75
+                            </span>
+                            <div style={{ flex: 1, borderTop: '1.5px dashed #0d9488' }} />
+                          </div>
+                        )}
+                        <div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 3 }}>
+                            <span style={{ fontWeight: 800, color: d.warna }}>
+                              {d.label} <span style={{ fontWeight: 500, color: '#64748b' }}>({d.keterangan})</span>
+                            </span>
+                            <span style={{ fontWeight: 800, color: '#0f172a' }}>
+                              {d.jumlah} siswa ({d.persen}%)
+                            </span>
+                          </div>
+                          <div style={{ height: 12, background: '#e2e8f0', borderRadius: 99, overflow: 'hidden' }}>
+                            <div style={{
+                              height: '100%',
+                              width: `${d.jumlah > 0 ? Math.max(6, d.persen) : 0}%`,
+                              background: d.warna,
+                              borderRadius: 99,
+                              transition: 'width 0.4s ease',
+                            }} />
+                          </div>
+                        </div>
+                      </React.Fragment>
+                    ))}
+                  </div>
+
+                  {/* BAGAN TREN ANTAR PUTARAN (PUTARAN 1 -> 2 -> 3) */}
+                  {ringkasan.bagan.trenPutaran.length > 0 && (
+                    <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px dashed #cbd5e1' }}>
+                      <div style={{ fontSize: 12, fontWeight: 900, color: '#0f172a', marginBottom: 8 }}>
+                        🔄 Tren Rata-Rata & Ketuntasan Kelas per Putaran
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(4, ringkasan.bagan.trenPutaran.length)}, 1fr)`, gap: 8 }}>
+                        {ringkasan.bagan.trenPutaran.map((tp, tIdx) => {
+                          const prev = tIdx > 0 ? ringkasan.bagan.trenPutaran[tIdx - 1] : null;
+                          const deltaAvg = prev ? tp.rataRata - prev.rataRata : null;
+                          return (
+                            <div
+                              key={tp.putaranKe}
+                              style={{
+                                background: '#ffffff',
+                                border: tp.persenTuntas >= 75 ? '1.5px solid #22c55e' : '1px solid #cbd5e1',
+                                borderRadius: 10,
+                                padding: '8px 10px',
+                                textAlign: 'center',
+                              }}
+                            >
+                              <div style={{ fontSize: 10.5, fontWeight: 800, color: '#64748b' }}>Putaran {tp.putaranKe}</div>
+                              <div style={{ fontSize: 18, fontWeight: 900, color: tp.rataRata >= 75 ? '#15803d' : '#ea580c', margin: '2px 0' }}>
+                                {tp.rataRata}
+                                {deltaAvg != null && (
+                                  <span style={{ fontSize: 10.5, marginLeft: 4, color: deltaAvg >= 0 ? '#16a34a' : '#dc2626' }}>
+                                    {deltaAvg >= 0 ? `+${deltaAvg}↑` : `${deltaAvg}↓`}
+                                  </span>
+                                )}
+                              </div>
+                              <div style={{ fontSize: 10, color: '#475569' }}>
+                                Tuntas: <b>{tp.persenTuntas}%</b> ({tp.jumlahTuntas}/{tp.jumlahSiswa})
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* BAGAN 2: PETA SKOR SELURUH SISWA DENGAN GARIS KKM 75 */}
+                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: '14px 16px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 8 }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 900, color: '#0f172a' }}>
+                      📉 Peta Skor Siswa (Terendah → Tertinggi)
+                    </div>
+                    <span style={{ fontSize: 10.5, fontWeight: 700, color: '#0f766e' }}>
+                      Garis putus = KKM 75
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 320, overflowY: 'auto', paddingRight: 4 }}>
+                    {ringkasan.bagan.petaSiswa.map((ps) => {
+                      const warnaBar = ps.skorTerakhir >= 85
+                        ? '#16a34a'
+                        : (ps.skorTerakhir >= 75 ? '#2563eb' : (ps.skorTerakhir >= 60 ? '#f97316' : '#dc2626'));
+                      return (
+                        <div key={ps.id} style={{ display: 'grid', gridTemplateColumns: '112px 1fr 56px', alignItems: 'center', gap: 8 }}>
+                          <div style={{ fontSize: 11, fontWeight: 700, color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={ps.nama}>
+                            {ps.namaPendek}
+                          </div>
+                          <div style={{ position: 'relative', height: 14, background: '#e2e8f0', borderRadius: 99, overflow: 'hidden' }}>
+                            {/* Garis batas KKM 75 */}
+                            <div style={{ position: 'absolute', left: '75%', top: 0, bottom: 0, width: 0, borderLeft: '1.5px dashed #0f766e', zIndex: 2 }} />
+                            <div style={{
+                              height: '100%',
+                              width: `${Math.min(100, Math.max(4, ps.skorTerakhir))}%`,
+                              background: warnaBar,
+                              borderRadius: 99,
+                            }} />
+                          </div>
+                          <div style={{ fontSize: 11, fontWeight: 900, color: warnaBar, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                            {ps.skorTerakhir}
+                            {ps.delta != null && ps.delta !== 0 && (
+                              <span style={{ fontSize: 9.5, marginLeft: 3, color: ps.delta > 0 ? '#16a34a' : '#dc2626' }}>
+                                {ps.delta > 0 ? `+${ps.delta}` : ps.delta}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* ROADMAP SILABUS BERJENJANG (PREREQUISITES LEARNING PIPELINE) */}
           {(() => {
@@ -3757,9 +4059,32 @@ export default function CetakPaketLatihan() {
                                     background: isTuntas ? '#16a34a' : (isHampir ? '#f97316' : '#dc2626'),
                                   }} />
                                 </div>
-                                {sis.jumlahPercobaan > 1 && (
-                                  <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 3 }}>
-                                    {sis.jumlahPercobaan}x coba{sis.skorTerbaik != null && sis.skorTerbaik !== sis.bab1 ? ` · Terbaik ${sis.skorTerbaik}` : ''}
+                                {Array.isArray(sis.riwayatPutaran) && sis.riwayatPutaran.length > 1 ? (
+                                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, marginTop: 4 }}>
+                                    {sis.riwayatPutaran.map((rp, rIdx) => (
+                                      <span
+                                        key={rp.putaranKe}
+                                        style={{
+                                          fontSize: 10,
+                                          fontWeight: 800,
+                                          padding: '1px 5px',
+                                          borderRadius: 4,
+                                          background: rp.skor >= 75 ? '#dcfce7' : '#f1f5f9',
+                                          color: rp.skor >= 75 ? '#15803d' : '#475569',
+                                        }}
+                                      >
+                                        P{rp.putaranKe}: {rp.skor}
+                                        {rIdx > 0 && rp.delta != null && rp.delta !== 0 ? (
+                                          <span style={{ color: rp.delta > 0 ? '#16a34a' : '#dc2626', marginLeft: 2 }}>
+                                            ({rp.delta > 0 ? `+${rp.delta}↑` : `${rp.delta}↓`})
+                                          </span>
+                                        ) : null}
+                                      </span>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <div style={{ fontSize: 10, color: '#64748b', marginTop: 3 }}>
+                                    Putaran 1 · riwayat tersimpan
                                   </div>
                                 )}
                               </div>
@@ -4045,6 +4370,11 @@ export default function CetakPaketLatihan() {
                       <span style={{ fontSize: 11, color: '#64748b' }}>
                         {new Date(pkt.tanggalTerbit).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
                       </span>
+                      {Number(pkt.putaranKe || 1) > 1 && (
+                        <span style={{ fontSize: 10, fontWeight: 900, color: '#0369a1', background: '#e0f2fe', padding: '2px 8px', borderRadius: 99, border: '1px solid #7dd3fc' }}>
+                          🔄 Putaran Ke-{pkt.putaranKe}
+                        </span>
+                      )}
                     </div>
                     <h4 style={{ margin: '0 0 4px', fontSize: 14.5, fontWeight: 800, color: '#0f172a' }}>
                       {pkt.judul}
@@ -4094,6 +4424,29 @@ export default function CetakPaketLatihan() {
 
                     <button
                       type="button"
+                      disabled={sedangBukaUlangPutaran}
+                      onClick={() => handleBukaUlangPaketSama(pkt)}
+                      style={{
+                        padding: '8px 12px',
+                        borderRadius: 8,
+                        border: '1.5px solid #0284c7',
+                        background: '#f0f9ff',
+                        color: '#0369a1',
+                        fontSize: 12,
+                        fontWeight: 900,
+                        cursor: sedangBukaUlangPutaran ? 'not-allowed' : 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                      }}
+                      title="Buka ulang paket soal yang SAMA untuk seluruh kelas (Putaran berikutnya); riwayat nilai sebelumnya tetap tersimpan"
+                    >
+                      <span>🔁</span>
+                      <span>Buka Putaran {Number(pkt.putaranKe || 1) + 1}</span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => handleMulaiDrillRemedial(pkt.babNomor || 1, pkt.subMateriId || 'semua', pkt.bab)}
                       style={{
                         padding: '8px 12px',
@@ -4109,10 +4462,10 @@ export default function CetakPaketLatihan() {
                         gap: 5,
                         boxShadow: '0 2px 6px rgba(234, 88, 12, 0.15)',
                       }}
-                      title="Racik paket drill remedial baru (20 butir) dengan AI untuk materi ini"
+                      title="Racik paket baru di Bab yang SAMA dengan soal berbeda dari sebelumnya untuk seluruh kelas"
                     >
-                      <span>🔥</span>
-                      <span>Drill Remedial AI</span>
+                      <span>✨</span>
+                      <span>Paket Baru (Soal Beda)</span>
                     </button>
 
                     <button

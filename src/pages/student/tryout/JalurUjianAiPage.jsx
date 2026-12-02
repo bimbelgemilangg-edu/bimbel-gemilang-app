@@ -1353,12 +1353,32 @@ export default function JalurUjianAiPage() {
                   .map((pkt) => {
                     const jumlahSoal = pkt.jumlahSoal || (pkt.daftarSoal ? pkt.daftarSoal.length : (pkt.soalList ? pkt.soalList.length : 0));
                     const soalListPkt = pkt.daftarSoal || pkt.soalList || [];
+                    const pktIdKey = String(pkt.id || pkt.docId || '');
+                    const putaranPaket = Number(pkt.putaranKe || 1);
+
+                    // Kumpulkan riwayat pengerjaan siswa sendiri untuk paket ini dari tryout_sesi (+ fallback localStorage)
+                    const riwayatSesiPkt = (sesiList || [])
+                      .filter((s) => s && (String(s.paketId || '') === pktIdKey || (pkt.docId && String(s.paketId || '') === String(pkt.docId))))
+                      .map((s) => ({
+                        skor: Math.round(Number(s.totalSkorPersen ?? s.skor ?? 0)),
+                        benar: Number(s.benarCount ?? s.benar ?? 0),
+                        total: Number(s.totalSoal ?? s.total ?? jumlahSoal),
+                        waktu: Number(s.waktuSelesaiMs || s.waktu || s.waktuSelesai?.toMillis?.() || s.createdAt?.toMillis?.() || 0),
+                      }))
+                      .sort((a, b) => a.waktu - b.waktu);
+
+                    const sudahPernahCoba = riwayatSesiPkt.length > 0;
+                    const skorTerakhirSiswa = sudahPernahCoba ? riwayatSesiPkt[riwayatSesiPkt.length - 1].skor : null;
+                    const skorTerbaikSiswa = sudahPernahCoba ? Math.max(...riwayatSesiPkt.map((r) => r.skor)) : null;
+                    const isTuntasSiswa = skorTerakhirSiswa != null && skorTerakhirSiswa >= 75;
+                    const nomorPutaranBerikut = Math.max(putaranPaket, riwayatSesiPkt.length + 1);
+
                     return (
                       <div
                         key={pkt.id || pkt.docId}
                         style={{
                           background: '#ffffff',
-                          border: '2px solid #14b8a6',
+                          border: putaranPaket > 1 ? '2px solid #0284c7' : '2px solid #14b8a6',
                           borderRadius: 16,
                           padding: '18px 20px',
                           boxShadow: '0 4px 16px rgba(13, 148, 136, 0.12)',
@@ -1368,18 +1388,33 @@ export default function JalurUjianAiPage() {
                         }}
                       >
                         <div>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
-                            <span style={{
-                              background: '#0d9488',
-                              color: '#ffffff',
-                              fontSize: 10,
-                              fontWeight: 800,
-                              padding: '3px 8px',
-                              borderRadius: 6,
-                              textTransform: 'uppercase',
-                            }}>
-                              🔓 {pkt.subtes || pkt.mapel || 'TKA / UTBK'}
-                            </span>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <span style={{
+                                background: '#0d9488',
+                                color: '#ffffff',
+                                fontSize: 10,
+                                fontWeight: 800,
+                                padding: '3px 8px',
+                                borderRadius: 6,
+                                textTransform: 'uppercase',
+                              }}>
+                                🔓 {pkt.subtes || pkt.mapel || 'TKA / UTBK'}
+                              </span>
+                              {putaranPaket > 1 && (
+                                <span style={{
+                                  background: '#e0f2fe',
+                                  color: '#0369a1',
+                                  border: '1px solid #7dd3fc',
+                                  fontSize: 10,
+                                  fontWeight: 900,
+                                  padding: '2px 8px',
+                                  borderRadius: 6,
+                                }}>
+                                  🔄 Putaran Ke-{putaranPaket}
+                                </span>
+                              )}
+                            </div>
                             <span style={{ fontSize: 11, color: '#0d9488', fontWeight: 700 }}>
                               {pkt.tentorNama ? `Guru: ${pkt.tentorNama}` : 'Dibuka Guru'}
                             </span>
@@ -1395,12 +1430,59 @@ export default function JalurUjianAiPage() {
                               borderRadius: 6,
                               fontSize: 11.5,
                               color: '#134e4a',
-                              marginBottom: 12,
+                              marginBottom: 10,
                               lineHeight: 1.4,
                             }}>
                               <b>Catatan Guru:</b> {pkt.catatanTentor}
                             </div>
                           )}
+
+                          {/* RIWAYAT NILAI & TARGET KENAIKAN SKOR SISWA */}
+                          {sudahPernahCoba && (
+                            <div style={{
+                              background: isTuntasSiswa ? '#f0fdf4' : '#fff7ed',
+                              border: `1.5px solid ${isTuntasSiswa ? '#86efac' : '#fdba74'}`,
+                              borderRadius: 10,
+                              padding: '9px 11px',
+                              marginBottom: 10,
+                            }}>
+                              <div style={{ fontSize: 11, fontWeight: 800, color: isTuntasSiswa ? '#166534' : '#9a3412', marginBottom: 5 }}>
+                                📊 Riwayat Nilaimu ({riwayatSesiPkt.length}x Mengerjakan · Terbaik: {skorTerbaikSiswa})
+                              </div>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 6 }}>
+                                {riwayatSesiPkt.map((r, rIdx) => {
+                                  const delta = rIdx > 0 ? r.skor - riwayatSesiPkt[rIdx - 1].skor : null;
+                                  return (
+                                    <span
+                                      key={rIdx}
+                                      style={{
+                                        fontSize: 10.5,
+                                        fontWeight: 800,
+                                        padding: '2px 7px',
+                                        borderRadius: 6,
+                                        background: r.skor >= 75 ? '#dcfce7' : '#ffffff',
+                                        color: r.skor >= 75 ? '#15803d' : '#c2410c',
+                                        border: `1px solid ${r.skor >= 75 ? '#86efac' : '#fed7aa'}`,
+                                      }}
+                                    >
+                                      Putaran {rIdx + 1}: {r.skor}
+                                      {delta != null && delta !== 0 && (
+                                        <span style={{ color: delta > 0 ? '#16a34a' : '#dc2626', marginLeft: 3 }}>
+                                          ({delta > 0 ? `+${delta}↑` : `${delta}↓`})
+                                        </span>
+                                      )}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                              <div style={{ fontSize: 11, color: isTuntasSiswa ? '#15803d' : '#9a3412', fontWeight: 600 }}>
+                                {isTuntasSiswa
+                                  ? `✅ Sudah mencapai KKM ≥ 75! Boleh kerjakan lagi bersama kelas agar makin mantap.`
+                                  : `🎯 Target Putaran ${nomorPutaranBerikut}: Lampaui skor ${skorTerakhirSiswa} dan capai KKM ≥ 75!`}
+                              </div>
+                            </div>
+                          )}
+
                           <div style={{ fontSize: 12, color: '#64748b', marginBottom: 14 }}>
                             📝 <b>{jumlahSoal} Butir Soal</b> • Estimasi {Math.max(15, jumlahSoal * 2)} Menit
                           </div>
@@ -1427,6 +1509,7 @@ export default function JalurUjianAiPage() {
                                   jenjang: pkt.jenjang || targetJenjang?.jenjang || 'SMP',
                                   tentorNama: pkt.tentorNama || '',
                                   isPaketTerbitan: true,
+                                  putaranKe: nomorPutaranBerikut,
                                   babNomor: Number(pkt.babNomor || 1),
                                   bab: pkt.bab || pkt.namaBab || 'Bab 1: Bilangan',
                                 },
@@ -1440,7 +1523,7 @@ export default function JalurUjianAiPage() {
                               padding: '10px 14px',
                               borderRadius: 10,
                               border: 'none',
-                              background: '#0d9488',
+                              background: sudahPernahCoba && !isTuntasSiswa ? '#0284c7' : '#0d9488',
                               color: '#ffffff',
                               fontSize: 13,
                               fontWeight: 800,
@@ -1453,7 +1536,11 @@ export default function JalurUjianAiPage() {
                             }}
                           >
                             <Play size={15} />
-                            <span>Kerjakan di Kelas (Buku Besar)</span>
+                            <span>
+                              {sudahPernahCoba
+                                ? `🔁 Kerjakan Lagi (Putaran ${nomorPutaranBerikut} · Tingkatkan Nilai)`
+                                : 'Kerjakan di Kelas (Buku Besar)'}
+                            </span>
                           </button>
                         </div>
                       </div>
