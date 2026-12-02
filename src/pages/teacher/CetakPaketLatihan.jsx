@@ -43,6 +43,16 @@ import { db } from '../../firebase';
 import { deteksiTingkatSiswa } from '../../utils/tingkatSiswa';
 import { isAkunBelajarAktif } from '../../utils/statusAkunSiswa';
 import { bacaIdentitasGuru, bacaDataGuruLogin } from '../../utils/identitasGuru';
+import {
+  normalisasiJenjang,
+  isKelasUjianAkhir,
+  isJenjangSama,
+  labelKelasUjianAkhir,
+  gabungHasilPendampinganDenganRoster,
+  hitungRingkasanAnalitikKelas,
+  urutkanSiswaAnalitik,
+  formatWaktuSingkat,
+} from '../../utils/analitikPendampinganUtils';
 import { perluSegar, kebijakanGagalMuat } from '../../utils/keputusanMuat';
 import { pilihSoalUntukCetak, htmlPaketSiswa, htmlKunciTentor, htmlLembarCatatan } from '../../utils/cetakLatihan';
 import {
@@ -636,8 +646,17 @@ export default function CetakPaketLatihan() {
 
   // 📊 STATE PAPAN ANALITIK KETUNTASAN & REMEDIAL KELAS (LIVE DATABASE & SIMULASI)
   const [modeSimulasiDemo, setModeSimulasiDemo] = useState(false);
-  const [dataSiswaReal, setDataSiswaReal] = useState([]);
+  const [analitikRawCache, setAnalitikRawCache] = useState({
+    hasilTerbitanList: [],
+    tryoutSesiList: [],
+    rosterDb: [],
+    daftarTerbitanDb: [],
+  });
   const [filterJenjangAnalitik, setFilterJenjangAnalitik] = useState('aktif');
+  const [filterPaketAnalitik, setFilterPaketAnalitik] = useState('semua');
+  const [filterStatusAnalitik, setFilterStatusAnalitik] = useState('semua');
+  const [cariSiswaAnalitik, setCariSiswaAnalitik] = useState('');
+  const [terakhirSinkronAnalitik, setTerakhirSinkronAnalitik] = useState(null);
   const [sedangMemuatAnalitikLive, setSedangMemuatAnalitikLive] = useState(false);
 
   const idGuruKey = useMemo(() => {
@@ -687,26 +706,46 @@ export default function CetakPaketLatihan() {
     }
   }, [idGuruKey, jenjangAktif, mapelAktif]);
 
-  // Muat data realtime dari database Firestore (koleksi gemilang_hasil_terbitan_siswa & students)
+  // Muat data realtime dari database Firestore (gemilang_hasil_terbitan_siswa + tryout_sesi + students + kelas_pendampingan_terbitan)
   const muatDataAnalitikSiswa = useCallback(async () => {
     setSedangMemuatAnalitikLive(true);
-    let hasilDb = [];
-    try {
-      const snapHasil = await getDocs(collection(db, 'gemilang_hasil_terbitan_siswa'));
-      snapHasil.forEach((d) => hasilDb.push({ docId: d.id, ...d.data() }));
-    } catch (errDb) {
-      console.warn('Muat hasil pengerjaan Firestore:', errDb);
+    let hasilTerbitanList = [];
+    let tryoutSesiList = [];
+    let rosterDb = [];
+    let daftarTerbitanDb = [];
+
+    const [resHasil, resSesi, resSiswa, resTerbitan] = await Promise.allSettled([
+      getDocs(collection(db, 'gemilang_hasil_terbitan_siswa')),
+      getDocs(query(collection(db, 'tryout_sesi'), where('sumber', '==', 'menu_jalur'))),
+      getDocs(collection(db, 'students')),
+      getDocs(collection(db, 'kelas_pendampingan_terbitan')),
+    ]);
+
+    if (resHasil.status === 'fulfilled') {
+      resHasil.value.forEach((d) => hasilTerbitanList.push({ docId: d.id, ...d.data() }));
+    } else {
+      console.warn('Muat hasil pengerjaan Firestore:', resHasil.reason);
     }
-    if (hasilDb.length === 0) {
+    if (hasilTerbitanList.length === 0) {
       try {
-        hasilDb = JSON.parse(localStorage.getItem('gemilang_hasil_terbitan_siswa') || '[]');
+        hasilTerbitanList = JSON.parse(localStorage.getItem('gemilang_hasil_terbitan_siswa') || '[]');
       } catch {}
     }
 
-    let rosterDb = [];
-    try {
-      const snapSiswa = await getDocs(collection(db, 'students'));
-      snapSiswa.forEach((d) => {
+    if (resSesi.status === 'fulfilled') {
+      resSesi.value.forEach((d) => tryoutSesiList.push({ docId: d.id, ...d.data() }));
+    } else {
+      console.warn('Muat tryout_sesi pendampingan Firestore:', resSesi.reason);
+    }
+
+    if (resTerbitan.status === 'fulfilled') {
+      resTerbitan.value.forEach((d) => daftarTerbitanDb.push({ docId: d.id, ...d.data() }));
+    } else {
+      console.warn('Muat daftar terbitan Firestore:', resTerbitan.reason);
+    }
+
+    if (resSiswa.status === 'fulfilled') {
+      resSiswa.value.forEach((d) => {
         const dt = d.data();
         if (!isAkunBelajarAktif(dt)) return; // Siswa terblokir / masa paket habis tidak dipanggil di roster guru
         const rawKelas = String(dt.kelasSekolah || dt.kelas || dt.tingkatKelas || dt.grade || '').trim();
@@ -735,7 +774,6 @@ export default function CetakPaketLatihan() {
         if (!kelasTampil) {
           kelasTampil = jenjangBaku !== 'UMUM' ? `Siswa ${jenjangBaku}` : '-';
         } else if (/^\d+$/.test(kelasTampil)) {
-          // Jika hanya angka murni seperti "7", "8", "9", "10", "11", "12"
           kelasTampil = `${kelasTampil} ${jenjangBaku !== 'UMUM' ? jenjangBaku : ''}`.trim();
         }
 
@@ -755,90 +793,58 @@ export default function CetakPaketLatihan() {
           status: dt.status,
         });
       });
-    } catch (errS) {
-      console.warn('Muat roster students Firestore:', errS);
+    } else {
+      console.warn('Muat roster students Firestore:', resSiswa.reason);
     }
 
-    const lmAktif = (mapelAktif || 'Matematika').toLowerCase();
-    const mapHasil = {};
-
-    hasilDb.forEach((h) => {
-      // Saring hasil berdasarkan mapel / subtes aktif agar progres guru matematika, bahasa indonesia, utbk tidak tertukar
-      const hMapel = String(h.mapel || h.subtes || h.paketJudul || '').toLowerCase();
-      const hKode = String(h.subtesKode || '').toUpperCase();
-
-      let cocok = false;
-      if (lmAktif.includes('indonesia')) {
-        cocok = hMapel.includes('indonesia') || hKode === 'BIN' || hKode === 'PBM' || hKode === 'LBIN';
-      } else if (lmAktif.includes('kuantitatif') || lmAktif.includes('pk')) {
-        cocok = hMapel.includes('kuantitatif') || hKode === 'PK' || hMapel.includes('pk');
-      } else if (lmAktif.includes('penalaran matematika') || lmAktif.includes('pm')) {
-        cocok = hMapel.includes('penalaran matematika') || hKode === 'PM';
-      } else if (lmAktif.includes('penalaran umum') || lmAktif.includes('pu')) {
-        cocok = hMapel.includes('penalaran umum') || hKode === 'PU';
-      } else if (lmAktif.includes('bacaan') || lmAktif.includes('pbm')) {
-        cocok = hMapel.includes('bacaan') || hKode === 'PBM';
-      } else {
-        // Matematika
-        cocok = hMapel.includes('matematika') || hKode === 'MTK' || (!hKode && !hMapel.includes('indonesia') && !hMapel.includes('inggris'));
-      }
-
-      if (!cocok) return;
-
-      const keyS = h.studentId || h.nama || h.studentNama;
-      if (!mapHasil[keyS] || (h.waktu || 0) > (mapHasil[keyS].waktu || 0)) {
-        mapHasil[keyS] = {
-          id: keyS,
-          studentId: h.studentId || keyS,
-          nama: h.studentNama || h.nama || 'Siswa Gemilang',
-          kelas: h.kelas || h.kelasSekolah || '-',
-          jenjang: h.jenjang || '',
-          bab1: h.skor != null ? Number(h.skor) : 0,
-          tuntasBab1: Number(h.skor || 0) >= 75,
-          kendala: Number(h.skor || 0) >= 75 ? '-' : `Butuh Drill Remedial Konsep Dasar (${mapelAktif})`,
-          sudahMengerjakan: true,
-          waktu: h.waktu || Date.now(),
-        };
-      }
+    setAnalitikRawCache({
+      hasilTerbitanList,
+      tryoutSesiList,
+      rosterDb,
+      daftarTerbitanDb,
     });
-
-    rosterDb.forEach((s) => {
-      const matchKey = mapHasil[s.id] ? s.id : (mapHasil[s.studentId] ? s.studentId : null);
-      if (matchKey) {
-        mapHasil[matchKey].nama = s.nama;
-        mapHasil[matchKey].kelas = s.kelas || mapHasil[matchKey].kelas || '-';
-        mapHasil[matchKey].jenjang = s.jenjang;
-        mapHasil[matchKey].isSmp = s.isSmp;
-        mapHasil[matchKey].isSma = s.isSma;
-        mapHasil[matchKey].isSd = s.isSd;
-        mapHasil[matchKey].enrolledSubjects = s.enrolledSubjects;
-      } else {
-        mapHasil[s.id] = {
-          id: s.id,
-          studentId: s.studentId,
-          nama: s.nama,
-          kelas: s.kelas || '-',
-          jenjang: s.jenjang,
-          isSmp: s.isSmp,
-          isSma: s.isSma,
-          isSd: s.isSd,
-          program: s.program,
-          enrolledSubjects: s.enrolledSubjects,
-          bab1: null,
-          tuntasBab1: false,
-          kendala: 'Menunggu Pengerjaan Siswa di Aplikasi',
-          sudahMengerjakan: false,
-        };
-      }
-    });
-
-    setDataSiswaReal(Object.values(mapHasil));
+    setTerakhirSinkronAnalitik(Date.now());
     setSedangMemuatAnalitikLive(false);
-  }, [mapelAktif, jenjangAktif]);
+  }, []);
 
   useEffect(() => {
     muatDataAnalitikSiswa();
   }, [muatDataAnalitikSiswa]);
+
+  // Reset filter paket saat guru ganti jenjang atau mapel (kecuali paket terpilih memang milik jenjang/mapel baru)
+  useEffect(() => {
+    setFilterPaketAnalitik((prev) => {
+      if (prev === 'semua' || prev === 'terbitan_only') return prev;
+      const cocok = daftarTerbitanGabungan.some(
+        (p) => (p.id === prev || p.docId === prev) &&
+          (!p.jenjang || normalisasiJenjang(p.jenjang) === normalisasiJenjang(jenjangAktif))
+      );
+      return cocok ? prev : 'semua';
+    });
+    setFilterStatusAnalitik('semua');
+  }, [jenjangAktif, mapelAktif, daftarTerbitanGabungan]);
+
+  const daftarTerbitanGabungan = useMemo(() => {
+    const map = new Map();
+    [...(analitikRawCache.daftarTerbitanDb || []), ...(daftarTerbitan || [])].forEach((p) => {
+      if (!p) return;
+      const k = p.id || p.docId;
+      if (k && !map.has(k)) map.set(k, p);
+    });
+    return [...map.values()];
+  }, [analitikRawCache.daftarTerbitanDb, daftarTerbitan]);
+
+  const dataSiswaReal = useMemo(() => {
+    return gabungHasilPendampinganDenganRoster({
+      hasilTerbitanList: analitikRawCache.hasilTerbitanList,
+      tryoutSesiList: analitikRawCache.tryoutSesiList,
+      daftarTerbitan: daftarTerbitanGabungan,
+      rosterDb: analitikRawCache.rosterDb,
+      mapelAktif,
+      jenjangAktif,
+      filterPaketId: filterPaketAnalitik,
+    });
+  }, [analitikRawCache, daftarTerbitanGabungan, mapelAktif, jenjangAktif, filterPaketAnalitik]);
 
   const handleMulaiDrillRemedial = async (babNomorTarget = 1, subMateriIdTarget = 'semua', namaBabTarget = '') => {
     // Pertahankan mapelAktif dan jenjangAktif guru
@@ -2720,42 +2726,63 @@ export default function CetakPaketLatihan() {
 
       {/* 📊 PAPAN ANALITIK KETUNTASAN SILABUS & REMEDIAL KELAS */}
       {sumber === 'analitik' && (() => {
-        const targetJenjangAktif = (jenjangAktif || 'SMP').toUpperCase();
+        const targetJenjangAktif = normalisasiJenjang(jenjangAktif || 'SMP') || 'SMP';
         const sumberData = modeSimulasiDemo ? dataSiswaKelas : dataSiswaReal;
+        const labelKelasTarget = labelKelasUjianAkhir(targetJenjangAktif);
+
+        // Daftar paket terbitan relevan untuk jenjang aktif (untuk filter dropdown paket)
+        const paketTerbitanRelevan = daftarTerbitanGabungan.filter((p) => {
+          const pj = normalisasiJenjang(p.jenjang);
+          return !pj || pj === targetJenjangAktif;
+        });
 
         const cohortAktif = modeSimulasiDemo
           ? sumberData
           : sumberData.filter((s) => {
               if (filterJenjangAnalitik === 'semua') return true;
+              if (filterJenjangAnalitik === 'semua_jenjang') {
+                return isJenjangSama(s, targetJenjangAktif);
+              }
               if (filterJenjangAnalitik !== 'aktif') {
                 const k = String(s.kelas || '').toUpperCase();
                 return k.includes(filterJenjangAnalitik.toUpperCase()) || s.jenjang === filterJenjangAnalitik.toUpperCase();
               }
-              if (targetJenjangAktif === 'SMP') {
-                return s.isSmp || s.jenjang === 'SMP' || /\b(7|8|9|VII|VIII|IX|SMP|MTS)\b/i.test(`${s.kelas} ${s.jenjang}`);
+              // Default 'aktif': KHUSUS kelas ujian akhir (9 SMP / 6 SD / 12 SMA & Alumni)
+              if (isKelasUjianAkhir(s, targetJenjangAktif)) return true;
+              // Pengaman: bila ada siswa yang sudah submit pada jenjang yang sama tetapi label kelasnya belum memuat angka (bukan 7/8/1-5/10-11), tetap tampilkan
+              if (s.sudahMengerjakan && isJenjangSama(s, targetJenjangAktif)) {
+                const kUpper = String(s.kelasSekolah || s.kelas || '').toUpperCase();
+                if (targetJenjangAktif === 'SMP' && /(?:^|[^0-9])(7|8)(?:[^0-9]|$)|\b(VII|VIII)\b/.test(kUpper)) return false;
+                if (targetJenjangAktif === 'SD' && /(?:^|[^0-9])([1-5])(?:[^0-9]|$)/.test(kUpper)) return false;
+                if (targetJenjangAktif === 'SMA' && /(?:^|[^0-9])(10|11)(?:[^0-9]|$)|\b(X|XI)\b/.test(kUpper)) return false;
+                return true;
               }
-              if (targetJenjangAktif === 'SMA' || targetJenjangAktif === 'UTBK') {
-                return s.isSma || s.jenjang === 'SMA' || s.jenjang === 'UTBK' || /\b(10|11|12|X|XI|XII|SMA|SMK|MA|UTBK|SNBT|ALUMNI)\b/i.test(`${s.kelas} ${s.jenjang}`);
-              }
-              if (targetJenjangAktif === 'SD') {
-                return s.isSd || s.jenjang === 'SD' || /\b(1|2|3|4|5|6|SD|MI)\b/i.test(`${s.kelas} ${s.jenjang}`);
-              }
-              return true;
+              return false;
             });
 
         const opsiKelasUnik = [...new Set(sumberData.map((s) => s.kelas).filter((k) => k && k !== '-'))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
+        const ringkasan = hitungRingkasanAnalitikKelas(cohortAktif, mapelAktif || 'Matematika', statusRemedialSelesai);
         const siswaSelesaiPengerjaan = cohortAktif.filter((s) => s.sudahMengerjakan !== false && s.bab1 != null);
-        const adaSiswaMengerjakan = siswaSelesaiPengerjaan.length > 0;
-        const rataRataSkor = adaSiswaMengerjakan
-          ? Math.round(siswaSelesaiPengerjaan.reduce((acc, curr) => acc + (curr.bab1 || 0), 0) / siswaSelesaiPengerjaan.length)
-          : 0;
-        const totalTuntas = siswaSelesaiPengerjaan.filter((s) => s.tuntasBab1).length;
-        const persenKetuntasan = adaSiswaMengerjakan
-          ? Math.round((totalTuntas / siswaSelesaiPengerjaan.length) * 100)
-          : 0;
-        const butuhRemedialCount = siswaSelesaiPengerjaan.length - totalTuntas;
-        const kelasTuntasMemenuhi = adaSiswaMengerjakan && (statusRemedialSelesai || persenKetuntasan >= 75);
+        const adaSiswaMengerjakan = ringkasan.sudahMengerjakanCount > 0;
+        const rataRataSkor = ringkasan.rataRataSkor;
+        const totalTuntas = ringkasan.totalTuntas;
+        const persenKetuntasan = ringkasan.persenKetuntasan;
+        const butuhRemedialCount = ringkasan.butuhRemedialCount;
+        const kelasTuntasMemenuhi = ringkasan.kelasTuntasMemenuhi;
+        const keputusan = ringkasan.keputusan;
+
+        // Urutkan & saring tabel siswa berdasarkan filter status cepat + pencarian nama
+        const cohortTerurut = urutkanSiswaAnalitik(cohortAktif);
+        const qCari = cariSiswaAnalitik.trim().toLowerCase();
+        const cohortTampilTabel = cohortTerurut.filter((sis) => {
+          if (qCari && !String(sis.nama || '').toLowerCase().includes(qCari)) return false;
+          const belum = !sis.sudahMengerjakan || sis.bab1 == null;
+          if (filterStatusAnalitik === 'remedial') return !belum && sis.bab1 < 75;
+          if (filterStatusAnalitik === 'tuntas') return !belum && sis.bab1 >= 75;
+          if (filterStatusAnalitik === 'belum') return belum;
+          return true;
+        });
 
         return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -2775,16 +2802,14 @@ export default function CetakPaketLatihan() {
                     📊 Papan Analitik Ketuntasan Silabus & Rekomendasi Lanjut Materi
                   </h3>
                   <span style={{
-                    background: kelasTuntasMemenuhi ? '#22c55e' : (adaSiswaMengerjakan ? '#f59e0b' : '#334155'),
+                    background: keputusan.badgeBg,
                     color: '#ffffff',
                     fontSize: 11,
                     fontWeight: 900,
                     padding: '3px 10px',
                     borderRadius: 99,
                   }}>
-                    {kelasTuntasMemenuhi
-                      ? 'STATUS: KELAS TUNTAS (SIAP BAB 2)'
-                      : (adaSiswaMengerjakan ? 'STATUS: REMEDIAL DIPERLUKAN (BAB 1)' : 'STATUS: LIVE FIRESTORE (MENUNGGU PENGERJAAN)')}
+                    {keputusan.label}
                   </span>
                   {modeSimulasiDemo && (
                     <span style={{
@@ -2799,8 +2824,8 @@ export default function CetakPaketLatihan() {
                     </span>
                   )}
                 </div>
-                <p style={{ margin: '6px 0 0', fontSize: 12.5, color: '#ccfbf1', maxWidth: 780, lineHeight: 1.5 }}>
-                  Berdasarkan prinsip <b>Belajar Tuntas (Mastery Learning)</b> Bimbel Gemilang: Siswa yang belum tuntas pada bab prasyarat <b>tidak boleh dipaksa lanjut ke bab berikutnya</b>. Tentor wajib memberikan paket drill latihan remedial sampai pemahaman siswa tuntas (KKM ≥ 75%).
+                <p style={{ margin: '6px 0 0', fontSize: 12.5, color: '#ccfbf1', maxWidth: 820, lineHeight: 1.5 }}>
+                  Terhubung otomatis ke database pengerjaan siswa (<b>Paket Terbitan Tentor & Sesi Kelas Pendampingan</b>) khusus peserta ujian akhir (<b>{labelKelasTarget}</b>). KKM kelulusan materi: <b>≥ 75</b>.
                 </p>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 8 }}>
                   <div style={{
@@ -2813,12 +2838,19 @@ export default function CetakPaketLatihan() {
                     fontSize: 12,
                     fontWeight: 700,
                     border: '1px solid rgba(255, 255, 255, 0.25)',
+                    flexWrap: 'wrap',
                   }}>
-                    <span>👨‍🏫 Tentor Pengampu: <b>{profilTerdeteksi.namaGuru}</b></span>
+                    <span>👨‍🏫 Tentor: <b>{profilTerdeteksi.namaGuru}</b></span>
                     <span>•</span>
-                    <span>Bidang Studi: <b>{profilTerdeteksi.mapelAsli || mapelAktif}</b></span>
+                    <span>Mapel: <b>{mapelAktif || profilTerdeteksi.mapelAsli}</b></span>
                     <span>•</span>
-                    <span style={{ color: '#99f6e4' }}>🛡️ Silabus & Progres Mandiri ({jenjangAktif} - {mapelAktif})</span>
+                    <span style={{ color: '#99f6e4' }}>🎯 {labelKelasTarget}</span>
+                    {terakhirSinkronAnalitik && !modeSimulasiDemo && (
+                      <>
+                        <span>•</span>
+                        <span style={{ color: '#fde68a', fontSize: 11 }}>Sinkron: {formatWaktuSingkat(terakhirSinkronAnalitik)}</span>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -2887,7 +2919,7 @@ export default function CetakPaketLatihan() {
                       title="Tampilkan simulasi jika ingin mendemokan analitik remedial"
                     >
                       <span>⚡</span>
-                      <span>Uji Coba Demo / Simulasi Siswa</span>
+                      <span>Uji Coba Demo</span>
                     </button>
                     <button
                       type="button"
@@ -2911,10 +2943,10 @@ export default function CetakPaketLatihan() {
               </div>
             </div>
 
-            {/* RINGKASAN METRIK KELAS */}
+            {/* RINGKASAN METRIK KELAS (5 KPI UTAMA) */}
             <div style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))',
               gap: 12,
               background: 'rgba(15, 23, 42, 0.45)',
               borderRadius: 12,
@@ -2922,32 +2954,231 @@ export default function CetakPaketLatihan() {
               border: '1px solid rgba(45, 212, 191, 0.3)',
             }}>
               <div>
-                <div style={{ fontSize: 11, color: '#99f6e4', fontWeight: 700 }}>SASARAN KELAS & MAPEL</div>
-                <div style={{ fontSize: 16, fontWeight: 900, color: '#fef08a', marginTop: 2 }}>
+                <div style={{ fontSize: 10.5, color: '#99f6e4', fontWeight: 700, letterSpacing: '0.03em' }}>SASARAN KELAS & MAPEL</div>
+                <div style={{ fontSize: 14.5, fontWeight: 900, color: '#fef08a', marginTop: 3 }}>
                   {filterJenjangAnalitik === 'semua'
                     ? `Semua Jenjang · ${mapelAktif || 'Matematika'}`
-                    : (filterJenjangAnalitik !== 'aktif'
+                    : filterJenjangAnalitik === 'semua_jenjang'
+                      ? `Semua ${targetJenjangAktif} · ${mapelAktif || 'Matematika'}`
+                      : filterJenjangAnalitik !== 'aktif'
                         ? `Kelas ${filterJenjangAnalitik} · ${mapelAktif || 'Matematika'}`
-                        : `${jenjangAktif === 'SMP' ? 'SMP / MTs' : (jenjangAktif === 'SMA' ? 'SMA / UTBK' : 'SD / MI')} · ${mapelAktif || 'Matematika'}`)}
+                        : `${targetJenjangAktif === 'SMP' ? 'Kelas 9 SMP' : targetJenjangAktif === 'SD' ? 'Kelas 6 SD' : 'Kelas 12 SMA'} · ${mapelAktif || 'Matematika'}`}
+                </div>
+                <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 2 }}>
+                  Total {ringkasan.totalSiswa} siswa terdaftar
                 </div>
               </div>
               <div>
-                <div style={{ fontSize: 11, color: '#99f6e4', fontWeight: 700 }}>STANDAR KKM KELULUSAN</div>
-                <div style={{ fontSize: 16, fontWeight: 900, color: '#ffffff', marginTop: 2 }}>Skor Minimal 75</div>
-              </div>
-              <div>
-                <div style={{ fontSize: 11, color: '#99f6e4', fontWeight: 700 }}>RATA-RATA KELAS (BAB 1)</div>
-                <div style={{ fontSize: 16, fontWeight: 900, color: adaSiswaMengerjakan ? (rataRataSkor >= 75 ? '#4ade80' : '#f87171') : '#94a3b8', marginTop: 2 }}>
-                  {adaSiswaMengerjakan ? `${rataRataSkor} / 100 (${rataRataSkor >= 75 ? 'Tuntas' : 'Di Bawah KKM'})` : 'Menunggu Pengerjaan Siswa'}
+                <div style={{ fontSize: 10.5, color: '#99f6e4', fontWeight: 700, letterSpacing: '0.03em' }}>PARTISIPASI KELAS</div>
+                <div style={{ fontSize: 16, fontWeight: 900, color: ringkasan.persenPartisipasi >= 70 ? '#4ade80' : (adaSiswaMengerjakan ? '#fde047' : '#94a3b8'), marginTop: 3 }}>
+                  {ringkasan.sudahMengerjakanCount} / {ringkasan.totalSiswa} ({ringkasan.persenPartisipasi}%)
+                </div>
+                <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 2 }}>
+                  {ringkasan.belumMengerjakanCount} siswa belum mengumpulkan
                 </div>
               </div>
               <div>
-                <div style={{ fontSize: 11, color: '#99f6e4', fontWeight: 700 }}>TINGKAT KETUNTASAN</div>
-                <div style={{ fontSize: 16, fontWeight: 900, color: adaSiswaMengerjakan ? (persenKetuntasan >= 75 ? '#4ade80' : '#fbbf24') : '#94a3b8', marginTop: 2 }}>
-                  {adaSiswaMengerjakan ? `${persenKetuntasan}% (${totalTuntas} dari ${siswaSelesaiPengerjaan.length} Siswa)` : '0% (Belum Ada Data)'}
+                <div style={{ fontSize: 10.5, color: '#99f6e4', fontWeight: 700, letterSpacing: '0.03em' }}>RATA-RATA & RENTANG</div>
+                <div style={{ fontSize: 16, fontWeight: 900, color: adaSiswaMengerjakan ? (rataRataSkor >= 75 ? '#4ade80' : '#f87171') : '#94a3b8', marginTop: 3 }}>
+                  {adaSiswaMengerjakan ? `${rataRataSkor} / 100` : 'Belum Ada Data'}
+                </div>
+                <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 2 }}>
+                  {adaSiswaMengerjakan ? `Min ${ringkasan.skorTerendah} · Med ${ringkasan.medianSkor} · Maks ${ringkasan.skorTertinggi}` : 'Target KKM ≥ 75'}
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: 10.5, color: '#99f6e4', fontWeight: 700, letterSpacing: '0.03em' }}>KETUNTASAN (KKM ≥ 75)</div>
+                <div style={{ fontSize: 16, fontWeight: 900, color: adaSiswaMengerjakan ? (persenKetuntasan >= 75 ? '#4ade80' : '#fbbf24') : '#94a3b8', marginTop: 3 }}>
+                  {adaSiswaMengerjakan ? `${persenKetuntasan}% (${totalTuntas}/${ringkasan.sudahMengerjakanCount})` : '0% (0 Siswa)'}
+                </div>
+                <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 2 }}>
+                  {adaSiswaMengerjakan ? `${butuhRemedialCount} siswa di bawah KKM` : 'Menunggu pengerjaan'}
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: 10.5, color: '#99f6e4', fontWeight: 700, letterSpacing: '0.03em' }}>REKOMENDASI MATERI</div>
+                <div style={{ fontSize: 13.5, fontWeight: 900, color: keputusan.kode === 'LANJUT' ? '#4ade80' : (keputusan.kode === 'LANJUT_BERSYARAT' ? '#38bdf8' : (keputusan.kode === 'TAHAN_REMEDIAL' ? '#fb923c' : '#cbd5e1')), marginTop: 4 }}>
+                  {keputusan.kode === 'LANJUT'
+                    ? '✅ Siap Lanjut Bab 2'
+                    : keputusan.kode === 'LANJUT_BERSYARAT'
+                      ? '🔵 Tuntas · Tunggu Partisipasi'
+                      : keputusan.kode === 'TAHAN_REMEDIAL'
+                        ? '🟠 Tahan & Remedial'
+                        : '⏳ Menunggu Data'}
+                </div>
+                <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 2 }}>
+                  Standar KKM Bimbel ≥ 75
                 </div>
               </div>
             </div>
+          </div>
+
+          {/* PANEL KEPUTUSAN PEDAGOGIS TENTOR & DISTRIBUSI PENGUASAAN KELAS */}
+          <div style={{
+            background: keputusan.bg,
+            border: `2px solid ${keputusan.border}`,
+            borderRadius: 16,
+            padding: '18px 20px',
+            boxShadow: '0 4px 14px rgba(15, 23, 42, 0.05)',
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap', marginBottom: 14 }}>
+              <div style={{ flex: '1 1 420px' }}>
+                <div style={{ fontSize: 15, fontWeight: 900, color: keputusan.textColor, marginBottom: 4 }}>
+                  {keputusan.judul}
+                </div>
+                <p style={{ margin: '0 0 8px', fontSize: 12.5, color: '#334155', lineHeight: 1.55 }}>
+                  {keputusan.penjelasan}
+                </p>
+                <div style={{
+                  display: 'inline-block',
+                  background: '#ffffff',
+                  border: `1px solid ${keputusan.border}`,
+                  borderRadius: 8,
+                  padding: '6px 10px',
+                  fontSize: 12,
+                  color: '#0f172a',
+                  fontWeight: 600,
+                }}>
+                  🧭 <b>Saran Langkah Tentor:</b> {keputusan.langkahTentor}
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 210 }}>
+                {adaSiswaMengerjakan && (keputusan.kode === 'LANJUT' || keputusan.kode === 'LANJUT_BERSYARAT') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const bab2Obj = daftarBabResmi && daftarBabResmi[1];
+                      if (bab2Obj) setBabAktif(bab2Obj.namaBab || bab2Obj.ringkas);
+                      setSumber('bank');
+                      setTabBuku('meja');
+                      setTimeout(() => document.getElementById('pusat-kendali-ai')?.scrollIntoView({ behavior: 'smooth' }), 100);
+                    }}
+                    style={{
+                      background: 'linear-gradient(135deg, #0d9488 0%, #0f766e 100%)',
+                      color: '#ffffff',
+                      border: 'none',
+                      borderRadius: 10,
+                      padding: '10px 14px',
+                      fontSize: 12,
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    🚀 Siapkan Paket Bab 2 →
+                  </button>
+                )}
+                {butuhRemedialCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleMulaiDrillRemedial(1, 'semua', daftarBabResmi?.[0]?.namaBab || babAktif)}
+                    style={{
+                      background: 'linear-gradient(135deg, #ea580c 0%, #c2410c 100%)',
+                      color: '#ffffff',
+                      border: 'none',
+                      borderRadius: 10,
+                      padding: '10px 14px',
+                      fontSize: 12,
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    🔥 Buat Drill Remedial ({butuhRemedialCount} Siswa)
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* DISTRIBUSI 5 KATEGORI PENGUASAAN SISWA */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+              gap: 10,
+              marginBottom: (ringkasan.topikKendalaTerbanyak.length > 0 || ringkasan.siswaRemedial.length > 0 || ringkasan.siswaBelum.length > 0) ? 14 : 0,
+            }}>
+              {[
+                { label: 'Sangat Paham (≥85)', count: ringkasan.sangatPahamCount, bg: '#dcfce7', border: '#86efac', color: '#15803d', filterKey: 'tuntas', sub: 'Siap pengayaan / Bab 2' },
+                { label: 'Tuntas KKM (75–84)', count: ringkasan.tuntasCukupCount, bg: '#dbeafe', border: '#93c5fd', color: '#1d4ed8', filterKey: 'tuntas', sub: 'Siap lanjut Bab 2' },
+                { label: 'Hampir Tuntas (60–74)', count: ringkasan.hampirTuntasCount, bg: '#ffedd5', border: '#fdba74', color: '#c2410c', filterKey: 'remedial', sub: 'Bedah soal salah' },
+                { label: 'Perlu Remedial (<60)', count: ringkasan.perluRemedialBeratCount, bg: '#fee2e2', border: '#fca5a5', color: '#b91c1c', filterKey: 'remedial', sub: 'Wajib ulang konsep' },
+                { label: 'Belum Mengerjakan', count: ringkasan.belumMengerjakanCount, bg: '#f1f5f9', border: '#cbd5e1', color: '#475569', filterKey: 'belum', sub: 'Ingatkan di kelas / WA' },
+              ].map((b) => (
+                <button
+                  key={b.label}
+                  type="button"
+                  onClick={() => setFilterStatusAnalitik(b.filterKey)}
+                  style={{
+                    textAlign: 'left',
+                    background: b.bg,
+                    border: `1.5px solid ${b.border}`,
+                    borderRadius: 10,
+                    padding: '10px 12px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ fontSize: 11, fontWeight: 800, color: b.color }}>{b.label}</div>
+                  <div style={{ fontSize: 20, fontWeight: 900, color: '#0f172a', margin: '2px 0' }}>
+                    {b.count} <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>siswa</span>
+                  </div>
+                  <div style={{ fontSize: 10.5, color: '#475569' }}>{b.sub}</div>
+                </button>
+              ))}
+            </div>
+
+            {/* RINGKASAN CEPAT: TOPIK SERING SALAH & NAMA SISWA PERLU TINDAKAN */}
+            {(ringkasan.topikKendalaTerbanyak.length > 0 || ringkasan.siswaRemedial.length > 0 || ringkasan.siswaBelum.length > 0) && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
+                {ringkasan.topikKendalaTerbanyak.length > 0 && (
+                  <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px 12px' }}>
+                    <div style={{ fontSize: 11.5, fontWeight: 800, color: '#9a3412', marginBottom: 6 }}>
+                      📌 Topik / Butir Paling Sering Salah (Fokus Papan Tulis)
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      {ringkasan.topikKendalaTerbanyak.map((t) => (
+                        <div key={t.label} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: '#334155', gap: 8 }}>
+                          <span>• {t.label}</span>
+                          <b style={{ color: '#c2410c', whiteSpace: 'nowrap' }}>{t.jumlahSalah}x salah</b>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {ringkasan.siswaRemedial.length > 0 && (
+                  <div style={{ background: '#ffffff', border: '1px solid #fed7aa', borderRadius: 10, padding: '10px 12px' }}>
+                    <div style={{ fontSize: 11.5, fontWeight: 800, color: '#b91c1c', marginBottom: 6 }}>
+                      ⚠️ Prioritas Pendampingan / Remedial ({ringkasan.siswaRemedial.length} Siswa)
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                      {ringkasan.siswaRemedial.slice(0, 12).map((s) => (
+                        <span key={s.id} style={{ fontSize: 11, fontWeight: 700, background: '#fee2e2', color: '#991b1b', padding: '2px 8px', borderRadius: 99 }}>
+                          {s.nama} ({s.bab1})
+                        </span>
+                      ))}
+                      {ringkasan.siswaRemedial.length > 12 && (
+                        <span style={{ fontSize: 11, color: '#64748b' }}>+{ringkasan.siswaRemedial.length - 12} lainnya</span>
+                      )}
+                    </div>
+                  </div>
+                )}
+                {ringkasan.siswaBelum.length > 0 && (
+                  <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px 12px' }}>
+                    <div style={{ fontSize: 11.5, fontWeight: 800, color: '#475569', marginBottom: 6 }}>
+                      ⏳ Belum Mengumpulkan ({ringkasan.siswaBelum.length} Siswa)
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                      {ringkasan.siswaBelum.slice(0, 10).map((s) => (
+                        <span key={s.id} style={{ fontSize: 11, fontWeight: 600, background: '#f1f5f9', color: '#334155', padding: '2px 8px', borderRadius: 99 }}>
+                          {s.nama}
+                        </span>
+                      ))}
+                      {ringkasan.siswaBelum.length > 10 && (
+                        <span style={{ fontSize: 11, color: '#64748b' }}>+{ringkasan.siswaBelum.length - 10} lainnya</span>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* ROADMAP SILABUS BERJENJANG (PREREQUISITES LEARNING PIPELINE) */}
@@ -3306,155 +3537,272 @@ export default function CetakPaketLatihan() {
 
           {/* TABEL DIAGNOSA KETUNTASAN PER SISWA DI KELAS */}
           <div style={gayaKartu}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
               <div>
                 <h4 style={{ margin: 0, fontSize: 15, fontWeight: 900, color: '#0f172a' }}>
-                  👥 Buku Progres Ketuntasan Siswa: Bab 1 ({babAktifObj?.ringkas || 'Materi Inti'} · {mapelAktif})
+                  👥 Buku Progres Ketuntasan Siswa ({labelKelasTarget} · {mapelAktif})
                 </h4>
                 <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>
                   {modeSimulasiDemo
                     ? 'Mode Simulasi Demo: Rincian hasil latihan 8 siswa binaan contoh untuk simulasi drill remedial tentor.'
-                    : 'Data Realtime Database Gemilang: Rincian pengerjaan paket latihan siswa di kelas tatap muka.'}
+                    : 'Data Realtime Database Gemilang: Gabungan skor Paket Terbitan & Sesi Kelas Pendampingan. Siswa yang sudah mengerjakan ditampilkan paling atas.'}
                 </p>
               </div>
-              <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 {!modeSimulasiDemo && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ fontSize: 11.5, fontWeight: 700, color: '#475569' }}>Filter Kelas:</span>
-                    <select
-                      value={filterJenjangAnalitik}
-                      onChange={(e) => setFilterJenjangAnalitik(e.target.value)}
-                      style={{
-                        padding: '5px 10px',
-                        borderRadius: 8,
-                        border: '1.5px solid #0d9488',
-                        fontSize: 12,
-                        fontWeight: 700,
-                        color: '#0f766e',
-                        background: '#ffffff',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <option value="aktif">Sesuai Jenjang ({jenjangAktif === 'SMP' ? 'SMP / MTs' : (jenjangAktif === 'SMA' ? 'SMA / UTBK' : 'SD / MI')})</option>
-                      <option value="semua">Tampilkan Semua Siswa (Seluruh Jenjang)</option>
-                      {opsiKelasUnik.map((k) => (
-                        <option key={k} value={k}>Kelas {k}</option>
-                      ))}
-                    </select>
-                  </div>
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ fontSize: 11.5, fontWeight: 700, color: '#475569' }}>Paket:</span>
+                      <select
+                        value={filterPaketAnalitik}
+                        onChange={(e) => setFilterPaketAnalitik(e.target.value)}
+                        style={{
+                          padding: '5px 10px',
+                          borderRadius: 8,
+                          border: '1.5px solid #0284c7',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          color: '#0369a1',
+                          background: '#ffffff',
+                          cursor: 'pointer',
+                          maxWidth: 260,
+                        }}
+                      >
+                        <option value="semua">Semua Latihan Pendampingan ({mapelAktif})</option>
+                        <option value="terbitan_only">Hanya Paket Terbitan Tentor</option>
+                        {paketTerbitanRelevan.map((p) => (
+                          <option key={p.id || p.docId} value={p.id || p.docId}>
+                            📦 {p.judulPaket || p.judul} ({p.jumlahSoal || p.totalSoal || '?'} soal)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ fontSize: 11.5, fontWeight: 700, color: '#475569' }}>Kelas:</span>
+                      <select
+                        value={filterJenjangAnalitik}
+                        onChange={(e) => setFilterJenjangAnalitik(e.target.value)}
+                        style={{
+                          padding: '5px 10px',
+                          borderRadius: 8,
+                          border: '1.5px solid #0d9488',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          color: '#0f766e',
+                          background: '#ffffff',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <option value="aktif">{labelKelasTarget}</option>
+                        <option value="semua_jenjang">Semua Kelas {targetJenjangAktif}</option>
+                        <option value="semua">Tampilkan Semua Siswa (Seluruh Jenjang)</option>
+                        {opsiKelasUnik.map((k) => (
+                          <option key={k} value={k}>Kelas {k}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </>
                 )}
                 <span style={{ fontSize: 12, color: '#0f766e', fontWeight: 800, background: '#ccfbf1', padding: '4px 10px', borderRadius: 99 }}>
-                  Total {cohortAktif.length} Siswa Terdaftar
+                  {ringkasan.sudahMengerjakanCount}/{cohortAktif.length} Selesai
                 </span>
-                {modeSimulasiDemo ? (
-                  <button
-                    type="button"
-                    onClick={() => setModeSimulasiDemo(false)}
-                    style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: 99, padding: '4px 12px', fontSize: 11, fontWeight: 700, color: '#475569', cursor: 'pointer' }}
-                  >
-                    Tutup Demo (Live)
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setModeSimulasiDemo(true)}
-                    style={{ background: '#fef3c7', border: '1px solid #f59e0b', borderRadius: 99, padding: '4px 12px', fontSize: 11, fontWeight: 800, color: '#92400e', cursor: 'pointer' }}
-                  >
-                    ⚡ Uji Coba Demo
-                  </button>
-                )}
               </div>
             </div>
 
-            {cohortAktif.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '36px 16px', background: '#f8fafc', borderRadius: 12, border: '1.5px dashed #cbd5e1' }}>
-                <div style={{ fontSize: 32, marginBottom: 6 }}>📡</div>
+            {/* FILTER STATUS CEPAT & CARI SISWA */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {[
+                  { key: 'semua', label: `Semua (${cohortAktif.length})`, activeBg: '#0f172a', activeColor: '#ffffff' },
+                  { key: 'remedial', label: `⚠️ Perlu Remedial (${ringkasan.butuhRemedialCount})`, activeBg: '#ea580c', activeColor: '#ffffff' },
+                  { key: 'tuntas', label: `✅ Tuntas / Siap Lanjut (${ringkasan.totalTuntas})`, activeBg: '#16a34a', activeColor: '#ffffff' },
+                  { key: 'belum', label: `⏳ Belum Mengerjakan (${ringkasan.belumMengerjakanCount})`, activeBg: '#475569', activeColor: '#ffffff' },
+                ].map((pill) => {
+                  const aktif = filterStatusAnalitik === pill.key;
+                  return (
+                    <button
+                      key={pill.key}
+                      type="button"
+                      onClick={() => setFilterStatusAnalitik(pill.key)}
+                      style={{
+                        border: aktif ? 'none' : '1px solid #cbd5e1',
+                        background: aktif ? pill.activeBg : '#f8fafc',
+                        color: aktif ? pill.activeColor : '#334155',
+                        borderRadius: 99,
+                        padding: '5px 12px',
+                        fontSize: 11.5,
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {pill.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <input
+                type="text"
+                value={cariSiswaAnalitik}
+                onChange={(e) => setCariSiswaAnalitik(e.target.value)}
+                placeholder="🔍 Cari nama siswa..."
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 8,
+                  border: '1px solid #cbd5e1',
+                  fontSize: 12,
+                  minWidth: 200,
+                }}
+              />
+            </div>
+
+            {cohortTampilTabel.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '32px 16px', background: '#f8fafc', borderRadius: 12, border: '1.5px dashed #cbd5e1' }}>
+                <div style={{ fontSize: 30, marginBottom: 6 }}>📡</div>
                 <h5 style={{ margin: '0 0 4px', fontSize: 14, fontWeight: 800, color: '#0f172a' }}>
-                  Terhubung ke Database Siswa Gemilang: Belum Ada Siswa yang Mengerjakan
+                  {cohortAktif.length === 0
+                    ? `Belum Ada Siswa Terdaftar untuk ${labelKelasTarget}`
+                    : 'Tidak Ada Siswa yang Cocok dengan Filter Saat Ini'}
                 </h5>
                 <p style={{ margin: '0 auto 12px', maxWidth: 520, fontSize: 12, color: '#64748b', lineHeight: 1.5 }}>
-                  Belum ada siswa yang mengumpulkan pengerjaan paket latihan untuk Bab 1. Nilai dan catatan kendala akan muncul otomatis di sini begitu siswa mengerjakan paket latihan di portal siswa.
+                  {cohortAktif.length === 0
+                    ? 'Pastikan data kelas siswa di menu Admin sudah diisi (misalnya "9 SMP") atau ubah Filter Kelas di kanan atas.'
+                    : 'Coba pilih filter "Semua" atau hapus kata kunci pencarian untuk melihat seluruh daftar siswa.'}
                 </p>
-                <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+                {filterStatusAnalitik !== 'semua' && (
                   <button
                     type="button"
-                    onClick={() => setModeSimulasiDemo(true)}
-                    style={{ background: '#ea580c', color: '#fff', border: 'none', borderRadius: 8, padding: '8px 16px', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
+                    onClick={() => { setFilterStatusAnalitik('semua'); setCariSiswaAnalitik(''); }}
+                    style={{ background: '#0d9488', color: '#fff', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
                   >
-                    ⚡ Aktifkan Mode Simulasi Demo
+                    Tampilkan Semua Siswa
                   </button>
-                </div>
+                )}
               </div>
             ) : (
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                   <thead>
                     <tr style={{ background: '#f1f5f9', borderBottom: '2px solid #cbd5e1', textAlign: 'left', color: '#334155' }}>
-                      <th style={{ padding: '10px 12px' }}>No</th>
-                      <th style={{ padding: '10px 12px' }}>Nama Siswa</th>
-                      <th style={{ padding: '10px 12px' }}>Kelas</th>
-                      <th style={{ padding: '10px 12px' }}>Skor Bab 1</th>
-                      <th style={{ padding: '10px 12px' }}>Status Kelulusan</th>
-                      <th style={{ padding: '10px 12px' }}>Topik Kendala / Catatan Tentor</th>
+                      <th style={{ padding: '10px 10px', width: 38 }}>No</th>
+                      <th style={{ padding: '10px 10px' }}>Siswa & Kelas</th>
+                      <th style={{ padding: '10px 10px' }}>Skor & Akurasi</th>
+                      <th style={{ padding: '10px 10px' }}>Waktu & Paket</th>
+                      <th style={{ padding: '10px 10px' }}>Keputusan Materi</th>
+                      <th style={{ padding: '10px 10px' }}>Catatan & Kendala</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {cohortAktif.map((sis, idx) => {
-                      const isTuntas = sis.bab1 != null && sis.bab1 >= 75;
-                      const belumMengerjakan = sis.bab1 == null;
+                    {cohortTampilTabel.map((sis, idx) => {
+                      const belumMengerjakan = !sis.sudahMengerjakan || sis.bab1 == null;
+                      const isTuntas = !belumMengerjakan && sis.bab1 >= 75;
+                      const isSangatPaham = !belumMengerjakan && sis.bab1 >= 85;
+                      const isHampir = !belumMengerjakan && sis.bab1 >= 60 && sis.bab1 < 75;
                       return (
-                        <tr key={sis.id || idx} style={{ borderBottom: '1px solid #e2e8f0', background: belumMengerjakan ? '#ffffff' : (isTuntas ? '#ffffff' : '#fffbeb') }}>
-                          <td style={{ padding: '10px 12px', fontWeight: 700, color: '#64748b' }}>{idx + 1}</td>
-                          <td style={{ padding: '10px 12px', fontWeight: 800, color: '#0f172a' }}>{sis.nama}</td>
-                          <td style={{ padding: '10px 12px' }}>
-                            <span style={{
-                              background: '#f8fafc',
-                              color: '#0f172a',
-                              padding: '3px 8px',
-                              borderRadius: 6,
-                              fontSize: 11.5,
-                              fontWeight: 700,
-                              border: '1px solid #cbd5e1',
-                              display: 'inline-block',
-                            }}>
-                              {sis.kelas || '-'}
-                            </span>
+                        <tr
+                          key={sis.id || idx}
+                          style={{
+                            borderBottom: '1px solid #e2e8f0',
+                            background: belumMengerjakan ? '#ffffff' : (isTuntas ? '#f8fffc' : '#fffbeb'),
+                          }}
+                        >
+                          <td style={{ padding: '10px 10px', fontWeight: 700, color: '#64748b' }}>{idx + 1}</td>
+                          <td style={{ padding: '10px 10px' }}>
+                            <div style={{ fontWeight: 800, color: '#0f172a' }}>{sis.nama}</div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 3, flexWrap: 'wrap' }}>
+                              <span style={{
+                                background: '#f8fafc',
+                                color: '#0f172a',
+                                padding: '2px 7px',
+                                borderRadius: 6,
+                                fontSize: 10.5,
+                                fontWeight: 700,
+                                border: '1px solid #cbd5e1',
+                              }}>
+                                {sis.kelas || '-'}
+                              </span>
+                              {sis.diLuarRosterAktif && (
+                                <span style={{ fontSize: 10, fontWeight: 700, color: '#9a3412', background: '#ffedd5', padding: '2px 6px', borderRadius: 6 }}>
+                                  Akun Luar Roster
+                                </span>
+                              )}
+                            </div>
                           </td>
-                          <td style={{ padding: '10px 12px' }}>
+                          <td style={{ padding: '10px 10px', minWidth: 145 }}>
                             {belumMengerjakan ? (
                               <span style={{ fontSize: 12, color: '#94a3b8', fontStyle: 'italic' }}>Belum Mengerjakan</span>
                             ) : (
-                              <span style={{
-                                fontWeight: 900,
-                                fontSize: 13,
-                                color: isTuntas ? '#15803d' : '#b91c1c',
-                                background: isTuntas ? '#dcfce7' : '#fee2e2',
-                                padding: '3px 8px',
-                                borderRadius: 6,
-                              }}>
-                                {sis.bab1} / 100
-                              </span>
+                              <div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                  <span style={{
+                                    fontWeight: 900,
+                                    fontSize: 13,
+                                    color: isSangatPaham ? '#15803d' : (isTuntas ? '#1d4ed8' : (isHampir ? '#c2410c' : '#b91c1c')),
+                                    background: isSangatPaham ? '#dcfce7' : (isTuntas ? '#dbeafe' : (isHampir ? '#ffedd5' : '#fee2e2')),
+                                    padding: '2px 8px',
+                                    borderRadius: 6,
+                                  }}>
+                                    {sis.bab1} / 100
+                                  </span>
+                                  {sis.total > 0 && (
+                                    <span style={{ fontSize: 11, fontWeight: 700, color: '#475569' }}>
+                                      ({sis.benar ?? 0}/{sis.total} benar)
+                                    </span>
+                                  )}
+                                </div>
+                                <div style={{ height: 5, background: '#e2e8f0', borderRadius: 99, overflow: 'hidden', marginTop: 5, maxWidth: 130 }}>
+                                  <div style={{
+                                    height: '100%',
+                                    width: `${Math.min(100, Math.max(0, sis.bab1))}%`,
+                                    background: isTuntas ? '#16a34a' : (isHampir ? '#f97316' : '#dc2626'),
+                                  }} />
+                                </div>
+                                {sis.jumlahPercobaan > 1 && (
+                                  <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 3 }}>
+                                    {sis.jumlahPercobaan}x coba{sis.skorTerbaik != null && sis.skorTerbaik !== sis.bab1 ? ` · Terbaik ${sis.skorTerbaik}` : ''}
+                                  </div>
+                                )}
+                              </div>
                             )}
                           </td>
-                          <td style={{ padding: '10px 12px' }}>
+                          <td style={{ padding: '10px 10px', minWidth: 155 }}>
+                            {belumMengerjakan ? (
+                              <span style={{ fontSize: 11.5, color: '#94a3b8' }}>-</span>
+                            ) : (
+                              <div>
+                                <div style={{ fontSize: 11.5, fontWeight: 700, color: '#0f172a' }}>
+                                  {formatWaktuSingkat(sis.waktu)}
+                                  {sis.durasiMenit ? ` · ${sis.durasiMenit} mnt` : ''}
+                                </div>
+                                <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 2, maxWidth: 210, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={sis.paketJudul || ''}>
+                                  {sis.isPaketTerbitan ? '📦 ' : '📝 '}{sis.paketJudul || 'Latihan Pendampingan'}
+                                </div>
+                              </div>
+                            )}
+                          </td>
+                          <td style={{ padding: '10px 10px', whiteSpace: 'nowrap' }}>
                             {belumMengerjakan ? (
                               <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b', background: '#f1f5f9', padding: '3px 8px', borderRadius: 6 }}>
                                 ⏳ Menunggu Siswa
                               </span>
+                            ) : isSangatPaham ? (
+                              <span style={{ fontSize: 11, fontWeight: 800, color: '#15803d', background: '#dcfce7', padding: '3px 8px', borderRadius: 6 }}>
+                                ✅ Siap Lanjut (Mantap)
+                              </span>
+                            ) : isTuntas ? (
+                              <span style={{ fontSize: 11, fontWeight: 800, color: '#1d4ed8', background: '#dbeafe', padding: '3px 8px', borderRadius: 6 }}>
+                                ✅ Siap Lanjut Bab 2
+                              </span>
+                            ) : isHampir ? (
+                              <span style={{ fontSize: 11, fontWeight: 800, color: '#c2410c', background: '#ffedd5', padding: '3px 8px', borderRadius: 6 }}>
+                                🟠 Bedah Soal Salah
+                              </span>
                             ) : (
-                              <span style={{
-                                fontSize: 11,
-                                fontWeight: 800,
-                                color: isTuntas ? '#15803d' : '#c2410c',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 4,
-                              }}>
-                                {isTuntas ? '✓ Tuntas KKM' : '⚠️ Butuh Drill Remedial'}
+                              <span style={{ fontSize: 11, fontWeight: 800, color: '#b91c1c', background: '#fee2e2', padding: '3px 8px', borderRadius: 6 }}>
+                                🔴 Wajib Remedial
                               </span>
                             )}
                           </td>
-                          <td style={{ padding: '10px 12px', color: belumMengerjakan ? '#94a3b8' : (isTuntas ? '#64748b' : '#b45309'), fontWeight: isTuntas || belumMengerjakan ? 400 : 700 }}>
+                          <td style={{ padding: '10px 10px', color: belumMengerjakan ? '#94a3b8' : (isTuntas ? '#475569' : '#9a3412'), fontWeight: isTuntas || belumMengerjakan ? 400 : 700, maxWidth: 280 }}>
                             {sis.kendala}
                           </td>
                         </tr>
@@ -3711,6 +4059,38 @@ export default function CetakPaketLatihan() {
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (pkt.jenjang) setJenjangAktif(pkt.jenjang);
+                        if (pkt.mapel) setMapelAktif(pkt.mapel);
+                        setModeSimulasiDemo(false);
+                        setFilterJenjangAnalitik('aktif');
+                        setFilterPaketAnalitik(pkt.id || pkt.docId || 'semua');
+                        setFilterStatusAnalitik('semua');
+                        setSumber('analitik');
+                        muatDataAnalitikSiswa();
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      style={{
+                        padding: '8px 12px',
+                        borderRadius: 8,
+                        border: '1.5px solid #0284c7',
+                        background: '#e0f2fe',
+                        color: '#0369a1',
+                        fontSize: 12,
+                        fontWeight: 900,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                      }}
+                      title="Buka papan analitik nilai & ketuntasan siswa khusus paket ini"
+                    >
+                      <span>📊</span>
+                      <span>Analitik Nilai</span>
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => handleMulaiDrillRemedial(pkt.babNomor || 1, pkt.subMateriId || 'semua', pkt.bab)}

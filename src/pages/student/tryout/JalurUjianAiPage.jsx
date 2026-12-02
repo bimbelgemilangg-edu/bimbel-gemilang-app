@@ -242,12 +242,19 @@ export default function JalurUjianAiPage() {
           list = [];
         }
       }
-      const jenjangSiswa = targetJenjang?.jenjang || 'SMA';
+      const normJenjang = (v) => {
+        const u = String(v || '').trim().toUpperCase();
+        if (u === 'UTBK' || u === 'SNBT' || u === 'SMA' || u === 'SMK' || u === 'MA' || u === 'ALUMNI') return 'SMA';
+        if (u === 'SMP' || u === 'MTS') return 'SMP';
+        if (u === 'SD' || u === 'MI') return 'SD';
+        return u;
+      };
+      const jenjangSiswa = normJenjang(targetJenjang?.jenjang || 'SMA');
       const disaring = list.filter((p) => {
         if (!p.jenjang) return true;
-        return p.jenjang.toUpperCase() === jenjangSiswa.toUpperCase();
+        return normJenjang(p.jenjang) === jenjangSiswa;
       });
-      setDaftarTerbitanTentor(disaring.length > 0 ? disaring : list);
+      setDaftarTerbitanTentor(disaring);
     }
     muatTerbitan();
   }, [targetJenjang, refreshLatihanTick]);
@@ -794,28 +801,37 @@ export default function JalurUjianAiPage() {
     }
 
     // Jika sesi ini adalah Paket Soal Terbitan Tentor (Kelas Pendampingan)
-    if (sesiLatihanAktif?.paket) {
+    // Catatan: AmbisPracticePlayer sudah langsung menyimpan saat soal terakhir selesai;
+    // blok ini hanya menjadi jaring pengaman apabila belum tersimpan.
+    if (sesiLatihanAktif?.paket && !hasil.sudahTersimpanFirestore) {
       try {
         const lama = JSON.parse(localStorage.getItem('gemilang_hasil_terbitan_siswa') || '[]');
         const skorFinal = hasil.skor != null
           ? hasil.skor
           : Math.round(((hasil.totalBenar || 0) / Math.max(1, hasil.totalSoal || 10)) * 100);
         const record = {
-          studentId: studentId || 'siswa_demo',
+          studentId: studentId || studentDocId || 'siswa_demo',
+          studentDocId: studentDocId || '',
           studentNama: profil?.nama || 'Siswa Pendampingan',
           kelas: profil?.kelasSekolah || profil?.kelas || targetJenjang?.label || targetJenjang?.jenjang || '-',
+          jenjang: targetJenjang?.jenjang || sesiLatihanAktif.paket.jenjang || '',
           paketId: sesiLatihanAktif.paket.id,
           paketJudul: sesiLatihanAktif.paket.judul,
-          subtesKode: sesiLatihanAktif.subtes?.kode || 'MTK',
+          mapel: sesiLatihanAktif.paket.mapel || sesiLatihanAktif.subtes?.nama || 'Matematika',
+          subtes: sesiLatihanAktif.subtes?.nama || sesiLatihanAktif.paket.mapel || 'Matematika',
+          subtesKode: sesiLatihanAktif.paket.subtesKode || sesiLatihanAktif.subtes?.kode || 'MTK',
           babNomor: Number(sesiLatihanAktif.paket.babNomor || 1),
           namaBab: sesiLatihanAktif.paket.bab || 'Bab 1: Bilangan',
           skor: skorFinal,
           benar: hasil.totalBenar || 0,
           total: hasil.totalSoal || 10,
+          durasiDetik: hasil.durasiDetik || 0,
+          durasiMenit: hasil.durasiDetik ? Math.max(1, Math.round(hasil.durasiDetik / 60)) : 1,
           tuntas: skorFinal >= 75,
+          isPaketTerbitan: Boolean(sesiLatihanAktif.paket.isPaketTerbitan || String(sesiLatihanAktif.paket.id || '').startsWith('pendampingan_')),
           waktu: Date.now(),
         };
-        localStorage.setItem('gemilang_hasil_terbitan_siswa', JSON.stringify([record, ...lama]));
+        localStorage.setItem('gemilang_hasil_terbitan_siswa', JSON.stringify([record, ...lama.slice(0, 199)]));
         try {
           addDoc(collection(db, 'gemilang_hasil_terbitan_siswa'), record);
         } catch (eDb) {
@@ -905,6 +921,10 @@ export default function JalurUjianAiPage() {
           daftarSoal={sesiLatihanAktif.daftarSoal}
           mode={sesiLatihanAktif.mode}
           studentId={studentId}
+          studentDocId={studentDocId}
+          studentNama={profil?.nama || ''}
+          studentKelas={profil?.kelasSekolah || profil?.kelas || targetJenjang?.label || ''}
+          studentJenjang={targetJenjang?.jenjang || ''}
           onSelesai={handleSelesaiLatihan}
           onKembali={() => setSesiLatihanAktif(null)}
         />
@@ -1392,10 +1412,18 @@ export default function JalurUjianAiPage() {
                                 .map((s, idx) => normalisasiButir(s, pkt.subtes || pkt.mapel || 'MTK', pkt.bab || pkt.namaBab || 'Pendampingan', idx + 1) || s)
                                 .filter(Boolean);
                               setSesiLatihanAktif({
-                                subtes: { kode: pkt.subtes || pkt.mapel || 'TKA', nama: pkt.subtes || pkt.mapel || 'Latihan Kelas Tentor' },
+                                subtes: {
+                                  kode: pkt.subtesKode || pkt.subtes || pkt.mapel || 'TKA',
+                                  nama: pkt.subtes || pkt.mapel || 'Latihan Kelas Tentor',
+                                },
                                 paket: {
                                   id: pkt.id || pkt.docId,
                                   judul: pkt.judulPaket || pkt.judul,
+                                  mapel: pkt.mapel || pkt.subtes || 'Matematika',
+                                  subtesKode: pkt.subtesKode || pkt.subtes || 'MTK',
+                                  jenjang: pkt.jenjang || targetJenjang?.jenjang || 'SMP',
+                                  tentorNama: pkt.tentorNama || '',
+                                  isPaketTerbitan: true,
                                   babNomor: Number(pkt.babNomor || 1),
                                   bab: pkt.bab || pkt.namaBab || 'Bab 1: Bilangan',
                                 },

@@ -8,7 +8,7 @@
 // - Perolehan XP & pembaruan streak harian otomatis
 // ==============================================================================
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   CheckCircle2, XCircle, ArrowRight, RotateCcw, Award, ChevronLeft,
   Sparkles, Brain, Flame, Scissors, HelpCircle, Printer, BookOpen,
@@ -238,6 +238,10 @@ export default function AmbisPracticePlayer({
   daftarSoal = [],
   mode = 'Active Recall',
   studentId = '',
+  studentDocId = '',
+  studentNama = '',
+  studentKelas = '',
+  studentJenjang = '',
   onSelesai,
   onKembali,
 }) {
@@ -271,6 +275,11 @@ export default function AmbisPracticePlayer({
   // Status sesi tuntas
   const [sesiTuntas, setSesiTuntas] = useState(false);
   const [hasilFinal, setHasilFinal] = useState(null);
+  const sudahSimpanTerbitanRef = useRef(false);
+
+  useEffect(() => {
+    sudahSimpanTerbitanRef.current = false;
+  }, [paket?.id]);
 
   const soalSekarang = antreanSoal[indeksAktif] || null;
   const totalSoalAwal = daftarSoal.length;
@@ -452,29 +461,95 @@ export default function AmbisPracticePlayer({
         }
       });
 
+      const skorPersenFinal = Math.round((benarCount / Math.max(1, totalSoalAwal)) * 100);
+      const durasiMenitFinal = Math.max(1, Math.round(durasiDetik / 60));
+      const waktuSelesaiMs = Date.now();
+      const butirSalahRingkas = kantungBedah.map((kb) => ({
+        nomor: kb.nomorAwal || 0,
+        kode: kb.kodeSoal || '',
+        topik: kb.topik || kb.subMateri || kb.bab || 'Konsep Inti',
+        status: kb.status || 'salah',
+      }));
+      const isPaketTerbitanAktif = Boolean(
+        paket?.isPaketTerbitan ||
+        String(paket?.id || '').startsWith('pendampingan_') ||
+        paket?.tentorNama
+      );
+
       // 🔥 Catat otomatis ke Firestore tryout_sesi agar langsung terhubung ke Statistik Belajar & Kalender Heatmap
-      if (studentId) {
+      if (studentId || studentDocId) {
         try {
           addDoc(collection(db, 'tryout_sesi'), {
-            studentId,
+            studentId: studentId || studentDocId,
+            studentDocId: studentDocId || '',
+            studentNama: studentNama || '',
+            kelas: studentKelas || '',
+            jenjang: studentJenjang || paket?.jenjang || '',
             paketId: paket?.id || `jalur_${(subtes?.kode || 'latihan').toLowerCase()}`,
             paketJudul: `${subtes?.singkatan || subtes?.kode || 'Subtes'} • ${paket?.judul || 'Latihan Subtes'}`,
-            subtesKode: subtes?.kode || 'MTK',
+            mapel: paket?.mapel || subtes?.nama || subtes?.kode || 'Matematika',
+            subtesKode: paket?.subtesKode || subtes?.kode || 'MTK',
+            babNomor: Number(paket?.babNomor || 1),
+            namaBab: paket?.bab || '',
+            isPaketTerbitan: isPaketTerbitanAktif,
             status: 'selesai',
             sumber: 'menu_jalur',
             modeLatihan: mode,
             totalSoal: totalSoalAwal,
             benarCount,
-            totalSkorPersen: Math.round((benarCount / Math.max(1, totalSoalAwal)) * 100),
-            durasiMenit: Math.max(1, Math.round(durasiDetik / 60)),
+            totalSkorPersen: skorPersenFinal,
+            durasiMenit: durasiMenitFinal,
             durasiDetik,
+            butirSalah: butirSalahRingkas,
             xpFinal: benarCount * 10,
-            waktuSelesaiMs: Date.now(),
+            waktuSelesaiMs,
             waktuSelesai: serverTimestamp(),
             createdAt: serverTimestamp(),
           }).catch((err) => console.warn('[AmbisPracticePlayer] Gagal simpan sesi ke Firestore:', err));
         } catch (e) {
           console.warn('[AmbisPracticePlayer] Error inisiasi simpan sesi Firestore:', e);
+        }
+
+        // 📊 Catat LANGSUNG ke gemilang_hasil_terbitan_siswa agar analitik guru langsung masuk
+        // tanpa harus menunggu siswa menekan tombol "Kembali ke Katalog Subtes"
+        if (paket?.id && !sudahSimpanTerbitanRef.current) {
+          sudahSimpanTerbitanRef.current = true;
+          const recordTerbitan = {
+            studentId: studentId || studentDocId,
+            studentDocId: studentDocId || '',
+            studentNama: studentNama || 'Siswa Pendampingan',
+            kelas: studentKelas || '-',
+            jenjang: studentJenjang || paket?.jenjang || '',
+            paketId: paket.id,
+            paketJudul: paket.judul || 'Latihan Pendampingan',
+            mapel: paket.mapel || subtes?.nama || subtes?.kode || 'Matematika',
+            subtes: subtes?.nama || paket.mapel || 'Matematika',
+            subtesKode: paket.subtesKode || subtes?.kode || 'MTK',
+            babNomor: Number(paket.babNomor || 1),
+            namaBab: paket.bab || 'Bab 1',
+            skor: skorPersenFinal,
+            benar: benarCount,
+            total: totalSoalAwal,
+            durasiDetik,
+            durasiMenit: durasiMenitFinal,
+            tuntas: skorPersenFinal >= 75,
+            butirSalah: butirSalahRingkas,
+            jumlahSalah: butirSalahRingkas.length,
+            isPaketTerbitan: isPaketTerbitanAktif,
+            waktu: waktuSelesaiMs,
+          };
+          try {
+            const lama = JSON.parse(localStorage.getItem('gemilang_hasil_terbitan_siswa') || '[]');
+            localStorage.setItem('gemilang_hasil_terbitan_siswa', JSON.stringify([recordTerbitan, ...lama.slice(0, 199)]));
+          } catch {}
+          try {
+            addDoc(collection(db, 'gemilang_hasil_terbitan_siswa'), {
+              ...recordTerbitan,
+              createdAt: serverTimestamp(),
+            }).catch((err) => console.warn('[AmbisPracticePlayer] Gagal simpan hasil terbitan:', err));
+          } catch (eDb) {
+            console.warn('[AmbisPracticePlayer] Error inisiasi hasil terbitan:', eDb);
+          }
         }
       }
 
@@ -482,7 +557,7 @@ export default function AmbisPracticePlayer({
         totalSoal: totalSoalAwal,
         benarCount,
         salahCount: totalSoalAwal - benarCount,
-        skorPersen: Math.round((benarCount / Math.max(1, totalSoalAwal)) * 100),
+        skorPersen: skorPersenFinal,
         xpDapat: hasil.xpDapat || benarCount * 10,
         durasiDetik,
         kantungBedah,
@@ -715,6 +790,7 @@ export default function AmbisPracticePlayer({
             <button
               type="button"
               onClick={() => {
+                sudahSimpanTerbitanRef.current = false;
                 setAntreanSoal([...daftarSoal]);
                 setIndeksAktif(0);
                 setRiwayatJawabanPertama({});
@@ -730,7 +806,14 @@ export default function AmbisPracticePlayer({
               type="button"
               onClick={() => {
                 if (typeof onSelesai === 'function') {
-                  onSelesai({ skor, totalBenar, totalSoal: totalSoalAwal, soalSalahList: daftarBelumPaham });
+                  onSelesai({
+                    skor: hasilFinal.skorPersen,
+                    totalBenar: hasilFinal.benarCount,
+                    totalSoal: hasilFinal.totalSoal || totalSoalAwal,
+                    durasiDetik: hasilFinal.durasiDetik || 0,
+                    soalSalahList: hasilFinal.kantungBedah?.length ? hasilFinal.kantungBedah : daftarBelumPaham,
+                    sudahTersimpanFirestore: sudahSimpanTerbitanRef.current,
+                  });
                 }
               }}
               style={st.btnTuntas}
