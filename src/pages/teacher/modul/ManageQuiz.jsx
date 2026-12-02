@@ -15,9 +15,7 @@ import {
 } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { uploadElearningFile } from '../../../services/uploadService';
-import SmartImportPanel from './SmartImportPanel';
-import WordImportQuiz from './WordImportQuiz';
-import AIGenerateQuiz from './AIGenerateQuiz';
+import BankSoalKisiKisiModal from './BankSoalKisiKisiModal';
 import 'katex/dist/katex.min.css';
 import { InlineMath, BlockMath } from 'react-katex';
 
@@ -610,14 +608,8 @@ const ManageQuiz = () => {
   const [availableClasses, setAvailableClasses] = useState([]);
   const [subjects, setSubjects] = useState([]);
   
-  // 🔥 SMART IMPORT
-  const [showSmartImport, setShowSmartImport] = useState(false);
-
-  // 🔥 IMPORT DARI WORD (lebih akurat dari PDF crop)
-  const [showWordImport, setShowWordImport] = useState(false);
-
-  // 🔥 AI GENERATE DARI TOPIK
-  const [showAIGenerateQuiz, setShowAIGenerateQuiz] = useState(false);
+  // ✨ BANK SOAL & SUSUN DARI KISI-KISI
+  const [showBankSoalModal, setShowBankSoalModal] = useState(false);
   
   // Preview
   const [previewMode, setPreviewMode] = useState(false);
@@ -1197,35 +1189,16 @@ const ManageQuiz = () => {
   };
 
   // ============================================================
-  // 🔥 SMART IMPORT - HASIL PARSING
+  // ✨ BANK SOAL & KISI-KISI — MASUKKAN SOAL TERPILIH
   // ============================================================
-  const handleSmartParsed = (parsedQuestions) => {
-    if (!parsedQuestions || parsedQuestions.length === 0) {
-      showToast("⚠️ Tidak ditemukan soal pada teks tersebut.", 'error');
-      return;
-    }
+  const handleBankSoalDipilih = (selectedItems) => {
+    if (!selectedItems || selectedItems.length === 0) return;
     setQuestions(prev => {
       const isPrevEmpty = prev.length === 1 && !prev[0].q.trim() && !prev[0].qImage;
-      return isPrevEmpty ? parsedQuestions : [...prev, ...parsedQuestions];
+      return isPrevEmpty ? selectedItems : [...prev, ...selectedItems];
     });
-    const needsReview = parsedQuestions.filter(q => q.needsManualAnswer).length;
-    showToast(`✅ ${parsedQuestions.length} soal berhasil diimpor!${needsReview > 0 ? ` ${needsReview} soal perlu ditandai jawabannya.` : ''}`);
-  };
-
-  // ============================================================
-  // 🔥 AI GENERATE DARI TOPIK - HASIL GENERATE
-  // ============================================================
-  const handleAIQuizGenerated = (generatedQuestions) => {
-    if (!generatedQuestions || generatedQuestions.length === 0) {
-      showToast("⚠️ Astro Gemilang tidak menghasilkan soal.", 'error');
-      return;
-    }
-    setQuestions(prev => {
-      const isPrevEmpty = prev.length === 1 && !prev[0].q.trim() && !prev[0].qImage;
-      return isPrevEmpty ? generatedQuestions : [...prev, ...generatedQuestions];
-    });
-    setIsAIGenerated(true);
-    showToast(`✨ ${generatedQuestions.length} soal berhasil dibuat Astro Gemilang! Cek dulu sebelum diterbitkan.`);
+    setShowBankSoalModal(false);
+    showToast(`✨ ${selectedItems.length} soal dari Bank Soal berhasil dimasukkan ke kuis!`);
   };
 
   // ============================================================
@@ -2726,9 +2699,10 @@ const ManageQuiz = () => {
             <Redo2 size={14} />
           </button>
           <button 
-            onClick={() => setShowAIGenerateQuiz(true)} 
+            onClick={() => setShowBankSoalModal(true)} 
+            title="Susun kuis otomatis dari kisi-kisi ujian atau pilih langsung dari Bank Soal Gemilang"
             style={{ 
-              background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+              background: '#4f46e5',
               color: 'white', 
               border: 'none', 
               padding: '8px 14px', 
@@ -2738,49 +2712,11 @@ const ManageQuiz = () => {
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
-              gap: 4,
-              boxShadow: '0 4px 12px rgba(245,158,11,0.3)'
+              gap: 6,
+              boxShadow: '0 2px 8px rgba(79,70,229,0.25)'
             }}
           >
-            <Sparkles size={14} /> Generate dari Topik
-          </button>
-          <button 
-            onClick={() => setShowSmartImport(true)} 
-            style={{ 
-              background: 'linear-gradient(135deg, #8b5cf6, #6d28d9)',
-              color: 'white', 
-              border: 'none', 
-              padding: '8px 14px', 
-              borderRadius: 8, 
-              fontWeight: 700, 
-              fontSize: 12, 
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 4,
-              boxShadow: '0 4px 12px rgba(139,92,246,0.3)'
-            }}
-          >
-            <Sparkles size={14} /> Smart Import
-          </button>
-          <button 
-            onClick={() => setShowWordImport(true)} 
-            style={{ 
-              background: 'linear-gradient(135deg, #2563eb, #1d4ed8)',
-              color: 'white', 
-              border: 'none', 
-              padding: '8px 14px', 
-              borderRadius: 8, 
-              fontWeight: 700, 
-              fontSize: 12, 
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 4,
-              boxShadow: '0 4px 12px rgba(37,99,235,0.3)'
-            }}
-          >
-            <FileText size={14} /> Import dari Word
+            <Sparkles size={14} /> Kisi-Kisi & Bank Soal
           </button>
           <button
             onClick={async () => {
@@ -3150,14 +3086,24 @@ const ManageQuiz = () => {
             <Layers size={18} /> 4. Soal Kuis ({questions.filter(q => q.q.trim() || q.qImage).length})
           </h4>
           <div style={{ display: 'flex', gap: 6 }}>
-            <button onClick={() => setShowAIGenerateQuiz(true)} style={{ padding: '4px 10px', background: '#fffbeb', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 10, fontWeight: 600, color: '#b45309' }}>
-              <Sparkles size={12} /> Generate dari Topik
-            </button>
-            <button onClick={() => setShowSmartImport(true)} style={{ padding: '4px 10px', background: '#eef2ff', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 10, fontWeight: 600, color: '#3730a3' }}>
-              <Sparkles size={12} /> Smart Import
-            </button>
-            <button onClick={() => setShowWordImport(true)} style={{ padding: '4px 10px', background: '#eff6ff', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 10, fontWeight: 600, color: '#1d4ed8' }}>
-              <FileText size={12} /> Import dari Word
+            <button
+              type="button"
+              onClick={() => setShowBankSoalModal(true)}
+              style={{
+                padding: '6px 12px',
+                background: '#eef2ff',
+                border: '1px solid #c7d2fe',
+                borderRadius: 8,
+                cursor: 'pointer',
+                fontSize: 12,
+                fontWeight: 700,
+                color: '#4338ca',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+              }}
+            >
+              <Sparkles size={13} /> Susun dari Kisi-Kisi & Bank Soal
             </button>
           </div>
         </div>
@@ -3455,33 +3401,15 @@ const ManageQuiz = () => {
       )}
 
       {/* ========================================================== */}
-      {/* SMART IMPORT MODAL */}
+      {/* MODAL BANK SOAL & SUSUN KISI-KISI (MINIMALIS)              */}
       {/* ========================================================== */}
-      {showSmartImport && (
-        <SmartImportPanel
-          onParsed={handleSmartParsed}
-          onClose={() => setShowSmartImport(false)}
-        />
-      )}
-
-      {/* ========================================================== */}
-      {/* IMPORT DARI WORD MODAL (lebih akurat dari PDF crop) */}
-      {/* ========================================================== */}
-      {showWordImport && (
-        <WordImportQuiz
-          onParsed={handleSmartParsed}
-          onClose={() => setShowWordImport(false)}
-        />
-      )}
-
-      {/* ========================================================== */}
-      {/* AI GENERATE DARI TOPIK MODAL */}
-      {/* ========================================================== */}
-      {showAIGenerateQuiz && (
-        <AIGenerateQuiz
+      {showBankSoalModal && (
+        <BankSoalKisiKisiModal
           subject={quizSubject}
-          onGenerated={handleAIQuizGenerated}
-          onClose={() => setShowAIGenerateQuiz(false)}
+          targetJenjang={selectedKelas}
+          existingBankSoalIds={questions.map(q => q.bankSoalId).filter(Boolean)}
+          onSelectQuestions={handleBankSoalDipilih}
+          onClose={() => setShowBankSoalModal(false)}
         />
       )}
 

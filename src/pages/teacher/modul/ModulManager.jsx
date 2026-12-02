@@ -598,42 +598,45 @@ const ModulManager = () => {
         </div>
       </div>
 
-      {/* ===== STATS TABS ===== */}
+      {/* ===== STATS TABS (MINIMALIS & TERFOKUS) ===== */}
       <div style={styles.statsTabs}>
+        {guruId && (
+          <button 
+            onClick={() => setFilterGuru(filterGuru === 'saya' ? 'semua' : 'saya')}
+            style={{
+              ...styles.tabButton(filterGuru === 'saya', '#4f46e5'),
+              background: filterGuru === 'saya' ? '#4f46e5' : '#f1f5f9',
+              color: filterGuru === 'saya' ? 'white' : '#475569'
+            }}
+            title="Tampilkan hanya modul & kuis buatan saya"
+          >
+            <User size={14} /> Milik Saya ({stats.milikSaya})
+          </button>
+        )}
         <button 
           onClick={() => setActiveTab('semua')}
-          style={styles.tabButton(activeTab === 'semua', '#6366f1')}
+          style={styles.tabButton(activeTab === 'semua', '#334155')}
         >
           Semua ({stats.total})
         </button>
         <button 
           onClick={() => setActiveTab('modul')}
-          style={styles.tabButton(activeTab === 'modul', '#3b82f6')}
+          style={styles.tabButton(activeTab === 'modul', '#2563eb')}
         >
           <BookOpen size={14} /> Modul ({stats.modul})
         </button>
         <button 
-          onClick={() => setActiveTab('tugas')}
-          style={styles.tabButton(activeTab === 'tugas', '#ef4444')}
-        >
-          <Send size={14} /> Tugas ({stats.tugas})
-        </button>
-        <button 
           onClick={() => setActiveTab('kuis')}
-          style={styles.tabButton(activeTab === 'kuis', '#f59e0b')}
+          style={styles.tabButton(activeTab === 'kuis', '#d97706')}
         >
           <FileQuestion size={14} /> Kuis ({stats.kuis})
         </button>
-        {guruId && (
+        {stats.tugas > 0 && (
           <button 
-            onClick={() => setFilterGuru(filterGuru === 'saya' ? 'semua' : 'saya')}
-            style={{
-              ...styles.tabButton(filterGuru === 'saya', '#8b5cf6'),
-              background: filterGuru === 'saya' ? '#8b5cf6' : '#f1f5f9',
-              color: filterGuru === 'saya' ? 'white' : '#64748b'
-            }}
+            onClick={() => setActiveTab('tugas')}
+            style={styles.tabButton(activeTab === 'tugas', '#ef4444')}
           >
-            <User size={14} /> Milik Saya ({stats.milikSaya})
+            <Send size={14} /> Tugas ({stats.tugas})
           </button>
         )}
       </div>
