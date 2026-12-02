@@ -811,6 +811,16 @@ export default function CetakPaketLatihan() {
     muatDataAnalitikSiswa();
   }, [muatDataAnalitikSiswa]);
 
+  const daftarTerbitanGabungan = useMemo(() => {
+    const map = new Map();
+    [...(analitikRawCache.daftarTerbitanDb || []), ...(daftarTerbitan || [])].forEach((p) => {
+      if (!p) return;
+      const k = p.id || p.docId;
+      if (k && !map.has(k)) map.set(k, p);
+    });
+    return [...map.values()];
+  }, [analitikRawCache.daftarTerbitanDb, daftarTerbitan]);
+
   // Reset filter paket saat guru ganti jenjang atau mapel (kecuali paket terpilih memang milik jenjang/mapel baru)
   useEffect(() => {
     setFilterPaketAnalitik((prev) => {
@@ -823,16 +833,6 @@ export default function CetakPaketLatihan() {
     });
     setFilterStatusAnalitik('semua');
   }, [jenjangAktif, mapelAktif, daftarTerbitanGabungan]);
-
-  const daftarTerbitanGabungan = useMemo(() => {
-    const map = new Map();
-    [...(analitikRawCache.daftarTerbitanDb || []), ...(daftarTerbitan || [])].forEach((p) => {
-      if (!p) return;
-      const k = p.id || p.docId;
-      if (k && !map.has(k)) map.set(k, p);
-    });
-    return [...map.values()];
-  }, [analitikRawCache.daftarTerbitanDb, daftarTerbitan]);
 
   const dataSiswaReal = useMemo(() => {
     return gabungHasilPendampinganDenganRoster({
