@@ -42,6 +42,7 @@ import katexCssInline from 'katex/dist/katex.min.css?inline';
 import { db } from '../../firebase';
 import { deteksiTingkatSiswa } from '../../utils/tingkatSiswa';
 import { isAkunBelajarAktif } from '../../utils/statusAkunSiswa';
+import { isAkunTrial } from '../../utils/akunTrialUtils';
 import { bacaIdentitasGuru, bacaDataGuruLogin } from '../../utils/identitasGuru';
 import {
   normalisasiJenjang,
@@ -788,6 +789,7 @@ export default function CetakPaketLatihan() {
     if (resSiswa.status === 'fulfilled') {
       resSiswa.value.forEach((d) => {
         const dt = d.data();
+        if (isAkunTrial(dt)) return; // Akun Trial Class (TRL-...) tidak masuk statistik ketuntasan kelas resmi
         if (!isAkunBelajarAktif(dt)) return; // Siswa terblokir / masa paket habis tidak dipanggil di roster guru
         const rawKelas = String(dt.kelasSekolah || dt.kelas || dt.tingkatKelas || dt.grade || '').trim();
         const rawJenjang = String(dt.jenjang || '').trim().toUpperCase();

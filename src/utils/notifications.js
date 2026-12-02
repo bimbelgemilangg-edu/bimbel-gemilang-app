@@ -10,6 +10,7 @@
 // ============================================================
 import { db } from '../firebase';
 import { collection, addDoc, getDocs, serverTimestamp } from 'firebase/firestore';
+import { isAkunTrialKadaluarsa } from './akunTrialUtils';
 
 /**
  * Kirim notifikasi ke siswa.
@@ -97,6 +98,7 @@ export async function notifyStudents({
         // halaman siswa -- kodeMapel 'Semua' di enrolledSubjects siswa
         // berarti akses/dapat notif ke apa pun.
         .filter(s => {
+          if (isAkunTrialKadaluarsa(s)) return false; // Jangan kirim notifikasi ke akun Trial kadaluarsa
           if (kodeNorm === 'semua') return true; // pemanggil sengaja broadcast umum
           const enrolled = Array.isArray(s.enrolledSubjects) ? s.enrolledSubjects : [];
           return enrolled.some(code => {

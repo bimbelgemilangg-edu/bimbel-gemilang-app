@@ -4,6 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import { db } from '../firebase';
 import { collection, getDocs, query, orderBy } from "firebase/firestore";
 import { isAkunBelajarAktif, pesanBlokir } from '../utils/statusAkunSiswa';
+import { isAkunTrialKadaluarsa } from '../utils/akunTrialUtils';
+import { hapusSatuAkunTrialPermanen } from '../utils/bersihkanAkunTrial';
 import { normalisasiKelasDanJenjang } from '../utils/normalisasiKelasJenjang';
 import { 
   User, Lock, Eye, EyeOff, LogIn, BookOpen, 
@@ -211,6 +213,13 @@ const LoginSiswa = () => {
       if (studentData) {
         if (String(studentData.password) === inputPassword) {
           // 🔒 CEK STATUS AKUN: BLOKIR, NONAKTIF, TRIAL HABIS, ATAU MASA PAKET HABIS
+          const profilLengkap = { id: docId, ...studentData };
+          if (isAkunTrialKadaluarsa(profilLengkap)) {
+            // 🧹 Akun Trial 3 hari sudah habis -> langsung hapus permanen agar database tetap bersih
+            hapusSatuAkunTrialPermanen(db, profilLengkap).catch(() => {});
+            const infoBlokir = pesanBlokir(studentData);
+            return alert(`⛔ ${infoBlokir.judul}\n\n${infoBlokir.isi}\n(Akun uji coba sementara telah otomatis dihapus dari sistem.)`);
+          }
           if (!isAkunBelajarAktif(studentData)) {
             const infoBlokir = pesanBlokir(studentData);
             return alert(`⛔ ${infoBlokir.judul}\n\n${infoBlokir.isi}`);

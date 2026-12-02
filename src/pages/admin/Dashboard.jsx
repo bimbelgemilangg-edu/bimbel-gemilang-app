@@ -18,6 +18,8 @@ import {
 import { ambilSesiAdmin, LABEL_PERAN_ADMIN } from '../../utils/adminAuth';
 import { isOwnerSession } from '../../utils/roleAkses';
 import { hitungProyeksiStokMenipis } from '../../utils/mesinTryOutOtomatis';
+import { isAkunTrial } from '../../utils/akunTrialUtils';
+import { bersihkanAkunTrialKadaluarsa } from '../../utils/bersihkanAkunTrial';
 
 const tanggalLokalHariIni = () => {
   const n = new Date();
@@ -172,7 +174,11 @@ const Dashboard = () => {
 
       // 1. Fetch Students
       const snapSiswa = await getDocs(collection(db, "students"));
-      const siswaList = snapSiswa.docs.map(d => ({ id: d.id, ...d.data() }));
+      const siswaRaw = snapSiswa.docs.map(d => ({ id: d.id, ...d.data() }));
+      // 🧹 Bersihkan permanen akun Trial Class yang sudah habis masa berlakunya
+      bersihkanAkunTrialKadaluarsa(db, siswaRaw).catch(() => {});
+      // Dashboard operasional hanya menghitung siswa reguler/resmi (bukan Trial Class)
+      const siswaList = siswaRaw.filter(s => !isAkunTrial(s));
       setStudents(siswaList);
 
       // 2. Fetch Teachers

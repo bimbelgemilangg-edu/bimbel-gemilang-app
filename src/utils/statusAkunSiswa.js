@@ -12,6 +12,7 @@
 
 import { collection, getDocs, query, where, doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
+import { isAkunTrial, isAkunTrialKadaluarsa } from './akunTrialUtils';
 
 const STATUS_TERBLOKIR = new Set([
   'nonaktif',
@@ -84,10 +85,13 @@ export function alasanAkunTidakAktif(student, sekarangMs = Date.now()) {
     return 'nonaktif';
   }
 
-  // Cek batas waktu Trial Class
-  if (student.isTrial === true || st === 'trial') {
+  // Cek batas waktu Trial Class (mencakup flag isTrial, status 'Trial', maupun kode TRL-...)
+  if (isAkunTrial(student)) {
+    if (isAkunTrialKadaluarsa(student, sekarangMs)) {
+      return 'trial_habis';
+    }
     const trialExp = parseTanggalMs(student.trialExpiresAt);
-    if (trialExp !== null && sekarangMs > trialExp) {
+    if (trialExp !== null && sekarangMs >= trialExp) {
       return 'trial_habis';
     }
   }

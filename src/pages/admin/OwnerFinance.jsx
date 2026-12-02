@@ -31,6 +31,8 @@ import { Crown, LogOut, Eye, EyeOff } from 'lucide-react';
 import {
   normalisasiLog, normalisasiStudent, normalisasiTagihan, normalisasiTeacherLog,
 } from './owner/keuanganOwnerUtils';
+import { isAkunTrial } from '../../utils/akunTrialUtils';
+import { bersihkanAkunTrialKadaluarsa } from '../../utils/bersihkanAkunTrial';
 import PanelPosisi from './owner/PanelPosisi';
 import PanelTransaksi from './owner/PanelTransaksi';
 import PanelAnalisis from './owner/PanelAnalisis';
@@ -104,6 +106,8 @@ const OwnerFinance = () => {
     }, () => tandaiSiap('logs'));
 
     const unsubStudents = onSnapshot(collection(db, "students"), (snap) => {
+      const semua = snap.docs.map(normalisasiStudent);
+      bersihkanAkunTrialKadaluarsa(db, semua).catch(() => {});
       setStudentsRaw(snap.docs);
       setTerakhirUpdate(Date.now());
       tandaiSiap('students');
@@ -132,7 +136,10 @@ const OwnerFinance = () => {
   }, []);
 
   const logs = useMemo(() => logsRaw.map(normalisasiLog), [logsRaw]);
-  const students = useMemo(() => studentsRaw.map(normalisasiStudent), [studentsRaw]);
+  const students = useMemo(
+    () => studentsRaw.map(normalisasiStudent).filter((s) => !isAkunTrial(s)),
+    [studentsRaw]
+  );
   const tagihanList = useMemo(() => tagihanRaw.map(normalisasiTagihan), [tagihanRaw]);
   const teacherLogs = useMemo(() => teacherRaw.map(normalisasiTeacherLog), [teacherRaw]);
 

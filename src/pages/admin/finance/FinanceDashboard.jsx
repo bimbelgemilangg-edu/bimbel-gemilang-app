@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { db } from '../../../firebase';
 import { saldoKasAdmin, statusPlafon, PLAFON_DEFAULT } from '../../../utils/keuanganAudit';
+import { isAkunTrial } from '../../../utils/akunTrialUtils';
+import { bersihkanAkunTrialKadaluarsa } from '../../../utils/bersihkanAkunTrial';
 import { collection, query, onSnapshot, getDocs, where , doc, getDoc} from "firebase/firestore";
 import { 
   Eye, EyeOff, TrendingUp, TrendingDown,
@@ -52,6 +54,9 @@ const FinanceDashboard = () => {
 
   // 🔥 BARU: radar audit siswa dengan selisih buku kas (lunas semu / uang kwitansi kurang)
   const [selisihBukuStudents, setSelisihBukuStudents] = useState([]);
+
+  // 🧹 Info otomatis jika ada akun Trial Class kadaluarsa yang baru saja dihapus permanen
+  const [infoBersihTrial, setInfoBersihTrial] = useState(null);
 
   useEffect(() => {
     // 🔥 BARU (KUNCI AKSES ADMIN): sama seperti TransactionHistory.jsx --
@@ -160,8 +165,24 @@ const FinanceDashboard = () => {
         const todayForExpiry = new Date();
         todayForExpiry.setHours(0, 0, 0, 0);
         
+        const semuaSiswaRaw = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+        // 🧹 Hapus permanen otomatis semua akun Trial Class (TRL-...) yang masa 3 harinya sudah habis
+        // agar database bersih total dan tidak pernah rancu di daftar keuangan admin.
+        bersihkanAkunTrialKadaluarsa(db, semuaSiswaRaw)
+          .then((res) => {
+            if (res?.jumlahDihapus > 0) {
+              setInfoBersihTrial(res);
+            }
+          })
+          .catch(() => {});
+
         snap.forEach(doc => {
           const d = doc.data();
+          // 🚫 Akun Trial Class (TRL-...) tidak pernah masuk perhitungan keuangan, piutang,
+          // pendaftaran belum bayar, maupun daftar perpanjangan paket berbayar.
+          if (isAkunTrial(d)) return;
+
           const total = parseInt(d.totalTagihan || 0);
           const bayar = parseInt(d.totalBayar || 0);
           const sisa = total - bayar;
@@ -316,6 +337,22 @@ const FinanceDashboard = () => {
           </p>
         </div>
       </div>
+
+      {/* 🧹 NOTIFIKASI AUTO-PURGE AKUN TRIAL KADALUARSA */}
+      {infoBersihTrial?.jumlahDihapus > 0 && (
+        <div style={{ background: '#ecfdf5', border: '1px solid #86efac', color: '#166534', padding: '10px 14px', borderRadius: 12, marginBottom: 16, fontSize: 12.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+          <span>
+            🧹 <b>{infoBersihTrial.jumlahDihapus} akun Trial Class kadaluarsa</b> telah otomatis dihapus permanen dari database ({infoBersihTrial.daftarDihapus.map((x) => `${x.nama} (${x.studentId})`).join(', ')}).
+          </span>
+          <button
+            type="button"
+            onClick={() => setInfoBersihTrial(null)}
+            style={{ background: 'transparent', border: 'none', color: '#15803d', fontWeight: 800, cursor: 'pointer', fontSize: 12 }}
+          >
+            Tutup ✕
+          </button>
+        </div>
+      )}
 
       {/* 🔒 BANNER KEBIJAKAN PRIVASI KEUANGAN OWNER */}
       <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', color: '#334155', padding: '12px 16px', borderRadius: 12, marginBottom: 18, fontSize: 12.5, lineHeight: 1.6 }}>

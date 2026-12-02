@@ -18,6 +18,8 @@ import { uploadElearningFile } from '../../../services/uploadService';
 import { hitungKuotaEnglishCourse, isProgramEnglish } from '../../../utils/kuotaEnglishCourse';
 import { DAFTAR_KELAS_PER_JENJANG, normalisasiKelasDanJenjang } from '../../../utils/normalisasiKelasJenjang';
 import { isKeringananAktif } from '../../../utils/statusAkunSiswa';
+import { isAkunTrial, isAkunTrialKadaluarsa } from '../../../utils/akunTrialUtils';
+import { bersihkanAkunTrialKadaluarsa } from '../../../utils/bersihkanAkunTrial';
 
 const StudentList = () => {
   const navigate = useNavigate();
@@ -62,6 +64,7 @@ const StudentList = () => {
 
   const auditJenjangList = React.useMemo(() => {
     return students
+      .filter((s) => !isAkunTrial(s))
       .map((s) => {
         const norm = normalisasiKelasDanJenjang({
           kelasSekolah: s.kelasSekolah,
@@ -188,47 +191,60 @@ const StudentList = () => {
         }
       });
 
-      const selMap = {};
-      const selList = [];
-
-      const data = snap.docs.map(d => {
+      const rawAll = snap.docs.map(d => {
         const sData = d.data();
         const sId = sData.studentId || d.id;
-        const bayar = parseInt(sData.totalBayar || 0);
-        const total = parseInt(sData.totalTagihan || 0);
-        const keyNama = (sData.nama || '').trim().toLowerCase();
-
-        const uangRiil = (logsMapById[sId] !== undefined)
-          ? logsMapById[sId]
-          : (logsMapById[d.id] !== undefined
-            ? logsMapById[d.id]
-            : (logsMapByName[keyNama] || 0));
-
-        // Deteksi siswa lunas semu / selisih kasir
-        if (bayar > 0 && bayar > uangRiil) {
-          const sel = bayar - uangRiil;
-          const auditItem = {
-            id: d.id,
-            studentId: sId,
-            nama: sData.nama,
-            kelas: sData.kelasSekolah || '-',
-            totalTagihan: total,
-            totalBayar: bayar,
-            uangRiil,
-            selisih: sel,
-            isLunasSemu: (total - bayar) <= 0
-          };
-          selMap[d.id] = auditItem;
-          selMap[sId] = auditItem;
-          selList.push(auditItem);
-        }
-
-        return { 
-          id: d.id, 
+        return {
+          id: d.id,
           ...sData,
           studentId: sId
         };
       });
+
+      // 🧹 Hapus permanen otomatis semua akun Trial Class (TRL-...) yang masa berlaku 3 harinya sudah habis
+      const hasilBersihTrial = await bersihkanAkunTrialKadaluarsa(db, rawAll);
+      if (hasilBersihTrial.jumlahDihapus > 0) {
+        showAlert(`🧹 ${hasilBersihTrial.jumlahDihapus} akun Trial Class kadaluarsa otomatis dihapus permanen!`);
+      }
+
+      const selMap = {};
+      const selList = [];
+
+      const data = rawAll
+        .filter(sData => !hasilBersihTrial.idDihapusSet.has(String(sData.id)) && !isAkunTrialKadaluarsa(sData))
+        .map(sData => {
+          const sId = sData.studentId || sData.id;
+          const bayar = parseInt(sData.totalBayar || 0);
+          const total = parseInt(sData.totalTagihan || 0);
+          const keyNama = (sData.nama || '').trim().toLowerCase();
+
+          const uangRiil = (logsMapById[sId] !== undefined)
+            ? logsMapById[sId]
+            : (logsMapById[sData.id] !== undefined
+              ? logsMapById[sData.id]
+              : (logsMapByName[keyNama] || 0));
+
+          // Deteksi siswa lunas semu / selisih kasir (khusus siswa reguler, bukan trial)
+          if (!isAkunTrial(sData) && bayar > 0 && bayar > uangRiil) {
+            const sel = bayar - uangRiil;
+            const auditItem = {
+              id: sData.id,
+              studentId: sId,
+              nama: sData.nama,
+              kelas: sData.kelasSekolah || '-',
+              totalTagihan: total,
+              totalBayar: bayar,
+              uangRiil,
+              selisih: sel,
+              isLunasSemu: (total - bayar) <= 0
+            };
+            selMap[sData.id] = auditItem;
+            selMap[sId] = auditItem;
+            selList.push(auditItem);
+          }
+
+          return sData;
+        });
 
       data.sort((a, b) => (a.nama || '').localeCompare(b.nama || ''));
       setStudents(data);
@@ -329,9 +345,11 @@ const StudentList = () => {
     let filtered = students;
     
     if (activeTab === 'trial') {
-      filtered = filtered.filter(s => s.isTrial === true || s.status === 'Trial');
-    } else if (activeTab !== 'semua') {
-      filtered = filtered.filter(s => getJenjang(s) === activeTab && !s.isTrial);
+      filtered = filtered.filter(s => isAkunTrial(s) && !isAkunTrialKadaluarsa(s));
+    } else if (activeTab === 'semua') {
+      filtered = filtered.filter(s => !isAkunTrial(s));
+    } else {
+      filtered = filtered.filter(s => getJenjang(s) === activeTab && !isAkunTrial(s));
     }
     
     if (filterStatus === 'aktif') {
@@ -368,7 +386,11 @@ const StudentList = () => {
 
   // === STATISTICS PER JENJANG ===
   const getStats = (jenjang) => {
-    const list = jenjang === 'semua' ? students : students.filter(s => getJenjang(s) === jenjang);
+    const list = jenjang === 'trial'
+      ? students.filter(s => isAkunTrial(s) && !isAkunTrialKadaluarsa(s))
+      : jenjang === 'semua'
+        ? students.filter(s => !isAkunTrial(s))
+        : students.filter(s => getJenjang(s) === jenjang && !isAkunTrial(s));
     const total = list.length;
     const aktif = list.filter(s => !s.isBlocked).length;
     const blokir = list.filter(s => s.isBlocked).length;
@@ -380,7 +402,11 @@ const StudentList = () => {
 
   // === DURASI DISTRIBUTION PER JENJANG ===
   const getDurasiDistribution = (jenjang) => {
-    const list = jenjang === 'semua' ? students : students.filter(s => getJenjang(s) === jenjang);
+    const list = jenjang === 'trial'
+      ? students.filter(s => isAkunTrial(s) && !isAkunTrialKadaluarsa(s))
+      : jenjang === 'semua'
+        ? students.filter(s => !isAkunTrial(s))
+        : students.filter(s => getJenjang(s) === jenjang && !isAkunTrial(s));
     const dist = { '1': 0, '3': 0, '6': 0, '12': 0, '24': 0, 'Lainnya': 0 };
     list.forEach(s => {
       const durasi = s.durasiBulan || 0;
@@ -601,6 +627,7 @@ const StudentList = () => {
     { id: 'smp', label: 'SMP', icon: <GraduationCap size={16} /> },
     { id: 'sma', label: 'SMA', icon: <GraduationCap size={16} /> },
     { id: 'english', label: 'English', icon: <BookOpen size={16} /> },
+    { id: 'trial', label: 'Trial Aktif', icon: <Sparkles size={16} /> },
   ];
 
   const statusOptions = [

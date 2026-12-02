@@ -33,6 +33,8 @@ import {
 import {
   normalisasiLog, normalisasiStudent, normalisasiTeacherLog,
 } from '../owner/keuanganOwnerUtils';
+import { isAkunTrial } from '../../../utils/akunTrialUtils';
+import { bersihkanAkunTrialKadaluarsa } from '../../../utils/bersihkanAkunTrial';
 import { isOwnerSession } from '../../../utils/roleAkses';
 
 // Import panel keuangan komprehensif
@@ -96,10 +98,12 @@ export default function ManajemenEksekutifPage() {
       })
     );
 
-    // 3. Students
+    // 3. Students (hanya siswa resmi; akun Trial Class kadaluarsa otomatis dibersihkan)
     unsubs.push(
       onSnapshot(collection(db, 'students'), (snap) => {
-        setStudentsRaw(snap.docs.map(normalisasiStudent));
+        const semua = snap.docs.map(normalisasiStudent);
+        bersihkanAkunTrialKadaluarsa(db, semua).catch(() => {});
+        setStudentsRaw(semua.filter((s) => !isAkunTrial(s)));
       })
     );
 

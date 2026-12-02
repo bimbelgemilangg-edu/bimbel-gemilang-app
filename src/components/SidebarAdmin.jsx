@@ -24,6 +24,8 @@ import {
   ambilSesiAdmin, hapusSesiAdmin, isManajerSession, LABEL_PERAN_ADMIN,
 } from '../utils/adminAuth';
 import { catatAudit, KATEGORI } from '../utils/auditLog';
+import { isAkunTrial } from '../utils/akunTrialUtils';
+import { bersihkanAkunTrialKadaluarsa } from '../utils/bersihkanAkunTrial';
 
 const SidebarAdmin = () => {
   const location = useLocation();
@@ -64,11 +66,15 @@ const SidebarAdmin = () => {
           }
         }
         const snap = await getDocs(collection(db, "students"));
+        const siswaRaw = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        // 🧹 Jalankan pembersihan otomatis akun Trial kadaluarsa di latar belakang
+        bersihkanAkunTrialKadaluarsa(db, siswaRaw).catch(() => {});
+
         let piutang = 0, baru = 0;
         const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-        snap.forEach(doc => {
-          const s = doc.data();
+        siswaRaw.forEach(s => {
+          if (isAkunTrial(s)) return; // Akun Trial tidak pernah dihitung ke piutang/siswa baru belum bayar
           const sisa = (parseInt(s.totalTagihan || 0)) - (parseInt(s.totalBayar || 0));
           if (sisa > 0) piutang++;
           const createdAt = s.createdAt?.toDate?.() || new Date();
