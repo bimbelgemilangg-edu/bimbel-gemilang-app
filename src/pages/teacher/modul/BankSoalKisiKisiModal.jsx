@@ -31,6 +31,7 @@ import {
 } from '../../../data/ambisLatihanBankSoal';
 import {
   susunSoalDariKisiKisi,
+  pilihKandidatUntukAI,
   konversiBankSoalKeItemKuis,
   tebakSubtesDariMapel,
 } from '../../../utils/pencocokKisiKisiBankSoal';
@@ -76,12 +77,14 @@ const BankSoalKisiKisiModal = ({
   const [firestoreSoal, setFirestoreSoal] = useState(_cacheFirestoreBankSoal || []);
   const [loadingFs, setLoadingFs] = useState(!_cacheFirestoreBankSoal);
 
-  // State Tab 1: Susun dari Kisi-Kisi
+  // State Tab 1: Susun dari Kisi-Kisi (dengan AI Kurator)
   const [kisiKisiTeks, setKisiKisiTeks] = useState('');
   const [jumlahTarget, setJumlahTarget] = useState(10);
   const [prioritasVisual, setPrioritasVisual] = useState(true);
   const [hasilSusun, setHasilSusun] = useState(null);
   const [selectedKisiIds, setSelectedKisiIds] = useState(() => new Set());
+  const [curatingAI, setCuratingAI] = useState(false);
+  const [aiStatusInfo, setAiStatusInfo] = useState(null); // { mode: 'ai'|'fallback', model?: string, catatan?: [] }
 
   // State Tab 2: Jelajah Manual Bank Soal
   const [searchQuery, setSearchQuery] = useState('');
@@ -174,19 +177,108 @@ const BankSoalKisiKisiModal = ({
     });
   }, [bankSoalJenjang, subtesKode, filterBab, hanyaBergambar, searchQuery]);
 
-  // Jalankan pencocokan Kisi-Kisi
-  const handleSusunKisiKisi = () => {
-    if (!kisiKisiTeks.trim()) return;
-    const res = susunSoalDariKisiKisi({
+  // Jalankan kurasi Kisi-Kisi oleh AI Gemini (membaca isi soal & bacaan secara akurat)
+  const handleSusunKisiKisi = async () => {
+    if (!kisiKisiTeks.trim() || curatingAI) return;
+    setCuratingAI(true);
+    setAiStatusInfo(null);
+
+    const { poinList, kandidatMap, kandidatPayload } = pilihKandidatUntukAI({
       kisiKisiTeks,
       bankSoal: bankSoalJenjang,
       subtesKode,
-      jumlahTarget,
-      prioritasVisual,
+      maxKandidat: 160,
       idSudahAda: existingBankSoalIds,
     });
-    setHasilSusun(res);
-    setSelectedKisiIds(new Set(res.hasilSoal.map((h) => h.soal.id)));
+
+    if (poinList.length === 0 || kandidatPayload.length === 0) {
+      setHasilSusun({
+        poinKisi: poinList,
+        hasilSoal: [],
+        ringkasanPerKisi: poinList.map((p) => ({ nomor: p.nomor, teks: p.teks, jumlahDitemukan: 0, jumlahDipilih: 0 })),
+        totalKandidat: 0,
+      });
+      setSelectedKisiIds(new Set());
+      setCuratingAI(false);
+      return;
+    }
+
+    const namaMapelAktif =
+      daftarSubtes.find((s) => s.kode === subtesKode)?.nama ||
+      (subtesKode === 'SEMUA' ? 'Semua Mapel' : subtesKode);
+
+    try {
+      const resp = await fetch('/api/kurasiKisiKisiBankSoal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jenjang,
+          mapel: namaMapelAktif,
+          kisiKisi: poinList.map((p) => ({ nomor: p.nomor, teks: p.teks })),
+          jumlahTarget,
+          prioritasVisual,
+          kandidatSoal: kandidatPayload,
+        }),
+      });
+
+      const data = await resp.json();
+      if (!resp.ok || !data?.success) {
+        throw new Error(data?.error || `HTTP_${resp.status}`);
+      }
+
+      const poinByNomor = new Map(poinList.map((p) => [p.nomor, p]));
+      const hasilSoalAI = (data.pilihan || [])
+        .map((item) => {
+          const soalAsli = kandidatMap.get(String(item.id));
+          if (!soalAsli) return null;
+          const poin = poinByNomor.get(item.kisiNomor) || poinList[0];
+          return {
+            soal: soalAsli,
+            kisiNomor: poin.nomor,
+            kisiTeks: poin.teks,
+            alasanAI: item.alasan || '',
+            kataCocok: [],
+            sumberCocok: 'ai',
+          };
+        })
+        .filter(Boolean)
+        .sort((a, b) => a.kisiNomor - b.kisiNomor);
+
+      const ringkasanPerKisi = poinList.map((p) => ({
+        nomor: p.nomor,
+        teks: p.teks,
+        jumlahDipilih: hasilSoalAI.filter((h) => h.kisiNomor === p.nomor).length,
+      }));
+
+      setHasilSusun({
+        poinKisi: poinList,
+        hasilSoal: hasilSoalAI,
+        ringkasanPerKisi,
+        totalKandidat: kandidatPayload.length,
+      });
+      setSelectedKisiIds(new Set(hasilSoalAI.map((h) => h.soal.id)));
+      setAiStatusInfo({
+        mode: 'ai',
+        model: data.modelUsed,
+        totalDibaca: kandidatPayload.length,
+        catatan: data.catatanPerKisi || [],
+      });
+    } catch (err) {
+      console.warn('AI kurator kisi-kisi fallback ke pencocok lokal:', err?.message);
+      const res = susunSoalDariKisiKisi({
+        kisiKisiTeks,
+        bankSoal: bankSoalJenjang,
+        subtesKode,
+        jumlahTarget,
+        prioritasVisual,
+        idSudahAda: existingBankSoalIds,
+      });
+      setHasilSusun(res);
+      setSelectedKisiIds(new Set(res.hasilSoal.map((h) => h.soal.id)));
+      setAiStatusInfo({ mode: 'fallback' });
+    } finally {
+      setCuratingAI(false);
+    }
   };
 
   const togglePilihKisi = (id) => {
@@ -224,7 +316,7 @@ const BankSoalKisiKisiModal = ({
     onSelectQuestions(itemsKonversi);
   };
 
-  const renderKartuSoal = (soal, { checked, onToggle, badgeKisi = null, kataCocok = [] }) => {
+  const renderKartuSoal = (soal, { checked, onToggle, badgeKisi = null, kataCocok = [], alasanAI = '' }) => {
     const sudahDiKuis = existingIdSet.has(String(soal.id));
     const punyaGambar = Array.isArray(soal.gambarUrls) && soal.gambarUrls.length > 0;
     const isExpanded = expandedId === soal.id;
@@ -319,6 +411,17 @@ const BankSoalKisiKisiModal = ({
                 />
               )}
             </div>
+
+            {/* Alasan AI (jika dikurasi oleh AI Gemini) */}
+            {alasanAI && (
+              <div style={{
+                marginTop: 8, padding: '6px 10px', borderRadius: 8,
+                background: '#eef2ff', border: '1px solid #e0e7ff',
+                fontSize: 11.5, color: '#3730a3', lineHeight: 1.45,
+              }}>
+                <strong>✨ Alasan AI:</strong> {alasanAI}
+              </div>
+            )}
 
             {/* Footer kecil: kata cocok + toggle preview */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, gap: 8 }}>
@@ -564,23 +667,54 @@ const BankSoalKisiKisiModal = ({
                   <button
                     type="button"
                     onClick={handleSusunKisiKisi}
-                    disabled={!kisiKisiTeks.trim() || loadingFs}
+                    disabled={!kisiKisiTeks.trim() || loadingFs || curatingAI}
                     style={{
                       padding: '9px 18px', borderRadius: 10, border: 'none',
-                      background: !kisiKisiTeks.trim() ? '#cbd5e1' : '#4f46e5',
-                      color: '#fff', fontSize: 13.5, fontWeight: 700, cursor: kisiKisiTeks.trim() ? 'pointer' : 'not-allowed',
+                      background: (!kisiKisiTeks.trim() || curatingAI) ? '#94a3b8' : '#4f46e5',
+                      color: '#fff', fontSize: 13.5, fontWeight: 700,
+                      cursor: (kisiKisiTeks.trim() && !curatingAI) ? 'pointer' : 'not-allowed',
                       display: 'inline-flex', alignItems: 'center', gap: 7,
                     }}
                   >
-                    {loadingFs ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />}
-                    Cari & Susun Soal
+                    {(loadingFs || curatingAI) ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />}
+                    {curatingAI ? 'AI Membaca & Mencocokkan Soal...' : 'Cari & Susun dengan AI'}
                   </button>
                 </div>
               </div>
 
+              {/* Status AI sedang bekerja */}
+              {curatingAI && (
+                <div style={{
+                  padding: 20, borderRadius: 12, background: '#eef2ff', border: '1px solid #c7d2fe',
+                  display: 'flex', alignItems: 'center', gap: 12, color: '#3730a3', fontSize: 13, fontWeight: 600,
+                }}>
+                  <Loader2 size={20} className="spin" />
+                  <div>
+                    <div>AI sedang membaca bacaan, pertanyaan, dan pembahasan di Bank Soal...</div>
+                    <div style={{ fontSize: 11.5, fontWeight: 500, color: '#4f46e5', marginTop: 2 }}>
+                      Memastikan setiap soal benar-benar sesuai materi & capaian kisi-kisi (biasanya 2–5 detik).
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Hasil Pencocokan Kisi-Kisi */}
-              {hasilSusun && (
+              {!curatingAI && hasilSusun && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  {/* Info mode AI vs fallback */}
+                  {aiStatusInfo && (
+                    <div style={{
+                      fontSize: 12, fontWeight: 600, padding: '7px 12px', borderRadius: 10,
+                      background: aiStatusInfo.mode === 'ai' ? '#ecfdf5' : '#fffbeb',
+                      color: aiStatusInfo.mode === 'ai' ? '#065f46' : '#92400e',
+                      border: `1px solid ${aiStatusInfo.mode === 'ai' ? '#a7f3d0' : '#fde68a'}`,
+                    }}>
+                      {aiStatusInfo.mode === 'ai'
+                        ? `✨ Dikurasi akurat oleh AI (membaca ${aiStatusInfo.totalDibaca} soal di Bank Soal sesuai materi & capaian kisi-kisi).`
+                        : '⚡ Mode pencocokan cepat (server AI sedang sibuk). Silakan cek kesesuaian soal sebelum memasukkan ke kuis.'}
+                    </div>
+                  )}
+
                   {/* Ringkasan per poin kisi-kisi */}
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                     {hasilSusun.ringkasanPerKisi.map((rk) => {
@@ -640,6 +774,7 @@ const BankSoalKisiKisiModal = ({
                             onToggle: () => togglePilihKisi(h.soal.id),
                             badgeKisi: `Kisi #${h.kisiNomor}`,
                             kataCocok: h.kataCocok,
+                            alasanAI: h.alasanAI || '',
                           })
                         )}
                       </div>

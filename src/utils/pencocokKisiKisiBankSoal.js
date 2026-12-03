@@ -15,6 +15,9 @@ const STOPWORDS_ID = new Set([
   'seperti', 'adalah', 'yaitu', 'antara', 'lain', 'berbagai', 'secara', 'tepat',
   'benar', 'menggunakan', 'berdasarkan', 'disajikan', 'diberikan', 'peserta',
   'didik', 'indikator', 'kompetensi', 'dasar', 'elemen', 'topik', 'bagian',
+  // Kata umum yang sering memicu salah cocok (mis. "teks" cocok ke semua soal bacaan)
+  'teks', 'text', 'bacaan', 'wacana', 'jenis', 'struktur', 'unsur', 'bahasa',
+  'kalimat', 'paragraf', 'pengertian', 'ciri', 'contoh', 'fungsi', 'tujuan',
 ]);
 
 // Kamus perluasan konsep kurikulum agar kisi-kisi singkat tetap menemukan soal HOTS terkait
@@ -69,17 +72,21 @@ const KAMUS_PERLUASAN_TOPIK = {
   tata: ['surya', 'planet', 'rotasi', 'revolusi', 'gerhana', 'bulan', 'matahari', 'pasang surut'],
 
   // Bahasa Indonesia
-  ide: ['pokok', 'gagasan utama', 'kalimat utama', 'paragraf', 'simpulan'],
-  teks: ['deskripsi', 'narasi', 'prosedur', 'eksposisi', 'eksplanasi', 'persuasi', 'berita', 'laporan', 'observasi', 'tanggapan', 'pidato'],
-  prosedur: ['langkah', 'petunjuk', 'imperatif', 'konjungsi temporal', 'tujuan'],
+  ide: ['pokok', 'gagasan utama', 'kalimat utama', 'simpulan'],
+  prosedur: ['langkah', 'petunjuk', 'imperatif', 'konjungsi temporal'],
   berita: ['adiksimba', '5w+1h', 'teras berita', 'fakta', 'opini'],
   puisi: ['majas', 'rima', 'citraan', 'amanat', 'tema', 'larik', 'bait', 'suasana'],
   cerpen: ['tokoh', 'watak', 'latar', 'alur', 'konflik', 'amanat', 'sudut pandang', 'fabel', 'fantasi'],
   eyd: ['ejaan', 'tanda baca', 'kapital', 'kalimat efektif', 'kata baku', 'imbuhan', 'konjungsi'],
 
   // Bahasa Inggris
-  narrative: ['story', 'fable', 'legend', 'moral value', 'past tense', 'character', 'orientation', 'complication'],
-  recount: ['experience', 'past tense', 'holiday', 'trip', 'diary', 'events'],
+  narrative: ['story', 'fable', 'legend', 'folktale', 'fairy tale', 'once upon a time', 'moral value', 'character', 'orientation', 'complication', 'resolution'],
+  naratif: ['narrative', 'story', 'fable', 'legend', 'folktale', 'once upon a time', 'moral value', 'complication'],
+  narratif: ['narrative', 'story', 'fable', 'legend', 'folktale', 'once upon a time', 'moral value', 'complication'],
+  imajinatif: ['narrative', 'story', 'fable', 'legend', 'folktale', 'fairy tale', 'once upon a time', 'moral value'],
+  recount: ['experience', 'holiday', 'vacation', 'trip', 'visited', 'diary', 'events', 'last week', 'yesterday'],
+  past: ['simple past', 'past tense', 'verb 2', 'yesterday', 'last week', 'ago', 'was', 'were', 'did', 'went', 'visited'],
+  tense: ['past tense', 'present tense', 'verb', 'was', 'were', 'did'],
   procedure: ['steps', 'ingredients', 'how to', 'manual', 'recipe', 'imperative'],
   descriptive: ['describe', 'appearance', 'place', 'animal', 'person', 'adjectives'],
   report: ['general classification', 'scientific', 'habitat', 'species', 'facts'],
@@ -370,6 +377,60 @@ export function susunSoalDariKisiKisi({
     hasilSoal,
     ringkasanPerKisi,
     totalKandidat: kandidat.length,
+  };
+}
+
+/**
+ * Menyiapkan daftar kandidat ringkas untuk dikirim ke AI Kurator (/api/kurasiKisiKisiBankSoal).
+ * - Jika jumlah soal pada mapel <= maxKandidat (mis. BIG 122, IPA 122), SELURUH soal dikirim
+ *   agar AI membaca 100% isi bank soal tanpa ada yang terlewat.
+ * - Jika > maxKandidat (mis. MTK 249, BIN 250), diurutkan terlebih dahulu dari yang paling relevan
+ *   agar AI selalu menerima kandidat terbaik.
+ */
+export function pilihKandidatUntukAI({
+  kisiKisiTeks = '',
+  bankSoal = [],
+  subtesKode = 'SEMUA',
+  maxKandidat = 160,
+  idSudahAda = [],
+}) {
+  const poinList = parseKisiKisi(kisiKisiTeks);
+  const excludeSet = new Set(idSudahAda.map(String));
+
+  const kandidat = (Array.isArray(bankSoal) ? bankSoal : []).filter((s) => {
+    if (!s || !s.id) return false;
+    if (excludeSet.has(String(s.id))) return false;
+    if (subtesKode && subtesKode !== 'SEMUA' && s.subtesKode !== subtesKode) return false;
+    return true;
+  });
+
+  let terpilih = kandidat;
+  if (kandidat.length > maxKandidat) {
+    const denganSkor = kandidat.map((soal) => {
+      const korpus = bangunKorpusSoal(soal);
+      let maxSkor = 0;
+      poinList.forEach((poin) => {
+        const { skor } = hitungSkorKecocokan(korpus, soal, poin, true);
+        if (skor > maxSkor) maxSkor = skor;
+      });
+      return { soal, maxSkor };
+    });
+    denganSkor.sort((a, b) => b.maxSkor - a.maxSkor);
+    terpilih = denganSkor.slice(0, maxKandidat).map((x) => x.soal);
+  }
+
+  return {
+    poinList,
+    kandidatMap: new Map(terpilih.map((s) => [String(s.id), s])),
+    kandidatPayload: terpilih.map((s) => ({
+      id: String(s.id),
+      bab: s.namaBab || s.materi || '',
+      tipe: s.tipeSoal || 'pg_sederhana',
+      punyaGambar: Array.isArray(s.gambarUrls) && s.gambarUrls.length > 0,
+      bacaan: s.bacaan || s.wacana || '',
+      soal: s.teksSoal || s.soal || '',
+      pembahasan: s.pembahasan || '',
+    })),
   };
 }
 
