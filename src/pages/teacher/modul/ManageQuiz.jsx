@@ -2580,7 +2580,7 @@ const ManageQuiz = () => {
           optionImages: q.optionImages || ['', '', '', ''],
           correctAnswer: q.type === 'multiselect' ? null : (q.correct ?? 0),
           correctAnswers: q.type === 'multiselect' ? (q.correctAnswers || []) : [],
-          explanation: quizMode === 'advanced' ? (q.explanation || '') : '',
+          explanation: q.explanation || '',
           statements: q.type === 'truefalse' ? (q.statements || []) : [],
           readingText: q.type === 'reading' ? (q.readingText || '') : '',
           subQuestions: q.type === 'reading' ? (q.subQuestions || []) : [],

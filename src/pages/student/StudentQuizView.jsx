@@ -3,7 +3,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { db } from '../../firebase';
 import { cocokkanAksesModul } from '../../utils/aksesKontenSiswa';
-import { doc, getDoc, collection, addDoc, serverTimestamp, query, where, getDocs } from "firebase/firestore";
+import { doc, getDoc, collection, setDoc, serverTimestamp, query, where, getDocs } from "firebase/firestore";
 import { 
   ArrowLeft, Clock, CheckCircle, XCircle, AlertCircle, 
   HelpCircle, Send, User, Hash, Award, Timer, 
@@ -822,14 +822,24 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
                 disabled={isSubmitted || hasExistingAnswer}
               >
                 <div style={{
-                  width: 20, height: 20, borderRadius: 4,
+                  width: 20, height: 20, minWidth: 20, borderRadius: 4,
                   border: `2px solid ${isSelected ? '#8b5cf6' : '#cbd5e1'}`,
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   background: isSelected ? '#8b5cf6' : 'white'
                 }}>
                   {isSelected && <CheckCircle size={12} color="white" />}
                 </div>
-                <span style={{ fontSize: 13 }}>{renderMath(opt) || `Opsi ${String.fromCharCode(65 + idx)}`}</span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, textAlign: 'left', flex: 1 }}>
+                  <span style={{ fontSize: 13 }}>{renderMath(opt) || (question.optionImages?.[idx] ? `Gambar ${String.fromCharCode(65 + idx)}` : `Opsi ${String.fromCharCode(65 + idx)}`)}</span>
+                  {question.optionImages?.[idx] && (
+                    <img
+                      src={question.optionImages[idx]}
+                      alt={`Opsi ${String.fromCharCode(65 + idx)}`}
+                      style={{ maxWidth: '100%', maxHeight: 160, objectFit: 'contain', borderRadius: 6, border: '1px solid #e2e8f0' }}
+                      onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                    />
+                  )}
+                </div>
               </button>
             );
           })}
@@ -1202,8 +1212,8 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
         isCorrect = total > 0 && benar === total;
       } else if (q.type === 'multiselect') {
         if (Array.isArray(userAnswer) && Array.isArray(q.correctAnswers)) {
-          const sortedUser = [...userAnswer].sort();
-          const sortedCorrect = [...q.correctAnswers].sort();
+          const sortedUser = [...userAnswer].sort((a, b) => a - b);
+          const sortedCorrect = [...q.correctAnswers].sort((a, b) => a - b);
           isCorrect = sortedUser.length === sortedCorrect.length &&
                       sortedUser.every((val, i) => val === sortedCorrect[i]);
         }
@@ -1327,14 +1337,33 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
         cheatViolationCount: cheatViolations.length,
         status: "Dinilai"
       });
-      await addDoc(collection(db, "jawaban_kuis"), {
-        ...submissionPayload,
-        // 🔥 serverTimestamp() itu sentinel khusus Firestore (bukan objek
-        // literal biasa) -- WAJIB ditambahkan SETELAH stripUndefinedDeep(),
-        // soalnya kalau ikut dibersihkan/di-deep-copy, sentinel-nya rusak
-        // dan gak akan tergantikan jadi waktu server yang benar.
-        submittedAt: serverTimestamp(),
-      });
+      // 🔒 SIMPAN PASTI (IDEMPOTENT setDoc + AUTO-RETRY 3x):
+      // Mencegah gagal simpan akibat sinyal goyang sesaat & mencegah duplikat jawaban.
+      const submitDocId = `jq_${String(modulId || 'kuis').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 28)}_${String(nim || 'siswa').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24)}_${Date.now()}`;
+      const delays = [0, 900, 2200];
+      let simpanBerhasil = false;
+      let lastSaveErr = null;
+      for (let attemptIdx = 0; attemptIdx < delays.length; attemptIdx++) {
+        if (delays[attemptIdx] > 0) {
+          await new Promise((r) => setTimeout(r, delays[attemptIdx]));
+        }
+        try {
+          await setDoc(doc(db, "jawaban_kuis", submitDocId), {
+            ...submissionPayload,
+            clientSubmitId: submitDocId,
+            // 🔥 serverTimestamp() wajib ditambahkan SETELAH stripUndefinedDeep()
+            submittedAt: serverTimestamp(),
+          }, { merge: true });
+          simpanBerhasil = true;
+          break;
+        } catch (saveErr) {
+          lastSaveErr = saveErr;
+          console.warn(`[StudentQuizView] Percobaan simpan ${attemptIdx + 1}/3 gagal:`, saveErr?.message);
+        }
+      }
+      if (!simpanBerhasil) {
+        throw lastSaveErr || new Error('Koneksi terganggu saat menyimpan jawaban.');
+      }
 
       // 🔥 Submit sukses -- draft di localStorage udah gak diperlukan lagi,
       // bersihkan biar gak numpuk.
@@ -1636,6 +1665,16 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
                     </div>
                     
                     <div style={styles.answerQuestion}>{renderMath(q.question)}</div>
+                    {q.questionImage && (
+                      <div style={{ margin: '8px 0 10px' }}>
+                        <img
+                          src={q.questionImage}
+                          alt={`Gambar soal ${idx + 1}`}
+                          style={{ maxWidth: '100%', maxHeight: 240, objectFit: 'contain', borderRadius: 8, border: '1px solid #e2e8f0' }}
+                          onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                        />
+                      </div>
+                    )}
                     
                     {/* 🔥 FIX BUG BESAR: sebelumnya bagian ini SELALU nampilin
                         daftar opsi A/B/C/D generik apa pun tipe soalnya. Buat
@@ -2210,9 +2249,13 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
               )}
             </p>
             <div style={styles.modalActions}>
-              <button onClick={() => setShowConfirm(false)} style={styles.modalCancel}>Batal</button>
-              <button onClick={() => handleSubmitQuiz()} style={styles.modalSubmit}>
-                Kirim Jawaban
+              <button onClick={() => setShowConfirm(false)} disabled={isSubmitted} style={styles.modalCancel}>Batal</button>
+              <button
+                onClick={() => handleSubmitQuiz()}
+                disabled={isSubmitted}
+                style={{ ...styles.modalSubmit, opacity: isSubmitted ? 0.65 : 1, cursor: isSubmitted ? 'wait' : 'pointer' }}
+              >
+                {isSubmitted ? 'Menyimpan...' : 'Kirim Jawaban'}
               </button>
             </div>
           </div>

@@ -461,26 +461,33 @@ const ModulManager = () => {
   }, [items, searchTerm, activeTab, filterKelas, filterMapel, filterStatus, filterGuru, guruId, guruData]);
 
   const hasActiveFilters = filterKelas !== "Semua" || filterMapel !== "Semua" || 
-                          filterStatus !== "Semua" || filterGuru === 'saya' || searchTerm;
+                          filterStatus !== "Semua" || (isAdminUser && filterGuru === 'saya') || searchTerm;
 
   const clearFilters = () => {
     setFilterKelas("Semua");
     setFilterMapel("Semua");
     setFilterStatus("Semua");
-    setFilterGuru("semua");
+    setFilterGuru(isAdminUser ? "semua" : "saya");
     setSearchTerm("");
     setActiveTab('semua');
   };
 
+  // 🔒 Hitung statistik tab sesuai hak ruang tentor (tentor hanya melihat angka miliknya sendiri)
+  const scopedItems = useMemo(() => {
+    if (isAdminUser) return items;
+    if (!guruId) return [];
+    return items.filter(i => i.guruId === guruId || i.createdBy === guruData?.nama);
+  }, [items, isAdminUser, guruId, guruData]);
+
   const stats = useMemo(() => ({
-    total: items.length,
-    modul: items.filter(i => !i.type || (i.blocks?.length > 0 && i.type !== 'kuis_mandiri' && i.type !== 'assignment')).length,
-    tugas: items.filter(i => i.type === 'assignment').length,
+    total: scopedItems.length,
+    modul: scopedItems.filter(i => !i.type || (i.blocks?.length > 0 && i.type !== 'kuis_mandiri' && i.type !== 'assignment')).length,
+    tugas: scopedItems.filter(i => i.type === 'assignment').length,
     // 🔥 Konsisten dengan filter tab "Kuis" di atas: cuma hitung kuis yang
     // BENERAN berdiri sendiri, bukan yang sudah sepaket di dalam modul.
-    kuis: items.filter(i => i.type === 'kuis_mandiri' || (i.quizData?.length > 0 && !(i.blocks?.length > 0))).length,
-    milikSaya: items.filter(i => i.guruId === guruId || i.createdBy === guruData?.nama).length,
-  }), [items, guruId, guruData]);
+    kuis: scopedItems.filter(i => i.type === 'kuis_mandiri' || (i.quizData?.length > 0 && !(i.blocks?.length > 0))).length,
+    milikSaya: scopedItems.length,
+  }), [scopedItems]);
 
   // ============================================================
   // SKELETON LOADING
