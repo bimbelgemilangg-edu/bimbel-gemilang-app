@@ -483,8 +483,10 @@ const AdminAttendanceManage = () => {
     const rentangMinggu = `${offlineWeekDays[0].panjang} – ${offlineWeekDays[5].panjang}`;
     const tanggalCetak = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
 
-    // Skala otomatis agar seluruh siswa muat dalam 1 halaman F4 Landscape
-    const n = offlineFinalStudents.length;
+    // Selalu sisakan 5 baris kosong di bawah untuk siswa baru yang mendaftar agar bisa tulis nama manual
+    const JUMLAH_BARIS_KOSONG = 5;
+    // Skala otomatis agar seluruh siswa + 5 baris cadangan muat dalam 1 halaman F4 Landscape
+    const n = offlineFinalStudents.length + JUMLAH_BARIS_KOSONG;
     const rowFont = n <= 16 ? '10.5px' : n <= 24 ? '9.5px' : n <= 32 ? '8.5px' : '7.5px';
     const rowPad = n <= 16 ? '6px 5px' : n <= 24 ? '4px 5px' : n <= 32 ? '3px 4px' : '2px 4px';
     const rowMinH = n <= 16 ? '24px' : n <= 24 ? '20px' : n <= 32 ? '16px' : '13px';
@@ -500,7 +502,7 @@ const AdminAttendanceManage = () => {
       )
       .join('');
 
-    const rowsHtml = offlineFinalStudents
+    const rowsSiswaHtml = offlineFinalStudents
       .map(
         (s, idx) => `
           <tr>
@@ -513,6 +515,19 @@ const AdminAttendanceManage = () => {
           </tr>`
       )
       .join('');
+
+    const rowsKosongHtml = Array.from({ length: JUMLAH_BARIS_KOSONG }, (_, k) => `
+          <tr>
+            <td style="text-align:center;font-weight:700;color:#64748b;">${offlineFinalStudents.length + k + 1}</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            ${offlineWeekDays.map(() => `<td style="height:${rowMinH};"></td>`).join('')}
+            <td></td>
+          </tr>`
+    ).join('');
+
+    const rowsHtml = rowsSiswaHtml + rowsKosongHtml;
 
     win.document.write(`<!DOCTYPE html>
 <html>
