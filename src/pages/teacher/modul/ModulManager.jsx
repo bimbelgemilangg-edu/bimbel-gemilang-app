@@ -600,6 +600,13 @@ const ModulManager = () => {
             <FileQuestion size={16} /> + Buat Kuis / Latihan
           </button>
           <button 
+            onClick={() => navigate('/guru/cek-tugas')} 
+            style={{...styles.btnCreate, background: '#0d9488'}}
+            title="Lihat rekap nilai & hasil pengerjaan kuis siswa"
+          >
+            <CheckCircle size={16} /> Nilai & Hasil Kuis
+          </button>
+          <button 
             onClick={() => navigate('/guru/modul/materi')} 
             style={{...styles.btnCreate, background: '#f8fafc', color: '#334155', border: '1px solid #cbd5e1', boxShadow: 'none'}}
             title="Upload atau buat modul materi belajar"
