@@ -8,7 +8,6 @@
 // ============================================================
 
 import React, { useState, useEffect, useMemo } from 'react';
-import SidebarGuru from '../../components/SidebarGuru';
 import { db } from '../../firebase';
 import {
   collection,
@@ -233,9 +232,8 @@ export default function KartuBimbinganGuru() {
   };
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh', background: '#f8fafc', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
-      <SidebarGuru />
-      <main style={{ flex: 1, marginLeft: isMobile ? 0 : 250, padding: isMobile ? '72px 14px 28px' : '24px 28px', boxSizing: 'border-box' }}>
+    <div style={{ width: '100%', minHeight: '100vh', background: '#f8fafc', fontFamily: 'system-ui, -apple-system, sans-serif', padding: isMobile ? '16px 14px 28px' : '24px 28px', boxSizing: 'border-box' }}>
+      <div style={{ maxWidth: 1280, margin: '0 auto' }}>
         <div style={{ marginBottom: 18 }}>
           <h2 style={{ margin: 0, fontSize: 21, fontWeight: 900, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8 }}>
             <ClipboardCheck size={24} color="#0d9488" />
@@ -252,7 +250,7 @@ export default function KartuBimbinganGuru() {
           </div>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '310px 1fr', gap: 16, alignItems: 'start' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '290px minmax(0, 1fr)', gap: 18, alignItems: 'start' }}>
           {/* PANEL KIRI: PILIH SISWA */}
           <div style={S.card}>
             <div style={{ fontSize: 14, fontWeight: 800, color: '#0f172a', marginBottom: 10 }}>
@@ -333,8 +331,8 @@ export default function KartuBimbinganGuru() {
                     </span>
                   </div>
 
-                  <form onSubmit={handleSimpan} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '110px 150px 1fr', gap: 10 }}>
+                  <form onSubmit={handleSimpan} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '105px 165px minmax(0, 1fr)', gap: 12, alignItems: 'end' }}>
                       <div>
                         <label style={S.label}>Pertemuan Ke</label>
                         <input
@@ -380,7 +378,7 @@ export default function KartuBimbinganGuru() {
                       />
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 10 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 12, alignItems: 'end' }}>
                       <div>
                         <label style={S.label}>Cek Pemahaman Siswa</label>
                         <select
@@ -558,7 +556,7 @@ export default function KartuBimbinganGuru() {
             )}
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }
