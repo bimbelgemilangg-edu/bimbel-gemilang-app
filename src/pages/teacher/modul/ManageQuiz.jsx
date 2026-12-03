@@ -11,7 +11,7 @@ import {
   Layers, Type, FileUp, Video, Rocket, Sparkles, Loader2,
   List, Table, Grid, Hash, AlignLeft, CheckSquare, Square,
   Edit3, FileQuestion, ArrowLeftRight, Undo2, Redo2,
-  Search, UserPlus, Download
+  Search, UserPlus, Download, Printer
 } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { uploadElearningFile } from '../../../services/uploadService';
@@ -498,6 +498,154 @@ const generateQuizAnswerKeyPDF = async (quizTitle, quizSubject, questions, quizM
 
   const safeName = String(quizTitle || 'Kuis').replace(/[^a-z0-9]/gi, '_');
   doc.save(includeAnswerKey ? `Soal_Jawaban_${safeName}.pdf` : `Naskah_Soal_${safeName}.pdf`);
+};
+
+// ============================================================
+// 🖨️ PRINT LANGSUNG NASKAH SOAL / KUNCI (A4 SIAP CETAK BROWSER)
+// ============================================================
+const escapeHtmlPrint = (str = '') =>
+  String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+const printQuizHtmlDocument = ({ quizTitle, quizSubject, targetRombel, questions, includeAnswerKey = false }) => {
+  const validQuestions = (questions || []).filter((q) => (q.q || '').trim() || q.qImage);
+  if (validQuestions.length === 0) {
+    alert('❌ Belum ada soal untuk dicetak.');
+    return;
+  }
+  const win = window.open('', '_blank', 'width=960,height=760');
+  if (!win) {
+    alert('⚠️ Izinkan pop-up browser agar jendela Print Soal bisa terbuka.');
+    return;
+  }
+  const logoUrl = `${window.location.origin}/pwa-192x192.png`;
+  const tanggal = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+
+  const soalHtml = validQuestions
+    .map((q, idx) => {
+      const qText = escapeHtmlPrint(latexToPlainTextForPdf(q.q || '')).replace(/\n/g, '<br/>');
+      const imgHtml = q.qImage
+        ? `<div class="q-img"><img src="${escapeHtmlPrint(q.qImage)}" alt="Gambar soal ${idx + 1}" /></div>`
+        : '';
+
+      let bodyHtml = '';
+      if (q.type === 'multiple' || q.type === 'multiselect') {
+        const isMulti = q.type === 'multiselect';
+        const items = (q.options || [])
+          .map((opt, oi) => {
+            const letter = String.fromCharCode(65 + oi);
+            const isCorrect = includeAnswerKey && (isMulti ? (q.correctAnswers || []).includes(oi) : q.correct === oi);
+            const optImg = q.optionImages?.[oi]
+              ? `<br/><img src="${escapeHtmlPrint(q.optionImages[oi])}" class="opt-img" />`
+              : '';
+            return `<div class="opt ${isCorrect ? 'opt-correct' : ''}"><strong>${letter}.</strong> ${escapeHtmlPrint(latexToPlainTextForPdf(opt || '-'))}${optImg}${isCorrect ? ' <span class="badge-kunci">✓ KUNCI</span>' : ''}</div>`;
+          })
+          .join('');
+        bodyHtml = `<div class="opts">${items}</div>`;
+      } else if (q.type === 'truefalse') {
+        const rows = (q.statements || [])
+          .map((st, si) => {
+            const statusHtml = includeAnswerKey
+              ? `<td class="tf-ans ${st.isTrue ? 'k-benar' : 'k-salah'}">${st.isTrue ? 'BENAR' : 'SALAH'}</td>`
+              : `<td class="tf-box">☐ Benar &nbsp;&nbsp; ☐ Salah</td>`;
+            return `<tr><td style="text-align:center;width:28px;">${si + 1}</td><td>${escapeHtmlPrint(latexToPlainTextForPdf(st.text || '-'))}</td>${statusHtml}</tr>`;
+          })
+          .join('');
+        bodyHtml = `<table class="tf-tbl"><thead><tr><th>No</th><th>Pernyataan</th><th style="width:130px;text-align:center;">${includeAnswerKey ? 'Kunci' : 'Pilihan'}</th></tr></thead><tbody>${rows}</tbody></table>`;
+      } else if (q.type === 'shortanswer') {
+        bodyHtml = includeAnswerKey
+          ? `<div class="short-kunci"><strong>Kunci Jawaban:</strong> ${escapeHtmlPrint(latexToPlainTextForPdf(q.shortAnswer || '-'))}</div>`
+          : `<div class="short-line">Jawaban: ____________________________________________________</div>`;
+      } else if (q.type === 'matching') {
+        const rows = (q.matchingPairs || [])
+          .map((p, pi) => `<div>${pi + 1}. ${escapeHtmlPrint(latexToPlainTextForPdf(p.left || '-'))} &rarr; ${includeAnswerKey ? `<strong>${escapeHtmlPrint(latexToPlainTextForPdf(p.right || '-'))}</strong>` : '_____________________'}</div>`)
+          .join('');
+        bodyHtml = `<div class="opts">${rows}</div>`;
+      }
+
+      const expHtml = includeAnswerKey && q.explanation
+        ? `<div class="exp"><strong>Pembahasan:</strong> ${escapeHtmlPrint(latexToPlainTextForPdf(q.explanation)).replace(/\n/g, '<br/>')}</div>`
+        : '';
+
+      return `
+        <div class="soal-item">
+          <div class="soal-head">
+            <span class="soal-no">Soal ${idx + 1}</span>
+            <span class="soal-tipe">${escapeHtmlPrint(TYPE_LABELS_PDF_QUIZ[q.type] || q.type)}</span>
+          </div>
+          <div class="soal-text">${qText || '(Perhatikan gambar berikut)'}</div>
+          ${imgHtml}
+          ${bodyHtml}
+          ${expHtml}
+        </div>`;
+    })
+    .join('');
+
+  win.document.write(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${includeAnswerKey ? 'Kunci & Pembahasan' : 'Naskah Soal'} - ${escapeHtmlPrint(quizTitle || 'Kuis')}</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm 14mm; }
+    * { box-sizing: border-box; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; margin: 0; font-size: 11.5pt; line-height: 1.5; }
+    .kop { display: flex; align-items: center; gap: 12px; border-bottom: 2.5px double #1e293b; padding-bottom: 8px; margin-bottom: 12px; }
+    .kop img { width: 46px; height: 46px; border-radius: 50%; object-fit: cover; border: 1.5px solid #334155; }
+    .kop-title { font-size: 14pt; font-weight: 900; color: #0f172a; margin: 0; }
+    .kop-sub { font-size: 9.5pt; color: #475569; margin: 2px 0 0; }
+    .badge-doc { margin-left: auto; padding: 4px 10px; border-radius: 6px; font-size: 9pt; font-weight: 800; background: ${includeAnswerKey ? '#ede9fe' : '#f1f5f9'}; color: ${includeAnswerKey ? '#5b21b6' : '#0f172a'}; border: 1px solid ${includeAnswerKey ? '#c4b5fd' : '#cbd5e1'}; }
+    .meta { display: flex; flex-wrap: wrap; gap: 14px; font-size: 10pt; color: #334155; margin-bottom: 10px; }
+    .identitas { border: 1px solid #94a3b8; border-radius: 6px; padding: 8px 12px; margin-bottom: 14px; font-size: 10pt; display: flex; justify-content: space-between; gap: 12px; }
+    .soal-item { page-break-inside: avoid; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid #e2e8f0; }
+    .soal-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+    .soal-no { background: #1e293b; color: #fff; font-size: 9pt; font-weight: 800; padding: 2px 8px; border-radius: 4px; }
+    .soal-tipe { font-size: 8.5pt; color: #64748b; font-weight: 600; }
+    .soal-text { font-weight: 600; margin-bottom: 6px; }
+    .q-img { margin: 6px 0 8px; }
+    .q-img img { max-width: 75%; max-height: 220px; object-fit: contain; border: 1px solid #e2e8f0; border-radius: 6px; }
+    .opts { display: flex; flex-direction: column; gap: 4px; padding-left: 8px; }
+    .opt { font-size: 10.5pt; }
+    .opt-correct { color: #065f46; font-weight: 700; background: #ecfdf5; padding: 2px 6px; border-radius: 4px; }
+    .opt-img { max-height: 90px; margin-top: 4px; }
+    .badge-kunci { font-size: 8.5pt; background: #10b981; color: #fff; padding: 1px 6px; border-radius: 4px; margin-left: 6px; }
+    .tf-tbl { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 10pt; }
+    .tf-tbl th, .tf-tbl td { border: 1px solid #cbd5e1; padding: 5px 8px; }
+    .tf-tbl th { background: #f8fafc; }
+    .tf-box { text-align: center; white-space: nowrap; }
+    .tf-ans { text-align: center; font-weight: 800; }
+    .k-benar { color: #059669; }
+    .k-salah { color: #dc2626; }
+    .short-line { margin-top: 8px; font-size: 10.5pt; }
+    .short-kunci { margin-top: 6px; padding: 6px 10px; background: #ecfdf5; color: #065f46; border-radius: 6px; font-size: 10pt; }
+    .exp { margin-top: 8px; padding: 7px 10px; background: #eef2ff; border-left: 3px solid #4f46e5; border-radius: 4px; font-size: 9.5pt; color: #312e81; }
+    @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+  </style>
+</head>
+<body>
+  <div class="kop">
+    <img src="${logoUrl}" alt="Logo" onerror="this.style.display='none'" />
+    <div>
+      <div class="kop-title">BIMBEL GEMILANG — ${escapeHtmlPrint(quizTitle || 'LATIHAN SOAL')}</div>
+      <div class="kop-sub">${includeAnswerKey ? 'Dokumen Pegangan Tentor (Kunci Jawaban & Pembahasan)' : 'Naskah Soal Latihan / Evaluasi Siswa'}</div>
+    </div>
+    <div class="badge-doc">${includeAnswerKey ? 'KUNCI TENTOR' : 'NASKAH SISWA'}</div>
+  </div>
+  <div class="meta">
+    <span><strong>Mapel:</strong> ${escapeHtmlPrint(quizSubject || '-')}</span>
+    ${targetRombel ? `<span><strong>Kelas/Rombel:</strong> ${escapeHtmlPrint(targetRombel)}</span>` : ''}
+    <span><strong>Jumlah Soal:</strong> ${validQuestions.length}</span>
+    <span><strong>Tanggal:</strong> ${tanggal}</span>
+  </div>
+  ${!includeAnswerKey ? `<div class="identitas"><span>Nama: _______________________________</span><span>Kelas: ____________</span><span>Nilai: ________</span></div>` : ''}
+  ${soalHtml}
+  <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 350); };</script>
+</body>
+</html>`);
+  win.document.close();
 };
 
 // ============================================================
@@ -3235,7 +3383,47 @@ const ManageQuiz = () => {
           <h4 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: '#1e293b', display: 'flex', alignItems: 'center', gap: 8 }}>
             <Layers size={18} /> 4. Soal Kuis ({questions.filter(q => q.q.trim() || q.qImage).length})
           </h4>
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            <button
+              type="button"
+              onClick={() => printQuizHtmlDocument({ quizTitle, quizSubject, targetRombel, questions, includeAnswerKey: false })}
+              title="Print langsung naskah soal bersih untuk dibagikan ke siswa (tanpa kunci)"
+              style={{
+                padding: '6px 11px',
+                background: '#f8fafc',
+                border: '1px solid #cbd5e1',
+                borderRadius: 8,
+                cursor: 'pointer',
+                fontSize: 12,
+                fontWeight: 700,
+                color: '#1e293b',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+              }}
+            >
+              <Printer size={13} /> Print Soal (Siswa)
+            </button>
+            <button
+              type="button"
+              onClick={() => printQuizHtmlDocument({ quizTitle, quizSubject, targetRombel, questions, includeAnswerKey: true })}
+              title="Print soal lengkap dengan kunci jawaban & pembahasan untuk pegangan tentor"
+              style={{
+                padding: '6px 11px',
+                background: '#f0fdfa',
+                border: '1px solid #99f6e4',
+                borderRadius: 8,
+                cursor: 'pointer',
+                fontSize: 12,
+                fontWeight: 700,
+                color: '#0f766e',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+              }}
+            >
+              <Printer size={13} /> Print + Kunci
+            </button>
             <button
               type="button"
               onClick={() => setShowBankSoalModal(true)}
