@@ -85,6 +85,7 @@ export default async function handler(req, res) {
   const {
     jenjang = 'SMP',
     mapel = 'Umum',
+    mode = 'harian',
     kisiKisi = [],
     jumlahTarget = 10,
     prioritasVisual = true,
@@ -103,7 +104,10 @@ export default async function handler(req, res) {
   const validIdSet = new Set(kandidatTerbatas.map((s) => String(s.id)));
 
   const kisiLines = kisiKisi
-    .map((k) => `${k.nomor}. ${String(k.teks || '').trim()}`)
+    .map((k) => {
+      const kuota = Number(k.jumlah) > 0 ? ` [Target: ${Number(k.jumlah)} soal]` : '';
+      return `${k.nomor}. ${String(k.teks || '').trim()}${kuota}`;
+    })
     .join('\n');
 
   const soalLines = kandidatTerbatas
@@ -121,16 +125,17 @@ export default async function handler(req, res) {
 
   const userPrompt = `Jenjang: ${jenjang}
 Mata Pelajaran: ${mapel}
+Mode Permintaan: ${mode === 'kisi_tabel' ? 'Kisi-Kisi Ujian (Tabel Multi-Materi)' : 'Latihan Materi Harian (1 Topik)'}
 Target Total Soal: ${jumlahTarget} soal
 Prioritaskan Soal Bergambar / HOTS: ${prioritasVisual ? 'Ya' : 'Tidak'}
 
-KISI-KISI UJIAN DARI TENTOR:
+PERMINTAAN MATERI / KISI-KISI DARI TENTOR:
 ${kisiLines}
 
 DAFTAR KANDIDAT BANK SOAL (${kandidatTerbatas.length} soal):
 ${soalLines}
 
-Bacalah setiap kandidat dengan teliti, lalu pilih maksimal ${jumlahTarget} soal yang BENAR-BENAR sesuai dengan materi/capaian tiap poin kisi-kisi di atas.`;
+Bacalah setiap kandidat dengan teliti, lalu pilih maksimal ${jumlahTarget} soal yang BENAR-BENAR sesuai dengan materi/capaian di atas (patuhi target jumlah per baris jika dicantumkan).`;
 
   let geminiData = null;
   let modelUsed = null;

@@ -641,8 +641,6 @@ const ManageQuiz = () => {
   const [selectedKelas, setSelectedKelas] = useState("Semua");
   const [selectedProgram, setSelectedProgram] = useState("Semua");
   const [mySchedules, setMySchedules] = useState([]);
-  const [allSchedules, setAllSchedules] = useState([]);
-  const [showAllRombelMode, setShowAllRombelMode] = useState(false);
   const [scheduleSearch, setScheduleSearch] = useState('');
   const [scheduleDateFilter, setScheduleDateFilter] = useState('semua'); // 'hari_ini' | 'mendatang' | 'semua'
   const [selectedScheduleId, setSelectedScheduleId] = useState('');
@@ -806,7 +804,9 @@ const ManageQuiz = () => {
       teacherName
         ? getDocs(query(collection(db, "teachers"), where("nama", "==", teacherName)))
         : Promise.resolve({ docs: [] }),
-      getDocs(collection(db, "jadwal_bimbel")),
+      teacherId
+        ? getDocs(query(collection(db, "jadwal_bimbel"), where("teacherId", "==", teacherId)))
+        : Promise.resolve({ docs: [] }),
     ]);
 
     let anyFailed = false;
@@ -887,18 +887,10 @@ const ManageQuiz = () => {
     }
 
     if (schedResult && schedResult.status === 'fulfilled') {
-      const semuaSched = schedResult.value.docs
+      const milikGuru = schedResult.value.docs
         .map(d => ({ id: d.id, ...d.data() }))
         .sort((a, b) => String(b.dateStr || '').localeCompare(String(a.dateStr || '')));
-      setAllSchedules(semuaSched);
-      const milikGuru = teacherId
-        ? semuaSched.filter(s => s.teacherId === teacherId || (teacherName && s.teacherName === teacherName))
-        : semuaSched;
       setMySchedules(milikGuru);
-      // Jika tentor pengganti belum punya jadwal sendiri, otomatis buka semua rombel admin
-      if (milikGuru.length === 0 && semuaSched.length > 0) {
-        setShowAllRombelMode(true);
-      }
     }
 
     setRefsStatus(anyFailed ? 'error' : 'loaded');
@@ -3363,7 +3355,7 @@ const ManageQuiz = () => {
         </div>
 
         {publishTarget === 'jadwal' && (() => {
-          const sourceSchedules = showAllRombelMode ? allSchedules : mySchedules;
+          const sourceSchedules = mySchedules;
           const nowLocal = new Date();
           const pad2 = (n) => String(n).padStart(2, '0');
           const todayStr = `${nowLocal.getFullYear()}-${pad2(nowLocal.getMonth() + 1)}-${pad2(nowLocal.getDate())}`;
@@ -3377,7 +3369,7 @@ const ManageQuiz = () => {
             if (scheduleDateFilter === 'hari_ini' && dStr !== todayStr) return false;
             if (scheduleDateFilter === 'mendatang' && dStr <= todayStr) return false;
             if (!qSched) return true;
-            const hay = `${sch.title || ''} ${sch.mapelName || ''} ${sch.level || ''} ${sch.teacherName || ''} ${sch.planet || ''} ${dStr}`.toLowerCase();
+            const hay = `${sch.title || ''} ${sch.mapelName || ''} ${sch.level || ''} ${sch.planet || ''} ${dStr}`.toLowerCase();
             return hay.includes(qSched);
           });
           return (
@@ -3387,7 +3379,7 @@ const ManageQuiz = () => {
                 {[
                   { id: 'hari_ini', label: `Hari Ini (${countHariIni})` },
                   { id: 'mendatang', label: `Mendatang / Minggu Depan (${countMendatang})` },
-                  { id: 'semua', label: `Semua Jadwal (${sourceSchedules.length})` },
+                  { id: 'semua', label: `Semua Jadwal Saya (${sourceSchedules.length})` },
                 ].map(f => (
                   <button
                     key={f.id}
@@ -3404,14 +3396,9 @@ const ManageQuiz = () => {
                   </button>
                 ))}
               </div>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 600, color: showAllRombelMode ? '#4338ca' : '#475569', background: showAllRombelMode ? '#eef2ff' : '#fff', border: '1px solid #cbd5e1', padding: '4px 10px', borderRadius: 999, cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={showAllRombelMode}
-                  onChange={(e) => setShowAllRombelMode(e.target.checked)}
-                />
-                Mode Tentor Pengganti (Semua Rombel Admin · {allSchedules.length})
-              </label>
+              <span style={{ fontSize: 10.5, color: '#64748b' }}>
+                🔒 Hanya jadwal yang didaftarkan admin untuk Anda
+              </span>
             </div>
 
             {sourceSchedules.length > 4 && (
@@ -3421,7 +3408,7 @@ const ManageQuiz = () => {
                   type="text"
                   value={scheduleSearch}
                   onChange={(e) => setScheduleSearch(e.target.value)}
-                  placeholder="Cari rombel, mapel, atau nama tentor (mis. 7A, 9B, IPA)..."
+                  placeholder="Cari rombel atau mapel Anda (mis. 7A, 9B, IPAS)..."
                   style={{ width: '100%', boxSizing: 'border-box', padding: '7px 10px 7px 28px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 11.5, background: '#fff' }}
                 />
               </div>
@@ -3429,9 +3416,7 @@ const ManageQuiz = () => {
 
             {displayedSchedules.length === 0 ? (
               <p style={{ margin: 0, fontSize: 11, color: '#64748b' }}>
-                {showAllRombelMode
-                  ? 'Tidak ada jadwal/rombel yang cocok dengan pencarian.'
-                  : 'Belum ada jadwal mengajar milik Anda. Centang "Mode Tentor Pengganti" di atas untuk memilih rombel kelas lain.'}
+                Belum ada jadwal mengajar pada filter ini. Jika Anda menggantikan tentor lain, pastikan Admin sudah memindahkan jadwal tersebut ke akun Anda di panel Jadwal Admin.
               </p>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 240, overflowY: 'auto' }}>
@@ -3476,7 +3461,6 @@ const ManageQuiz = () => {
                         </div>
                         <div style={{ fontSize: 10, color: '#64748b', marginTop: 2 }}>
                           {sch.dateStr} • {sch.start}-{sch.end} • {sch.planet || 'Ruang'} • {jml} siswa
-                          {showAllRombelMode && sch.teacherName ? ` • Tentor: ${sch.teacherName}` : ''}
                         </div>
                       </div>
                       {isSel && (
@@ -3607,6 +3591,8 @@ const ManageQuiz = () => {
         <BankSoalKisiKisiModal
           subject={quizSubject}
           targetJenjang={selectedKelas}
+          allowedSubjects={subjects}
+          allowedSchedules={mySchedules}
           existingBankSoalIds={questions.map(q => q.bankSoalId).filter(Boolean)}
           onSelectQuestions={handleBankSoalDipilih}
           onClose={() => setShowBankSoalModal(false)}

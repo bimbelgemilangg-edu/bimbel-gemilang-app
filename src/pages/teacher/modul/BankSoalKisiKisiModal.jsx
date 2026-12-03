@@ -1,8 +1,12 @@
 // src/pages/teacher/modul/BankSoalKisiKisiModal.jsx
 // ==============================================================================
-// MODAL MINIMALIS & PROFESIONAL: SUSUN KUIS DARI KISI-KISI & BANK SOAL GEMILANG
-// Menggantikan tombol-tombol lama yang membingungkan (PDF/Word/AI karangan)
-// dengan 1 pintu terpadu ke Bank Soal terverifikasi (HOTS + Gambar + Kunci).
+// MODAL MINIMALIS & PROFESIONAL: CARI SOAL DENGAN AI & BANK SOAL GEMILANG
+// - Kerahasiaan terjaga: tentor HANYA bisa mengakses jenjang & mapel yang
+//   didaftarkan admin untuk akunnya (tidak bisa mengintip mapel tentor lain).
+// - 2 Mode AI yang jelas:
+//   1) Latihan Materi Harian (1 Topik cepat)
+//   2) Kisi-Kisi Ujian (Tabel terstruktur baris per materi)
+// - Plus Tab Jelajah Bank Soal (khusus mapel hak tentor).
 // ==============================================================================
 
 import React, { useEffect, useMemo, useState } from 'react';
@@ -17,8 +21,10 @@ import {
   ChevronDown,
   ChevronUp,
   Plus,
+  Trash2,
   Loader2,
   AlertCircle,
+  Lock,
 } from 'lucide-react';
 import { db } from '../../../firebase';
 import {
@@ -39,11 +45,37 @@ import {
 // Cache Firestore bank_soal per sesi browser agar hemat kuota & cepat dibuka ulang
 let _cacheFirestoreBankSoal = null;
 
-const CONTOH_KISI_KISI = {
-  MTK: '1. Operasi bilangan bulat, pecahan & perbandingan\n2. Sistem persamaan linear dua variabel (SPLDV)\n3. Teorema Pythagoras & bangun ruang\n4. Statistika & peluang',
-  IPA: '1. Sel, mikroskop & klasifikasi makhluk hidup\n2. Pengukuran, suhu & kalor\n3. Sistem pencernaan & pernapasan manusia\n4. Rangkaian listrik & hukum Ohm',
-  BIN: '1. Ide pokok & simpulan paragraf\n2. Struktur teks berita & prosedur\n3. Unsur intrinsik cerpen & puisi\n4. Ejaan EYD & kalimat efektif',
-  BIG: '1. Notice, announcement & greeting card\n2. Procedure text & descriptive text\n3. Recount & narrative text (moral value)\n4. Report text & vocabulary',
+const CONTOH_HARIAN = {
+  MTK: 'Teorema Pythagoras dan bangun ruang sisi datar',
+  IPA: 'Sistem pernapasan dan pencernaan manusia',
+  BIN: 'Teks berita, ide pokok paragraf, dan kalimat efektif',
+  BIG: 'Narrative text (fable / imaginative story) dan moral value',
+};
+
+const CONTOH_TABEL_KISI = {
+  MTK: [
+    { teks: 'Operasi bilangan bulat, pecahan & perbandingan', jumlah: 3 },
+    { teks: 'Sistem persamaan linear dua variabel (SPLDV)', jumlah: 3 },
+    { teks: 'Teorema Pythagoras & bangun ruang', jumlah: 2 },
+    { teks: 'Statistika & peluang', jumlah: 2 },
+  ],
+  IPA: [
+    { teks: 'Sel, mikroskop & klasifikasi makhluk hidup', jumlah: 3 },
+    { teks: 'Pengukuran, suhu & kalor', jumlah: 2 },
+    { teks: 'Sistem pencernaan & pernapasan manusia', jumlah: 3 },
+    { teks: 'Rangkaian listrik & hukum Ohm', jumlah: 2 },
+  ],
+  BIN: [
+    { teks: 'Ide pokok & simpulan paragraf', jumlah: 3 },
+    { teks: 'Struktur teks berita & prosedur', jumlah: 3 },
+    { teks: 'Unsur intrinsik cerpen & puisi', jumlah: 2 },
+    { teks: 'Ejaan EYD & kalimat efektif', jumlah: 2 },
+  ],
+  BIG: [
+    { teks: 'Simple past tense', jumlah: 3 },
+    { teks: 'Teks recount (pengalaman lampau)', jumlah: 3 },
+    { teks: 'Teks imajinatif / narrative (fabel / cerita)', jumlah: 4 },
+  ],
 };
 
 const LABEL_TIPE = {
@@ -54,37 +86,154 @@ const LABEL_TIPE = {
   uraian: 'Uraian',
 };
 
-function tebakJenjangAwal(subject = '', targetJenjang = '') {
-  const gabung = `${subject} ${targetJenjang}`.toUpperCase();
-  if (gabung.includes('SD') || gabung.includes('MI')) return 'SD';
-  if (gabung.includes('SMA') || gabung.includes('SMK') || gabung.includes('UTBK')) return 'SMA';
-  return 'SMP';
+function ekstrakJenjangDariTeks(teks = '') {
+  const u = String(teks || '').toUpperCase();
+  const res = [];
+  if (/\b(SD|MI)\b/.test(u) || /\b[1-6]\s*SD\b/.test(u)) res.push('SD');
+  if (/\b(SMP|MTS)\b/.test(u) || /\b[7-9]\s*(SMP|[A-F])\b/.test(u) || /\b(7|8|9)[A-F]\b/.test(u)) res.push('SMP');
+  if (/\b(SMA|SMK|MA|UTBK|SNBT)\b/.test(u) || /\b(10|11|12)\s*SMA\b/.test(u)) res.push('SMA');
+  return res;
+}
+
+function ekstrakKodeSubtesDiizinkan(daftarNamaMapel = [], jenjang = 'SMP') {
+  const allowed = new Set();
+  daftarNamaMapel.forEach((raw) => {
+    const u = String(raw || '').toLowerCase();
+    if (!u) return;
+    if (jenjang === 'SMA') {
+      const k = tebakSubtesDariMapel(raw, 'SMA');
+      if (k && k !== 'SEMUA') allowed.add(k);
+      if (u.includes('matematika') || u.includes('mtk')) {
+        allowed.add('PM');
+        allowed.add('PK');
+      }
+      if (u.includes('indonesia')) {
+        allowed.add('LBIN');
+        allowed.add('PBM');
+        allowed.add('PPU');
+      }
+      if (u.includes('inggris') || u.includes('english')) allowed.add('LBING');
+      return;
+    }
+
+    if (u.includes('matematika') || u.includes('mtk') || u.includes('numerasi')) allowed.add('MTK');
+    if (u.includes('indonesia') || u.includes('bindo') || /\bbin\b/.test(u) || u.includes('literasi')) allowed.add('BIN');
+    if (
+      jenjang === 'SMP' &&
+      (u.includes('ipa') || u.includes('ipas') || u.includes('biologi') || u.includes('fisika') || u.includes('kimia') || u.includes('sains'))
+    ) {
+      allowed.add('IPA');
+    }
+    if (jenjang === 'SMP' && (u.includes('inggris') || u.includes('english') || /\bbig\b/.test(u))) {
+      allowed.add('BIG');
+    }
+  });
+  return allowed;
 }
 
 const BankSoalKisiKisiModal = ({
   subject = '',
   targetJenjang = '',
+  allowedSubjects = [],
+  allowedSchedules = [],
   existingBankSoalIds = [],
   onSelectQuestions,
   onClose,
 }) => {
-  const jenjangAwal = useMemo(() => tebakJenjangAwal(subject, targetJenjang), [subject, targetJenjang]);
+  const isAdminUser =
+    localStorage.getItem('isLoggedIn') === 'true' ||
+    localStorage.getItem('isOwnerLoggedIn') === 'true';
+
+  // 🔒 HAK JENJANG TENTOR (hanya jenjang yang benar-benar diampu tentor dari mapel & jadwal admin)
+  const allowedJenjangList = useMemo(() => {
+    if (isAdminUser) return ['SMP', 'SD', 'SMA'];
+    const setJ = new Set();
+    const sumber = [
+      subject,
+      targetJenjang,
+      ...(Array.isArray(allowedSubjects) ? allowedSubjects : []),
+      ...(Array.isArray(allowedSchedules)
+        ? allowedSchedules.flatMap((s) => [s.level, s.title, s.mapelName])
+        : []),
+    ];
+    sumber.forEach((t) => {
+      ekstrakJenjangDariTeks(t).forEach((j) => setJ.add(j));
+    });
+    const list = ['SMP', 'SD', 'SMA'].filter((j) => setJ.has(j));
+    return list.length > 0 ? list : ['SMP'];
+  }, [isAdminUser, subject, targetJenjang, allowedSubjects, allowedSchedules]);
+
+  const jenjangAwal = useMemo(() => {
+    const dariTarget = ekstrakJenjangDariTeks(`${subject} ${targetJenjang}`)[0];
+    if (dariTarget && allowedJenjangList.includes(dariTarget)) return dariTarget;
+    return allowedJenjangList[0] || 'SMP';
+  }, [subject, targetJenjang, allowedJenjangList]);
+
   const [activeTab, setActiveTab] = useState('kisi'); // 'kisi' | 'jelajah'
   const [jenjang, setJenjang] = useState(jenjangAwal);
-  const [subtesKode, setSubtesKode] = useState(() => tebakSubtesDariMapel(subject, jenjangAwal));
+
+  // 🔒 HAK MAPEL TENTOR PADA JENJANG AKTIF
+  const daftarSubtesDiizinkan = useMemo(() => {
+    const masterSubtes =
+      jenjang === 'SD'
+        ? DAFTAR_SUBTES_LATIHAN_SD
+        : jenjang === 'SMA'
+          ? DAFTAR_SUBTES_LATIHAN
+          : DAFTAR_SUBTES_LATIHAN_SMP;
+
+    if (isAdminUser) return masterSubtes;
+
+    const sumberMapel = [
+      ...(Array.isArray(allowedSubjects) ? allowedSubjects : []),
+      ...(subject ? [subject] : []),
+      ...(Array.isArray(allowedSchedules)
+        ? allowedSchedules.flatMap((s) => [s.mapelName, s.title])
+        : []),
+    ];
+    const allowedCodes = ekstrakKodeSubtesDiizinkan(sumberMapel, jenjang);
+    return masterSubtes.filter((st) => allowedCodes.has(st.kode));
+  }, [isAdminUser, jenjang, allowedSubjects, allowedSchedules, subject]);
+
+  const [subtesKode, setSubtesKode] = useState(() => {
+    const tebak = tebakSubtesDariMapel(subject, jenjangAwal);
+    return tebak && tebak !== 'SEMUA' ? tebak : '';
+  });
+
+  // Pastikan subtesKode selalu valid & terkunci di dalam daftarSubtesDiizinkan
+  useEffect(() => {
+    if (isAdminUser) {
+      if (!subtesKode) setSubtesKode(daftarSubtesDiizinkan[0]?.kode || 'SEMUA');
+      return;
+    }
+    if (daftarSubtesDiizinkan.length === 0) {
+      setSubtesKode('');
+      return;
+    }
+    if (!daftarSubtesDiizinkan.some((st) => st.kode === subtesKode)) {
+      const tebak = tebakSubtesDariMapel(subject, jenjang);
+      const cocok = daftarSubtesDiizinkan.find((st) => st.kode === tebak);
+      setSubtesKode(cocok ? cocok.kode : daftarSubtesDiizinkan[0].kode);
+    }
+  }, [isAdminUser, daftarSubtesDiizinkan, subtesKode, subject, jenjang]);
 
   // Data Firestore tambahan (opsional, digabung dengan bank master lokal)
   const [firestoreSoal, setFirestoreSoal] = useState(_cacheFirestoreBankSoal || []);
   const [loadingFs, setLoadingFs] = useState(!_cacheFirestoreBankSoal);
 
-  // State Tab 1: Susun dari Kisi-Kisi (dengan AI Kurator)
-  const [kisiKisiTeks, setKisiKisiTeks] = useState('');
+  // ✨ 2 MODE AI: 'harian' (1 topik cepat) vs 'kisi_tabel' (tabel kisi-kisi ujian)
+  const [aiMode, setAiMode] = useState('harian');
+  const [topikHarian, setTopikHarian] = useState('');
+  const [barisKisi, setBarisKisi] = useState([
+    { id: 1, teks: '', jumlah: 3 },
+    { id: 2, teks: '', jumlah: 3 },
+    { id: 3, teks: '', jumlah: 4 },
+  ]);
   const [jumlahTarget, setJumlahTarget] = useState(10);
   const [prioritasVisual, setPrioritasVisual] = useState(true);
   const [hasilSusun, setHasilSusun] = useState(null);
   const [selectedKisiIds, setSelectedKisiIds] = useState(() => new Set());
   const [curatingAI, setCuratingAI] = useState(false);
-  const [aiStatusInfo, setAiStatusInfo] = useState(null); // { mode: 'ai'|'fallback', model?: string, catatan?: [] }
+  const [aiStatusInfo, setAiStatusInfo] = useState(null);
 
   // State Tab 2: Jelajah Manual Bank Soal
   const [searchQuery, setSearchQuery] = useState('');
@@ -120,53 +269,46 @@ const BankSoalKisiKisiModal = ({
     };
   }, []);
 
-  // Daftar mapel/subtes sesuai jenjang aktif
-  const daftarSubtes = useMemo(() => {
-    if (jenjang === 'SD') return DAFTAR_SUBTES_LATIHAN_SD;
-    if (jenjang === 'SMA') return DAFTAR_SUBTES_LATIHAN;
-    return DAFTAR_SUBTES_LATIHAN_SMP;
-  }, [jenjang]);
-
-  // Pastikan subtesKode valid ketika jenjang berubah
   const handleGantiJenjang = (jBaru) => {
     setJenjang(jBaru);
     setFilterBab('SEMUA');
     setHasilSusun(null);
+    setAiStatusInfo(null);
     setSelectedKisiIds(new Set());
-    const valid = jBaru === 'SD'
-      ? DAFTAR_SUBTES_LATIHAN_SD
-      : jBaru === 'SMA'
-        ? DAFTAR_SUBTES_LATIHAN
-        : DAFTAR_SUBTES_LATIHAN_SMP;
-    if (subtesKode !== 'SEMUA' && !valid.some((s) => s.kode === subtesKode)) {
-      setSubtesKode(valid[0]?.kode || 'SEMUA');
-    }
   };
 
-  // Bank soal lengkap untuk jenjang aktif
-  const bankSoalJenjang = useMemo(() => {
-    if (jenjang === 'SD') return susunBankSoalLatihanSd(firestoreSoal);
-    if (jenjang === 'SMA') return susunBankSoalLatihanUtbk(firestoreSoal);
-    return susunBankSoalLatihanSmp(firestoreSoal);
-  }, [jenjang, firestoreSoal]);
+  // 🔒 Bank soal HANYA untuk jenjang & mapel yang menjadi hak tentor
+  const bankSoalHakTentor = useMemo(() => {
+    const semuaJenjang =
+      jenjang === 'SD'
+        ? susunBankSoalLatihanSd(firestoreSoal)
+        : jenjang === 'SMA'
+          ? susunBankSoalLatihanUtbk(firestoreSoal)
+          : susunBankSoalLatihanSmp(firestoreSoal);
+
+    if (isAdminUser) return semuaJenjang;
+    const allowedCodeSet = new Set(daftarSubtesDiizinkan.map((s) => s.kode));
+    return semuaJenjang.filter((s) => allowedCodeSet.has(s.subtesKode));
+  }, [jenjang, firestoreSoal, isAdminUser, daftarSubtesDiizinkan]);
 
   const existingIdSet = useMemo(() => new Set(existingBankSoalIds.map(String)), [existingBankSoalIds]);
 
-  // Daftar Bab unik untuk Tab Jelajah
+  // Daftar Bab unik untuk Tab Jelajah (khusus mapel aktif)
   const daftarBab = useMemo(() => {
     const setBab = new Set();
-    bankSoalJenjang.forEach((s) => {
-      if (subtesKode !== 'SEMUA' && s.subtesKode !== subtesKode) return;
+    bankSoalHakTentor.forEach((s) => {
+      if (subtesKode && subtesKode !== 'SEMUA' && s.subtesKode !== subtesKode) return;
       if (s.namaBab) setBab.add(s.namaBab);
     });
     return [...setBab];
-  }, [bankSoalJenjang, subtesKode]);
+  }, [bankSoalHakTentor, subtesKode]);
 
   // Filter daftar soal untuk Tab Jelajah
   const daftarJelajah = useMemo(() => {
+    if (!isAdminUser && !subtesKode) return [];
     const q = searchQuery.trim().toLowerCase();
-    return bankSoalJenjang.filter((s) => {
-      if (subtesKode !== 'SEMUA' && s.subtesKode !== subtesKode) return false;
+    return bankSoalHakTentor.filter((s) => {
+      if (subtesKode && subtesKode !== 'SEMUA' && s.subtesKode !== subtesKode) return false;
       if (filterBab !== 'SEMUA' && s.namaBab !== filterBab) return false;
       if (hanyaBergambar && (!Array.isArray(s.gambarUrls) || s.gambarUrls.length === 0)) return false;
       if (q) {
@@ -175,27 +317,66 @@ const BankSoalKisiKisiModal = ({
       }
       return true;
     });
-  }, [bankSoalJenjang, subtesKode, filterBab, hanyaBergambar, searchQuery]);
+  }, [bankSoalHakTentor, isAdminUser, subtesKode, filterBab, hanyaBergambar, searchQuery]);
 
-  // Jalankan kurasi Kisi-Kisi oleh AI Gemini (membaca isi soal & bacaan secara akurat)
+  // Helper kelola baris tabel Kisi-Kisi
+  const updateBarisKisi = (id, field, val) => {
+    setBarisKisi((prev) => prev.map((b) => (b.id === id ? { ...b, [field]: val } : b)));
+  };
+  const tambahBarisKisi = () => {
+    setBarisKisi((prev) => [...prev, { id: Date.now(), teks: '', jumlah: 2 }]);
+  };
+  const hapusBarisKisi = (id) => {
+    setBarisKisi((prev) => (prev.length <= 1 ? prev : prev.filter((b) => b.id !== id)));
+  };
+
+  const barisKisiValid = useMemo(
+    () => barisKisi.filter((b) => String(b.teks || '').trim().length > 0),
+    [barisKisi]
+  );
+
+  const totalTargetTabel = useMemo(() => {
+    const sum = barisKisiValid.reduce((acc, b) => acc + (Math.max(1, Number(b.jumlah) || 2)), 0);
+    return Math.min(35, Math.max(1, sum));
+  }, [barisKisiValid]);
+
+  const bisaCariAI =
+    Boolean(subtesKode) &&
+    !loadingFs &&
+    !curatingAI &&
+    (aiMode === 'harian' ? topikHarian.trim().length > 0 : barisKisiValid.length > 0);
+
+  // Jalankan kurasi soal oleh AI Gemini
   const handleSusunKisiKisi = async () => {
-    if (!kisiKisiTeks.trim() || curatingAI) return;
+    if (!bisaCariAI) return;
     setCuratingAI(true);
     setAiStatusInfo(null);
 
-    const { poinList, kandidatMap, kandidatPayload } = pilihKandidatUntukAI({
-      kisiKisiTeks,
-      bankSoal: bankSoalJenjang,
+    const daftarPoinInput =
+      aiMode === 'harian'
+        ? [{ nomor: 1, teks: topikHarian.trim(), jumlah: jumlahTarget }]
+        : barisKisiValid.map((b, i) => ({
+            nomor: i + 1,
+            teks: b.teks.trim(),
+            jumlah: Math.max(1, Number(b.jumlah) || 2),
+          }));
+
+    const teksGabungan = daftarPoinInput.map((p) => `${p.nomor}. ${p.teks}`).join('\n');
+    const targetTotalAktif = aiMode === 'harian' ? jumlahTarget : totalTargetTabel;
+
+    const { kandidatMap, kandidatPayload } = pilihKandidatUntukAI({
+      kisiKisiTeks: teksGabungan,
+      bankSoal: bankSoalHakTentor,
       subtesKode,
       maxKandidat: 160,
       idSudahAda: existingBankSoalIds,
     });
 
-    if (poinList.length === 0 || kandidatPayload.length === 0) {
+    if (kandidatPayload.length === 0) {
       setHasilSusun({
-        poinKisi: poinList,
+        poinKisi: daftarPoinInput,
         hasilSoal: [],
-        ringkasanPerKisi: poinList.map((p) => ({ nomor: p.nomor, teks: p.teks, jumlahDitemukan: 0, jumlahDipilih: 0 })),
+        ringkasanPerKisi: daftarPoinInput.map((p) => ({ nomor: p.nomor, teks: p.teks, jumlahDipilih: 0 })),
         totalKandidat: 0,
       });
       setSelectedKisiIds(new Set());
@@ -204,7 +385,7 @@ const BankSoalKisiKisiModal = ({
     }
 
     const namaMapelAktif =
-      daftarSubtes.find((s) => s.kode === subtesKode)?.nama ||
+      daftarSubtesDiizinkan.find((s) => s.kode === subtesKode)?.nama ||
       (subtesKode === 'SEMUA' ? 'Semua Mapel' : subtesKode);
 
     try {
@@ -214,8 +395,9 @@ const BankSoalKisiKisiModal = ({
         body: JSON.stringify({
           jenjang,
           mapel: namaMapelAktif,
-          kisiKisi: poinList.map((p) => ({ nomor: p.nomor, teks: p.teks })),
-          jumlahTarget,
+          mode: aiMode,
+          kisiKisi: daftarPoinInput,
+          jumlahTarget: targetTotalAktif,
           prioritasVisual,
           kandidatSoal: kandidatPayload,
         }),
@@ -226,12 +408,12 @@ const BankSoalKisiKisiModal = ({
         throw new Error(data?.error || `HTTP_${resp.status}`);
       }
 
-      const poinByNomor = new Map(poinList.map((p) => [p.nomor, p]));
+      const poinByNomor = new Map(daftarPoinInput.map((p) => [p.nomor, p]));
       const hasilSoalAI = (data.pilihan || [])
         .map((item) => {
           const soalAsli = kandidatMap.get(String(item.id));
           if (!soalAsli) return null;
-          const poin = poinByNomor.get(item.kisiNomor) || poinList[0];
+          const poin = poinByNomor.get(item.kisiNomor) || daftarPoinInput[0];
           return {
             soal: soalAsli,
             kisiNomor: poin.nomor,
@@ -244,14 +426,14 @@ const BankSoalKisiKisiModal = ({
         .filter(Boolean)
         .sort((a, b) => a.kisiNomor - b.kisiNomor);
 
-      const ringkasanPerKisi = poinList.map((p) => ({
+      const ringkasanPerKisi = daftarPoinInput.map((p) => ({
         nomor: p.nomor,
         teks: p.teks,
         jumlahDipilih: hasilSoalAI.filter((h) => h.kisiNomor === p.nomor).length,
       }));
 
       setHasilSusun({
-        poinKisi: poinList,
+        poinKisi: daftarPoinInput,
         hasilSoal: hasilSoalAI,
         ringkasanPerKisi,
         totalKandidat: kandidatPayload.length,
@@ -266,10 +448,10 @@ const BankSoalKisiKisiModal = ({
     } catch (err) {
       console.warn('AI kurator kisi-kisi fallback ke pencocok lokal:', err?.message);
       const res = susunSoalDariKisiKisi({
-        kisiKisiTeks,
-        bankSoal: bankSoalJenjang,
+        kisiKisiTeks: teksGabungan,
+        bankSoal: bankSoalHakTentor,
         subtesKode,
-        jumlahTarget,
+        jumlahTarget: targetTotalAktif,
         prioritasVisual,
         idSudahAda: existingBankSoalIds,
       });
@@ -306,10 +488,10 @@ const BankSoalKisiKisiModal = ({
     if (activeTab === 'kisi' && hasilSusun) {
       const dipilih = hasilSusun.hasilSoal.filter((h) => selectedKisiIds.has(h.soal.id));
       itemsKonversi = dipilih.map((h, idx) =>
-        konversiBankSoalKeItemKuis(h.soal, idx, `Kisi #${h.kisiNomor}: ${h.kisiTeks}`)
+        konversiBankSoalKeItemKuis(h.soal, idx, aiMode === 'kisi_tabel' ? `Kisi #${h.kisiNomor}: ${h.kisiTeks}` : h.kisiTeks)
       );
     } else {
-      const dipilih = bankSoalJenjang.filter((s) => selectedJelajahIds.has(s.id));
+      const dipilih = bankSoalHakTentor.filter((s) => selectedJelajahIds.has(s.id));
       itemsKonversi = dipilih.map((s, idx) => konversiBankSoalKeItemKuis(s, idx));
     }
     if (itemsKonversi.length === 0) return;
@@ -356,7 +538,6 @@ const BankSoalKisiKisiModal = ({
           </button>
 
           <div style={{ flex: 1, minWidth: 0 }}>
-            {/* Baris badge ringkas */}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 6 }}>
               {badgeKisi && (
                 <span style={{
@@ -393,7 +574,6 @@ const BankSoalKisiKisiModal = ({
               </span>
             </div>
 
-            {/* Teks soal + thumbnail gambar */}
             <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
               <div style={{ flex: 1, fontSize: 13.5, lineHeight: 1.55, color: '#1e293b', whiteSpace: 'pre-line' }}>
                 {(soal.teksSoal || '').length > 260 && !isExpanded
@@ -412,7 +592,6 @@ const BankSoalKisiKisiModal = ({
               )}
             </div>
 
-            {/* Alasan AI (jika dikurasi oleh AI Gemini) */}
             {alasanAI && (
               <div style={{
                 marginTop: 8, padding: '6px 10px', borderRadius: 8,
@@ -423,7 +602,6 @@ const BankSoalKisiKisiModal = ({
               </div>
             )}
 
-            {/* Footer kecil: kata cocok + toggle preview */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, gap: 8 }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                 {kataCocok.map((kw) => (
@@ -444,7 +622,6 @@ const BankSoalKisiKisiModal = ({
               </button>
             </div>
 
-            {/* Detail opsi, kunci & pembahasan */}
             {isExpanded && (
               <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px dashed #e2e8f0', fontSize: 12.5, color: '#334155' }}>
                 {soal.bacaan && (
@@ -512,12 +689,13 @@ const BankSoalKisiKisiModal = ({
           <div>
             <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8 }}>
               <Sparkles size={19} color="#4f46e5" />
-              Bank Soal & Susun Kisi-Kisi
+              Cari Soal AI & Bank Soal Gemilang
             </h2>
-            <p style={{ margin: '3px 0 0', fontSize: 12.5, color: '#64748b' }}>
+            <p style={{ margin: '3px 0 0', fontSize: 12.5, color: '#64748b', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Lock size={12} color="#64748b" />
               {loadingFs
-                ? 'Menyiapkan Bank Soal Gemilang...'
-                : `${bankSoalJenjang.length} soal terverifikasi siap pakai untuk jenjang ${jenjang} (lengkap gambar, kunci & pembahasan).`}
+                ? 'Menyiapkan Bank Soal sesuai mapel Anda...'
+                : `${bankSoalHakTentor.length} soal tersedia khusus mapel & jenjang Anda (${jenjang}).`}
             </p>
           </div>
           <button
@@ -533,7 +711,7 @@ const BankSoalKisiKisiModal = ({
           </button>
         </div>
 
-        {/* Bar Tab + Pemilih Jenjang & Mapel */}
+        {/* Bar Tab + Pemilih Jenjang & Mapel (TERKUNCI HAK TENTOR) */}
         <div style={{
           padding: '12px 22px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0',
           display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10,
@@ -550,7 +728,7 @@ const BankSoalKisiKisiModal = ({
                 boxShadow: activeTab === 'kisi' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
               }}
             >
-              <Sparkles size={14} /> Susun dari Kisi-Kisi
+              <Sparkles size={14} /> Cari Soal dengan AI
             </button>
             <button
               type="button"
@@ -571,14 +749,18 @@ const BankSoalKisiKisiModal = ({
             <select
               value={jenjang}
               onChange={(e) => handleGantiJenjang(e.target.value)}
+              disabled={allowedJenjangList.length <= 1}
               style={{
                 padding: '7px 10px', borderRadius: 8, border: '1px solid #cbd5e1',
-                background: '#fff', fontSize: 12.5, fontWeight: 600, color: '#1e293b',
+                background: allowedJenjangList.length <= 1 ? '#f1f5f9' : '#fff',
+                fontSize: 12.5, fontWeight: 600, color: '#1e293b',
               }}
             >
-              <option value="SMP">Jenjang SMP</option>
-              <option value="SD">Jenjang SD</option>
-              <option value="SMA">Jenjang SMA / UTBK</option>
+              {allowedJenjangList.map((j) => (
+                <option key={j} value={j}>
+                  {j === 'SMA' ? 'Jenjang SMA / UTBK' : `Jenjang ${j}`}
+                </option>
+              ))}
             </select>
 
             <select
@@ -586,73 +768,215 @@ const BankSoalKisiKisiModal = ({
               onChange={(e) => {
                 setSubtesKode(e.target.value);
                 setFilterBab('SEMUA');
+                setHasilSusun(null);
               }}
+              disabled={!isAdminUser && daftarSubtesDiizinkan.length <= 1}
               style={{
                 padding: '7px 10px', borderRadius: 8, border: '1px solid #cbd5e1',
-                background: '#fff', fontSize: 12.5, fontWeight: 600, color: '#1e293b',
+                background: (!isAdminUser && daftarSubtesDiizinkan.length <= 1) ? '#f1f5f9' : '#fff',
+                fontSize: 12.5, fontWeight: 600, color: '#1e293b',
               }}
             >
-              <option value="SEMUA">Semua Mapel</option>
-              {daftarSubtes.map((st) => (
-                <option key={st.kode} value={st.kode}>
-                  {st.nama}
-                </option>
-              ))}
+              {isAdminUser && <option value="SEMUA">Semua Mapel (Admin)</option>}
+              {daftarSubtesDiizinkan.length === 0 ? (
+                <option value="">Belum ada bank soal untuk mapel Anda di jenjang {jenjang}</option>
+              ) : (
+                daftarSubtesDiizinkan.map((st) => (
+                  <option key={st.kode} value={st.kode}>
+                    {st.nama}
+                  </option>
+                ))
+              )}
             </select>
           </div>
         </div>
 
         {/* Body */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '18px 22px' }}>
-          {activeTab === 'kisi' ? (
+          {!isAdminUser && daftarSubtesDiizinkan.length === 0 ? (
+            <div style={{
+              padding: 28, textAlign: 'center', borderRadius: 14,
+              border: '1px dashed #cbd5e1', background: '#f8fafc', color: '#475569', fontSize: 13.5,
+            }}>
+              <AlertCircle size={26} style={{ marginBottom: 8, color: '#f59e0b' }} />
+              <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>
+                Belum ada Bank Soal untuk mapel Anda pada jenjang {jenjang}
+              </div>
+              <div style={{ fontSize: 12.5 }}>
+                Akses Bank Soal dikunci hanya untuk mapel yang didaftarkan admin pada akun Anda.
+                {allowedJenjangList.length > 1 ? ' Coba ganti pilihan Jenjang di kanan atas.' : ''}
+              </div>
+            </div>
+          ) : activeTab === 'kisi' ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {/* Input Kisi-Kisi */}
+              {/* Pemilih Mode: Latihan Harian vs Tabel Kisi-Kisi Ujian */}
               <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 14, padding: 16 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                  <label style={{ fontSize: 13, fontWeight: 700, color: '#1e293b' }}>
-                    Tempel Kisi-Kisi Ujian Siswa (1 baris = 1 materi / indikator)
-                  </label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      onClick={() => setAiMode('harian')}
+                      style={{
+                        padding: '6px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, cursor: 'pointer',
+                        border: aiMode === 'harian' ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
+                        background: aiMode === 'harian' ? '#eef2ff' : '#fff',
+                        color: aiMode === 'harian' ? '#4338ca' : '#475569',
+                      }}
+                    >
+                      📝 Latihan Harian (1 Topik)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAiMode('kisi_tabel')}
+                      style={{
+                        padding: '6px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, cursor: 'pointer',
+                        border: aiMode === 'kisi_tabel' ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
+                        background: aiMode === 'kisi_tabel' ? '#eef2ff' : '#fff',
+                        color: aiMode === 'kisi_tabel' ? '#4338ca' : '#475569',
+                      }}
+                    >
+                      📋 Kisi-Kisi Ujian (Tabel)
+                    </button>
+                  </div>
+
                   <button
                     type="button"
-                    onClick={() => setKisiKisiTeks(CONTOH_KISI_KISI[subtesKode] || CONTOH_KISI_KISI.MTK)}
+                    onClick={() => {
+                      if (aiMode === 'harian') {
+                        setTopikHarian(CONTOH_HARIAN[subtesKode] || CONTOH_HARIAN.MTK);
+                      } else {
+                        const preset = CONTOH_TABEL_KISI[subtesKode] || CONTOH_TABEL_KISI.MTK;
+                        setBarisKisi(preset.map((p, idx) => ({ id: idx + 1, teks: p.teks, jumlah: p.jumlah })));
+                      }
+                    }}
                     style={{
                       background: 'none', border: 'none', color: '#4f46e5', fontSize: 12,
                       fontWeight: 600, cursor: 'pointer', padding: 0,
                     }}
                   >
-                    Isi contoh kisi-kisi
+                    Isi contoh
                   </button>
                 </div>
 
-                <textarea
-                  value={kisiKisiTeks}
-                  onChange={(e) => setKisiKisiTeks(e.target.value)}
-                  rows={4}
-                  placeholder={'Contoh:\n1. Operasi bilangan bulat & pecahan\n2. SPLDV dan perbandingan\n3. Teorema Pythagoras & bangun ruang\n4. Statistika & peluang'}
-                  style={{
-                    width: '100%', boxSizing: 'border-box', padding: 12, borderRadius: 10,
-                    border: '1px solid #cbd5e1', fontSize: 13.5, lineHeight: 1.55,
-                    fontFamily: 'inherit', resize: 'vertical', background: '#fff', color: '#0f172a',
-                  }}
-                />
+                {aiMode === 'harian' ? (
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: '#1e293b', marginBottom: 6 }}>
+                      Mau latihan materi apa hari ini?
+                    </label>
+                    <input
+                      type="text"
+                      value={topikHarian}
+                      onChange={(e) => setTopikHarian(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter' && bisaCariAI) handleSusunKisiKisi(); }}
+                      placeholder={`Contoh: ${CONTOH_HARIAN[subtesKode] || 'Soal cerita kelas 8 tentang materi hari ini...'}`}
+                      style={{
+                        width: '100%', boxSizing: 'border-box', padding: '11px 13px', borderRadius: 10,
+                        border: '1px solid #cbd5e1', fontSize: 13.5, background: '#fff', color: '#0f172a',
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: '#1e293b', marginBottom: 8 }}>
+                      Isi Tabel Kisi-Kisi Ujian (1 baris = 1 materi / indikator)
+                    </label>
+                    <div style={{ border: '1px solid #cbd5e1', borderRadius: 10, overflow: 'hidden', background: '#fff' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+                        <thead>
+                          <tr style={{ background: '#f1f5f9', color: '#334155', textAlign: 'left' }}>
+                            <th style={{ padding: '8px 10px', width: 42, textAlign: 'center', borderBottom: '1px solid #e2e8f0' }}>No</th>
+                            <th style={{ padding: '8px 10px', borderBottom: '1px solid #e2e8f0' }}>Materi / Indikator Kisi-Kisi</th>
+                            <th style={{ padding: '8px 10px', width: 88, textAlign: 'center', borderBottom: '1px solid #e2e8f0' }}>Jml Soal</th>
+                            <th style={{ padding: '8px 6px', width: 38, borderBottom: '1px solid #e2e8f0' }}></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {barisKisi.map((row, idx) => (
+                            <tr key={row.id} style={{ borderBottom: idx < barisKisi.length - 1 ? '1px solid #f1f5f9' : 'none' }}>
+                              <td style={{ padding: '6px 8px', textAlign: 'center', fontWeight: 700, color: '#64748b' }}>
+                                {idx + 1}
+                              </td>
+                              <td style={{ padding: '6px 8px' }}>
+                                <input
+                                  type="text"
+                                  value={row.teks}
+                                  onChange={(e) => updateBarisKisi(row.id, 'teks', e.target.value)}
+                                  placeholder={`Tulis materi kisi-kisi ke-${idx + 1}...`}
+                                  style={{
+                                    width: '100%', boxSizing: 'border-box', padding: '7px 10px',
+                                    borderRadius: 7, border: '1px solid #e2e8f0', fontSize: 13, color: '#0f172a',
+                                  }}
+                                />
+                              </td>
+                              <td style={{ padding: '6px 8px', textAlign: 'center' }}>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={15}
+                                  value={row.jumlah}
+                                  onChange={(e) => updateBarisKisi(row.id, 'jumlah', Number(e.target.value))}
+                                  style={{
+                                    width: 58, padding: '6px 6px', textAlign: 'center',
+                                    borderRadius: 7, border: '1px solid #e2e8f0', fontSize: 13, fontWeight: 700,
+                                  }}
+                                />
+                              </td>
+                              <td style={{ padding: '6px 6px', textAlign: 'center' }}>
+                                <button
+                                  type="button"
+                                  onClick={() => hapusBarisKisi(row.id)}
+                                  disabled={barisKisi.length <= 1}
+                                  title="Hapus baris"
+                                  style={{
+                                    background: 'none', border: 'none', color: barisKisi.length <= 1 ? '#cbd5e1' : '#ef4444',
+                                    cursor: barisKisi.length <= 1 ? 'default' : 'pointer', padding: 4,
+                                  }}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={tambahBarisKisi}
+                      style={{
+                        marginTop: 8, padding: '6px 12px', borderRadius: 8, border: '1px dashed #94a3b8',
+                        background: '#fff', color: '#334155', fontSize: 12, fontWeight: 700,
+                        cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5,
+                      }}
+                    >
+                      <Plus size={13} /> Tambah Baris Materi
+                    </button>
+                  </div>
+                )}
 
                 <div style={{
                   display: 'flex', flexWrap: 'wrap', alignItems: 'center',
-                  justifyContent: 'space-between', gap: 12, marginTop: 12,
+                  justifyContent: 'space-between', gap: 12, marginTop: 14, paddingTop: 12, borderTop: '1px solid #e2e8f0',
                 }}>
                   <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 14 }}>
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600, color: '#334155' }}>
-                      Target soal:
-                      <select
-                        value={jumlahTarget}
-                        onChange={(e) => setJumlahTarget(Number(e.target.value))}
-                        style={{ padding: '5px 8px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', fontSize: 12.5, fontWeight: 700 }}
-                      >
-                        {[5, 10, 15, 20, 25, 30].map((n) => (
-                          <option key={n} value={n}>{n} soal</option>
-                        ))}
-                      </select>
-                    </label>
+                    {aiMode === 'harian' ? (
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600, color: '#334155' }}>
+                        Jumlah soal:
+                        <select
+                          value={jumlahTarget}
+                          onChange={(e) => setJumlahTarget(Number(e.target.value))}
+                          style={{ padding: '5px 8px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', fontSize: 12.5, fontWeight: 700 }}
+                        >
+                          {[5, 10, 15, 20, 25].map((n) => (
+                            <option key={n} value={n}>{n} soal</option>
+                          ))}
+                        </select>
+                      </label>
+                    ) : (
+                      <span style={{ fontSize: 12.5, fontWeight: 700, color: '#334155' }}>
+                        Total target: {barisKisiValid.length > 0 ? totalTargetTabel : 0} soal ({barisKisiValid.length} materi)
+                      </span>
+                    )}
 
                     <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: '#334155', cursor: 'pointer' }}>
                       <input
@@ -667,12 +991,12 @@ const BankSoalKisiKisiModal = ({
                   <button
                     type="button"
                     onClick={handleSusunKisiKisi}
-                    disabled={!kisiKisiTeks.trim() || loadingFs || curatingAI}
+                    disabled={!bisaCariAI}
                     style={{
                       padding: '9px 18px', borderRadius: 10, border: 'none',
-                      background: (!kisiKisiTeks.trim() || curatingAI) ? '#94a3b8' : '#4f46e5',
+                      background: !bisaCariAI ? '#94a3b8' : '#4f46e5',
                       color: '#fff', fontSize: 13.5, fontWeight: 700,
-                      cursor: (kisiKisiTeks.trim() && !curatingAI) ? 'pointer' : 'not-allowed',
+                      cursor: bisaCariAI ? 'pointer' : 'not-allowed',
                       display: 'inline-flex', alignItems: 'center', gap: 7,
                     }}
                   >
@@ -682,7 +1006,6 @@ const BankSoalKisiKisiModal = ({
                 </div>
               </div>
 
-              {/* Status AI sedang bekerja */}
               {curatingAI && (
                 <div style={{
                   padding: 20, borderRadius: 12, background: '#eef2ff', border: '1px solid #c7d2fe',
@@ -692,16 +1015,14 @@ const BankSoalKisiKisiModal = ({
                   <div>
                     <div>AI sedang membaca bacaan, pertanyaan, dan pembahasan di Bank Soal...</div>
                     <div style={{ fontSize: 11.5, fontWeight: 500, color: '#4f46e5', marginTop: 2 }}>
-                      Memastikan setiap soal benar-benar sesuai materi & capaian kisi-kisi (biasanya 2–5 detik).
+                      Memastikan setiap soal benar-benar sesuai materi & capaian yang diminta (biasanya 2–5 detik).
                     </div>
                   </div>
                 </div>
               )}
 
-              {/* Hasil Pencocokan Kisi-Kisi */}
               {!curatingAI && hasilSusun && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {/* Info mode AI vs fallback */}
                   {aiStatusInfo && (
                     <div style={{
                       fontSize: 12, fontWeight: 600, padding: '7px 12px', borderRadius: 10,
@@ -710,30 +1031,31 @@ const BankSoalKisiKisiModal = ({
                       border: `1px solid ${aiStatusInfo.mode === 'ai' ? '#a7f3d0' : '#fde68a'}`,
                     }}>
                       {aiStatusInfo.mode === 'ai'
-                        ? `✨ Dikurasi akurat oleh AI (membaca ${aiStatusInfo.totalDibaca} soal di Bank Soal sesuai materi & capaian kisi-kisi).`
+                        ? `✨ Dikurasi akurat oleh AI (membaca ${aiStatusInfo.totalDibaca} soal di Bank Soal sesuai materi yang diminta).`
                         : '⚡ Mode pencocokan cepat (server AI sedang sibuk). Silakan cek kesesuaian soal sebelum memasukkan ke kuis.'}
                     </div>
                   )}
 
-                  {/* Ringkasan per poin kisi-kisi */}
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                    {hasilSusun.ringkasanPerKisi.map((rk) => {
-                      const kosong = rk.jumlahDipilih === 0;
-                      return (
-                        <span
-                          key={rk.nomor}
-                          style={{
-                            fontSize: 12, fontWeight: 600, padding: '4px 10px', borderRadius: 999,
-                            background: kosong ? '#fef3c7' : '#ecfdf5',
-                            color: kosong ? '#92400e' : '#065f46',
-                            border: `1px solid ${kosong ? '#fde68a' : '#a7f3d0'}`,
-                          }}
-                        >
-                          #{rk.nomor} {rk.teks.length > 28 ? `${rk.teks.slice(0, 28)}…` : rk.teks}: {rk.jumlahDipilih} soal
-                        </span>
-                      );
-                    })}
-                  </div>
+                  {hasilSusun.ringkasanPerKisi.length > 1 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      {hasilSusun.ringkasanPerKisi.map((rk) => {
+                        const kosong = rk.jumlahDipilih === 0;
+                        return (
+                          <span
+                            key={rk.nomor}
+                            style={{
+                              fontSize: 12, fontWeight: 600, padding: '4px 10px', borderRadius: 999,
+                              background: kosong ? '#fef3c7' : '#ecfdf5',
+                              color: kosong ? '#92400e' : '#065f46',
+                              border: `1px solid ${kosong ? '#fde68a' : '#a7f3d0'}`,
+                            }}
+                          >
+                            #{rk.nomor} {rk.teks.length > 28 ? `${rk.teks.slice(0, 28)}…` : rk.teks}: {rk.jumlahDipilih} soal
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
 
                   {hasilSusun.hasilSoal.length === 0 ? (
                     <div style={{
@@ -741,9 +1063,9 @@ const BankSoalKisiKisiModal = ({
                       border: '1px dashed #cbd5e1', color: '#64748b', fontSize: 13.5,
                     }}>
                       <AlertCircle size={22} style={{ marginBottom: 6, color: '#f59e0b' }} />
-                      <div>Belum ada soal yang cocok persis untuk kisi-kisi ini pada mapel yang dipilih.</div>
+                      <div>Belum ada soal yang benar-benar cocok untuk materi tersebut di Bank Soal mapel ini.</div>
                       <div style={{ fontSize: 12, marginTop: 4 }}>
-                        Coba pilih <strong>Semua Mapel</strong> atau pakai tab <strong>Jelajah Bank Soal</strong> untuk memilih manual.
+                        Coba gunakan istilah materi yang lebih umum atau cek tab <strong>Jelajah Bank Soal</strong>.
                       </div>
                     </div>
                   ) : (
@@ -772,7 +1094,7 @@ const BankSoalKisiKisiModal = ({
                           renderKartuSoal(h.soal, {
                             checked: selectedKisiIds.has(h.soal.id),
                             onToggle: () => togglePilihKisi(h.soal.id),
-                            badgeKisi: `Kisi #${h.kisiNomor}`,
+                            badgeKisi: aiMode === 'kisi_tabel' ? `Kisi #${h.kisiNomor}` : 'Sesuai Materi',
                             kataCocok: h.kataCocok,
                             alasanAI: h.alasanAI || '',
                           })
@@ -784,7 +1106,7 @@ const BankSoalKisiKisiModal = ({
               )}
             </div>
           ) : (
-            /* TAB 2: JELAJAH BANK SOAL */
+            /* TAB 2: JELAJAH BANK SOAL (TERKUNCI MAPEL HAK TENTOR) */
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                 <div style={{ position: 'relative', flex: '1 1 220px' }}>
@@ -793,7 +1115,7 @@ const BankSoalKisiKisiModal = ({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => { setSearchQuery(e.target.value); setLimitTampil(30); }}
-                    placeholder="Cari topik atau kata kunci (mis. sel, pythagoras, ekosistem)..."
+                    placeholder="Cari topik atau kata kunci..."
                     style={{
                       width: '100%', boxSizing: 'border-box', padding: '8px 12px 8px 34px',
                       borderRadius: 9, border: '1px solid #cbd5e1', fontSize: 13,
