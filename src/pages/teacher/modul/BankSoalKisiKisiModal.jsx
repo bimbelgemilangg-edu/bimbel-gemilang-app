@@ -389,10 +389,11 @@ const BankSoalKisiKisiModal = ({
       (subtesKode === 'SEMUA' ? 'Semua Mapel' : subtesKode);
 
     try {
-      const resp = await fetch('/api/kurasiKisiKisiBankSoal', {
+      const resp = await fetch('/api/smartParseQuiz', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          action: 'kurasiKisiKisiBankSoal',
           jenjang,
           mapel: namaMapelAktif,
           mode: aiMode,
