@@ -34,6 +34,7 @@ import { hitungKuotaPendakianMingguIni, muatPosisiTemanPendakian } from '../../.
 import { useProfilSiswa } from '../../../utils/profilSiswa';
 import { useDataTargetKampus } from '../../../services/dataTargetKampus';
 import { saringPaketUntukSiswa } from '../../../utils/cocokkanTargetPaket';
+import { kurasAntreanHasilPendampingan } from '../../../utils/sinkronisasiHasilPendampingan';
 import {
   deteksiJenjangUjianAkhir,
   getDaftarUnitJalurUjian,
@@ -553,6 +554,20 @@ export default function JalurUjianAiPage() {
   }, [keadaanTarget]);
 
   // 5. Statistik Latihan Siswa Gaya Ambis (Diperbarui secara reaktif & multi-jenjang)
+  // Auto-sync antrean nilai yang sempat tertunda karena jaringan putus saat sesi sebelumnya
+  useEffect(() => {
+    kurasAntreanHasilPendampingan(db).then((res) => {
+      if (res.terkirim > 0) setRefreshLatihanTick((t) => t + 1);
+    });
+    const onOnline = () => {
+      kurasAntreanHasilPendampingan(db).then((res) => {
+        if (res.terkirim > 0) setRefreshLatihanTick((t) => t + 1);
+      });
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, []);
+
   const statistikLatihan = useMemo(() => {
     return hitungStatistikLatihanSiswa(studentId, targetJenjang?.jenjang || 'SMA', bankSoalFirestore);
   }, [studentId, targetJenjang?.jenjang, bankSoalFirestore, refreshLatihanTick]);

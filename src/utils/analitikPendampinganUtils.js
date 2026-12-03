@@ -221,6 +221,7 @@ export function normalisasiSesiTryoutKeAttempt(doc, paketTerbitanMap) {
   return {
     sumberData: 'tryout_sesi',
     docId: doc.docId || doc.id || '',
+    clientSubmitId: String(doc.clientSubmitId || '').trim(),
     studentId: normalisasiId(doc.studentId),
     studentDocId: normalisasiId(doc.studentDocId),
     studentNama: String(doc.studentNama || doc.nama || '').trim(),
@@ -272,6 +273,7 @@ export function normalisasiHasilTerbitanKeAttempt(doc, paketTerbitanMap) {
   return {
     sumberData: 'hasil_terbitan',
     docId: doc.docId || doc.id || '',
+    clientSubmitId: String(doc.clientSubmitId || '').trim(),
     studentId: normalisasiId(doc.studentId),
     studentDocId: normalisasiId(doc.studentDocId),
     studentNama: String(doc.studentNama || doc.nama || '').trim(),
@@ -400,8 +402,11 @@ export function gabungHasilPendampinganDenganRoster({
     if (!attemptsPerKey.has(key)) attemptsPerKey.set(key, []);
     const list = attemptsPerKey.get(key);
 
-    // Cek duplikat kembar (paket sama / skor+benar+total sama dalam rentang 120 detik)
+    // Cek duplikat kembar (clientSubmitId sama ATAU paket sama + skor+benar+total sama dalam rentang 120 detik)
     const idxDup = list.findIndex((existing) => {
+      if (existing.clientSubmitId && a.clientSubmitId && existing.clientSubmitId === a.clientSubmitId) {
+        return true;
+      }
       const selisihMs = Math.abs((existing.waktu || 0) - (a.waktu || 0));
       const samaWaktu = selisihMs <= 120000;
       const samaPaket = existing.paketId && a.paketId ? existing.paketId === a.paketId : true;

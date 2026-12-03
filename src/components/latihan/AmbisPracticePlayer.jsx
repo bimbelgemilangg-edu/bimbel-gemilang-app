@@ -20,6 +20,10 @@ import { InlineMath, BlockMath } from 'react-katex';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { simpanHasilSesiLatihan, rapikanDanStrukturkanPembahasan } from '../../data/ambisLatihanBankSoal.js';
+import {
+  buatClientSubmitId,
+  kirimHasilKeFirestorePasti,
+} from '../../utils/sinkronisasiHasilPendampingan.js';
 import { htmlPaketSiswa } from '../../utils/cetakLatihan.js';
 import { cetakLewatIframe } from '../../utils/kwitansi.js';
 import RenderTable from '../RenderTable';
@@ -281,13 +285,19 @@ export default function AmbisPracticePlayer({
   const [riwayatJawabanPertama, setRiwayatJawabanPertama] = useState({});
   const [waktuMulai] = useState(() => Date.now());
 
-  // Status sesi tuntas
+  // Status sesi tuntas & konfirmasi penyimpanan ke server (anti nilai hilang)
   const [sesiTuntas, setSesiTuntas] = useState(false);
   const [hasilFinal, setHasilFinal] = useState(null);
+  const [statusSimpanServer, setStatusSimpanServer] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
+  const [pesanErrorSimpan, setPesanErrorSimpan] = useState('');
+  const payloadSimpanTerakhirRef = useRef(null);
   const sudahSimpanTerbitanRef = useRef(false);
 
   useEffect(() => {
     sudahSimpanTerbitanRef.current = false;
+    payloadSimpanTerakhirRef.current = null;
+    setStatusSimpanServer('idle');
+    setPesanErrorSimpan('');
   }, [paket?.id]);
 
   const soalSekarang = antreanSoal[indeksAktif] || null;
@@ -485,49 +495,55 @@ export default function AmbisPracticePlayer({
         paket?.tentorNama
       );
 
-      // 🔥 Catat otomatis ke Firestore tryout_sesi agar langsung terhubung ke Statistik Belajar & Kalender Heatmap
-      if (studentId || studentDocId) {
-        try {
-          addDoc(collection(db, 'tryout_sesi'), {
-            studentId: studentId || studentDocId,
-            studentDocId: studentDocId || '',
-            studentNama: studentNama || '',
-            kelas: studentKelas || '',
-            jenjang: studentJenjang || paket?.jenjang || '',
-            paketId: paket?.id || `jalur_${(subtes?.kode || 'latihan').toLowerCase()}`,
-            paketJudul: `${subtes?.singkatan || subtes?.kode || 'Subtes'} • ${paket?.judul || 'Latihan Subtes'}`,
-            mapel: paket?.mapel || subtes?.nama || subtes?.kode || 'Matematika',
-            subtesKode: paket?.subtesKode || subtes?.kode || 'MTK',
-            babNomor: Number(paket?.babNomor || 1),
-            namaBab: paket?.bab || '',
-            isPaketTerbitan: isPaketTerbitanAktif,
-            status: 'selesai',
-            sumber: 'menu_jalur',
-            modeLatihan: mode,
-            totalSoal: totalSoalAwal,
-            benarCount,
-            totalSkorPersen: skorPersenFinal,
-            durasiMenit: durasiMenitFinal,
-            durasiDetik,
-            butirSalah: butirSalahRingkas,
-            xpFinal: benarCount * 10,
-            waktuSelesaiMs,
-            waktuSelesai: serverTimestamp(),
-            createdAt: serverTimestamp(),
-          }).catch((err) => console.warn('[AmbisPracticePlayer] Gagal simpan sesi ke Firestore:', err));
-        } catch (e) {
-          console.warn('[AmbisPracticePlayer] Error inisiasi simpan sesi Firestore:', e);
-        }
+      // 🔒 Catat PASTI (await + auto-retry 3x + antrean lokal anti-hilang) ke Firestore
+      // agar tidak pernah terjadi siswa sudah selesai mengerjakan tetapi nilai gagal masuk ke server.
+      const fallbackProfil = (() => {
+        try { return JSON.parse(localStorage.getItem('studentData') || '{}'); } catch { return {}; }
+      })();
+      const finalStudentId = studentId || studentDocId || fallbackProfil.studentId || fallbackProfil.nim || fallbackProfil.id || '';
+      const finalStudentDocId = studentDocId || fallbackProfil.id || '';
+      const finalStudentNama = studentNama || fallbackProfil.nama || 'Siswa Pendampingan';
 
-        // 📊 Catat LANGSUNG ke gemilang_hasil_terbitan_siswa agar analitik guru langsung masuk
-        // tanpa harus menunggu siswa menekan tombol "Kembali ke Katalog Subtes"
+      if (finalStudentId || finalStudentDocId || finalStudentNama) {
+        const clientSubmitId = buatClientSubmitId(
+          finalStudentId || finalStudentDocId || finalStudentNama,
+          paket?.id || subtes?.kode || 'latihan',
+          waktuSelesaiMs
+        );
+
+        const recordTryoutSesi = {
+          studentId: finalStudentId || finalStudentDocId,
+          studentDocId: finalStudentDocId,
+          studentNama: finalStudentNama,
+          kelas: studentKelas || fallbackProfil.kelasSekolah || fallbackProfil.kelas || '',
+          jenjang: studentJenjang || paket?.jenjang || '',
+          paketId: paket?.id || `jalur_${(subtes?.kode || 'latihan').toLowerCase()}`,
+          paketJudul: `${subtes?.singkatan || subtes?.kode || 'Subtes'} • ${paket?.judul || 'Latihan Subtes'}`,
+          mapel: paket?.mapel || subtes?.nama || subtes?.kode || 'Matematika',
+          subtesKode: paket?.subtesKode || subtes?.kode || 'MTK',
+          babNomor: Number(paket?.babNomor || 1),
+          namaBab: paket?.bab || '',
+          isPaketTerbitan: isPaketTerbitanAktif,
+          status: 'selesai',
+          sumber: 'menu_jalur',
+          modeLatihan: mode,
+          totalSoal: totalSoalAwal,
+          benarCount,
+          totalSkorPersen: skorPersenFinal,
+          durasiMenit: durasiMenitFinal,
+          durasiDetik,
+          butirSalah: butirSalahRingkas,
+          xpFinal: benarCount * 10,
+          waktuSelesaiMs,
+        };
+
+        let recordTerbitan = null;
         if (paket?.id && !sudahSimpanTerbitanRef.current) {
-          sudahSimpanTerbitanRef.current = true;
-          const recordTerbitan = {
-            studentId: studentId || studentDocId,
-            studentDocId: studentDocId || '',
-            studentNama: studentNama || 'Siswa Pendampingan',
-            kelas: studentKelas || '-',
+          recordTerbitan = {
+            studentId: finalStudentId || finalStudentDocId,
+            studentDocId: finalStudentDocId,
+            studentNama: finalStudentNama,
+            kelas: studentKelas || fallbackProfil.kelasSekolah || fallbackProfil.kelas || '-',
             jenjang: studentJenjang || paket?.jenjang || '',
             paketId: paket.id,
             paketJudul: paket.judul || 'Latihan Pendampingan',
@@ -549,17 +565,24 @@ export default function AmbisPracticePlayer({
           };
           try {
             const lama = JSON.parse(localStorage.getItem('gemilang_hasil_terbitan_siswa') || '[]');
-            localStorage.setItem('gemilang_hasil_terbitan_siswa', JSON.stringify([recordTerbitan, ...lama.slice(0, 199)]));
+            localStorage.setItem('gemilang_hasil_terbitan_siswa', JSON.stringify([{ ...recordTerbitan, clientSubmitId }, ...lama.slice(0, 199)]));
           } catch {}
-          try {
-            addDoc(collection(db, 'gemilang_hasil_terbitan_siswa'), {
-              ...recordTerbitan,
-              createdAt: serverTimestamp(),
-            }).catch((err) => console.warn('[AmbisPracticePlayer] Gagal simpan hasil terbitan:', err));
-          } catch (eDb) {
-            console.warn('[AmbisPracticePlayer] Error inisiasi hasil terbitan:', eDb);
-          }
         }
+
+        const itemKirim = { clientSubmitId, recordTerbitan, recordTryoutSesi };
+        payloadSimpanTerakhirRef.current = itemKirim;
+        setStatusSimpanServer('saving');
+        setPesanErrorSimpan('');
+
+        kirimHasilKeFirestorePasti(db, itemKirim, 3).then((res) => {
+          if (res.ok) {
+            sudahSimpanTerbitanRef.current = true;
+            setStatusSimpanServer('saved');
+          } else {
+            setStatusSimpanServer('error');
+            setPesanErrorSimpan(res.error || 'Koneksi internet terputus');
+          }
+        });
       }
 
       setHasilFinal({
@@ -633,6 +656,53 @@ export default function AmbisPracticePlayer({
               <div style={st.statLabel}>Hadiah Pengalaman</div>
             </div>
           </div>
+
+          {/* BANNER KONFIRMASI SINKRONISASI SERVER (ANTI NILAI HILANG) */}
+          {statusSimpanServer !== 'idle' && (
+            <div style={{
+              marginBottom: 14,
+              padding: '10px 14px',
+              borderRadius: 12,
+              fontSize: 13,
+              fontWeight: 700,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 10,
+              background: statusSimpanServer === 'saved' ? '#ecfdf5' : statusSimpanServer === 'error' ? '#fef2f2' : '#eff6ff',
+              color: statusSimpanServer === 'saved' ? '#065f46' : statusSimpanServer === 'error' ? '#991b1b' : '#1e40af',
+              border: `1.5px solid ${statusSimpanServer === 'saved' ? '#a7f3d0' : statusSimpanServer === 'error' ? '#fecaca' : '#bfdbfe'}`,
+            }}>
+              <span>
+                {statusSimpanServer === 'saving' && '⏳ Sedang menyimpan nilai ke server Bimbel Gemilang — mohon jangan tutup halaman dulu...'}
+                {statusSimpanServer === 'saved' && '✅ Nilai resmi tersimpan di server & otomatis masuk ke laporan tentor!'}
+                {statusSimpanServer === 'error' && `⚠️ Koneksi terganggu (${pesanErrorSimpan || 'offline'}). Nilai aman di perangkat ini dan akan dikirim ulang otomatis.`}
+              </span>
+              {statusSimpanServer === 'error' && payloadSimpanTerakhirRef.current && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setStatusSimpanServer('saving');
+                    const res = await kirimHasilKeFirestorePasti(db, payloadSimpanTerakhirRef.current, 3);
+                    if (res.ok) {
+                      sudahSimpanTerbitanRef.current = true;
+                      setStatusSimpanServer('saved');
+                    } else {
+                      setStatusSimpanServer('error');
+                      setPesanErrorSimpan(res.error || 'Masih gagal terhubung');
+                    }
+                  }}
+                  style={{
+                    background: '#dc2626', color: '#fff', border: 'none', borderRadius: 8,
+                    padding: '6px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer',
+                  }}
+                >
+                  🔄 Kirim Ulang Sekarang
+                </button>
+              )}
+            </div>
+          )}
 
           {/* DOKUMEN CETAK LEMBAR GUNTING TEMPEL UNTUK BUKU BESAR */}
           <div style={{
@@ -813,6 +883,7 @@ export default function AmbisPracticePlayer({
             </button>
             <button
               type="button"
+              disabled={statusSimpanServer === 'saving'}
               onClick={() => {
                 if (typeof onSelesai === 'function') {
                   onSelesai({
@@ -821,13 +892,17 @@ export default function AmbisPracticePlayer({
                     totalSoal: hasilFinal.totalSoal || totalSoalAwal,
                     durasiDetik: hasilFinal.durasiDetik || 0,
                     soalSalahList: hasilFinal.kantungBedah?.length ? hasilFinal.kantungBedah : daftarBelumPaham,
-                    sudahTersimpanFirestore: sudahSimpanTerbitanRef.current,
+                    sudahTersimpanFirestore: statusSimpanServer === 'saved' || sudahSimpanTerbitanRef.current,
                   });
                 }
               }}
-              style={st.btnTuntas}
+              style={{
+                ...st.btnTuntas,
+                opacity: statusSimpanServer === 'saving' ? 0.6 : 1,
+                cursor: statusSimpanServer === 'saving' ? 'wait' : 'pointer',
+              }}
             >
-              <span>Kembali ke Katalog Subtes</span>
+              <span>{statusSimpanServer === 'saving' ? 'Menyimpan Nilai...' : 'Kembali ke Katalog Subtes'}</span>
               <ArrowRight size={16} />
             </button>
           </div>
