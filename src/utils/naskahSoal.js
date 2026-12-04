@@ -484,12 +484,22 @@ export function teksKeHtml(teks) {
     .replace(/[ \t]{2,}/g, ' ')
     .trim();
 
-  // 1. Amankan tag HTML yang sah & aman (tabel, bold, italic, list, br, dsb.)
+  // 1. Amankan tag HTML yang sah & aman (tabel, bold, italic, list, br, img aman, dsb.)
   // agar tidak rusak saat teks biasa di-escape
   const safeTags = [];
-  str = str.replace(/(<\/?(?:table|thead|tbody|tfoot|tr|th|td|b|strong|i|em|u|s|p|br|span|div|ul|ol|li)\b[^>]*>)/gi, (m) => {
+  str = str.replace(/(<\/?(?:table|thead|tbody|tfoot|tr|th|td|b|strong|i|em|u|s|p|br|span|div|ul|ol|li|img)\b[^>]*>)/gi, (m) => {
     let tag = m;
-    if (/^<table\b/i.test(tag)) {
+    if (/^<img\b/i.test(tag)) {
+      const srcMatch = tag.match(/\bsrc\s*=\s*["']([^"']+)["']/i);
+      const src = srcMatch ? srcMatch[1].trim() : '';
+      if (src && /^(\/|https?:\/\/|data:image\/)/i.test(src)) {
+        const altMatch = tag.match(/\balt\s*=\s*["']([^"']*)["']/i);
+        const alt = altMatch ? escapeHtml(altMatch[1]) : 'Gambar soal';
+        tag = `<img class="gbr" src="${escapeHtml(src)}" alt="${alt}" style="max-width:100%;max-height:55mm;height:auto;display:block;margin:6px auto;" />`;
+      } else {
+        return '';
+      }
+    } else if (/^<table\b/i.test(tag)) {
       tag = '<div class="nsk-tabel"><table style="width:100%;border-collapse:collapse;border:1px solid #000;margin:6px 0;font-size:10px;">';
     } else if (/^<\/table>/i.test(tag)) {
       tag = '</table></div>';

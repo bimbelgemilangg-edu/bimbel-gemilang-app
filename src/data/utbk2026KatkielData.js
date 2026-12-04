@@ -2307,7 +2307,10 @@ export const PAKET_RESMI_UTBK_2026_KATKIEL = {
           "id": "utbk26_pk_05",
           "nomor": 5,
           "mapel": "Pengetahuan Kuantitatif (PK)",
-          "teksSoal": "Perhatikan gambar kurva dan geometri juring lingkaran berikut:\n<div style=\"text-align: center; margin: 12px 0;\"><img src=\"/bank-soal/utbk-2026/images/katkiel_p96_img1.jpeg\" alt=\"Geometri dan Kurva Katkiel PK\" style=\"max-width: 280px; border-radius: 8px; border: 1px solid #cbd5e1;\" /></div>\nBerdasarkan gambar di atas, jika luas juring lingkaran berpusat di $O$ sebanding dengan panjang busurnya, berapakah perbandingan luas daerah juring terhadap luas lingkaran utuh?",
+          "teksSoal": "Perhatikan gambar kurva dan geometri juring lingkaran berikut:\nBerdasarkan gambar di atas, jika luas juring lingkaran berpusat di $O$ sebanding dengan panjang busurnya, berapakah perbandingan luas daerah juring terhadap luas lingkaran utuh?",
+          "gambarUrls": [
+            "/bank-soal/utbk-2026/images/katkiel_p96_img1.jpeg"
+          ],
           "opsiJawaban": [
             {
               "key": "A",
@@ -2367,7 +2370,10 @@ export const PAKET_RESMI_UTBK_2026_KATKIEL = {
           "id": "utbk26_pk_07",
           "nomor": 7,
           "mapel": "Pengetahuan Kuantitatif (PK)",
-          "teksSoal": "Perhatikan gambar bangun segitiga siku-siku berikut:\n<div style=\"text-align: center; margin: 12px 0;\"><img src=\"/bank-soal/utbk-2026/images/katkiel_p100_img1.jpeg\" alt=\"Segitiga dan Geometri Katkiel PK\" style=\"max-width: 260px; border-radius: 8px; border: 1px solid #cbd5e1;\" /></div>\nJika panjang sisi miring adalah 25 cm dan salah satu sisi tegaknya adalah 7 cm, berapakah keliling segitiga siku-siku tersebut?",
+          "teksSoal": "Perhatikan gambar bangun segitiga siku-siku berikut:\nJika panjang sisi miring adalah 25 cm dan salah satu sisi tegaknya adalah 7 cm, berapakah keliling segitiga siku-siku tersebut?",
+          "gambarUrls": [
+            "/bank-soal/utbk-2026/images/katkiel_p100_img1.jpeg"
+          ],
           "opsiJawaban": [
             {
               "key": "A",

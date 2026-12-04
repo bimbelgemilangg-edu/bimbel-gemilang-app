@@ -997,6 +997,23 @@ export function normalisasiButir(item, fallbackSubtes = 'PU', fallbackTopik = 'U
   if (item.bacaan_gambar) tambahGambarUnik(item.bacaan_gambar);
   if (item.bacaanGambar) tambahGambarUnik(item.bacaanGambar);
 
+  // Ekstraksi otomatis tag <img src="..."> yang mungkin terselip di teks soal/bacaan mentah (mis. dari Firestore lama)
+  const ekstrakImgDariTeks = (txt) => {
+    if (!txt || typeof txt !== 'string' || !/<img\b/i.test(txt)) return txt;
+    let cleaned = txt.replace(/<div[^>]*>\s*(<img\b[^>]*>)\s*<\/div>/gi, '$1');
+    cleaned = cleaned.replace(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*\/?>/gi, (_m, src) => {
+      if (src && (/^(\/|https?:\/\/|data:image\/)/i.test(src.trim()))) {
+        tambahGambarUnik(src.trim());
+      }
+      return '';
+    });
+    return cleaned.replace(/\n{3,}/g, '\n\n').trim();
+  };
+  ekstrakImgDariTeks(String(item.teksSoal || item.soal || item.pertanyaan || ''));
+  ekstrakImgDariTeks(String(typeof item.bacaan === 'string' ? item.bacaan : (item.bacaan?.teks || item.wacana || '')));
+  finalSoal = ekstrakImgDariTeks(finalSoal);
+  if (teksWacana) teksWacana = ekstrakImgDariTeks(teksWacana);
+
   const inferJenjang = () => {
     if (item.jenjang && String(item.jenjang).trim() && String(item.jenjang).trim() !== '(Belum diatur)') {
       const sj = String(item.jenjang).toUpperCase();
