@@ -1132,80 +1132,157 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
       // notasi kayak gitu. Sekarang diganti dropdown CUSTOM (bukan
       // `<select>` bawaan) yang dibangun dari div/button biasa -- itu BISA
       // nampilin hasil renderMath() dengan benar di setiap pilihannya.
+      const activeMatchIdx = openMatchingDropdown?.startsWith(`${question.id}-`)
+        ? Number(openMatchingDropdown.slice(`${question.id}-`.length))
+        : null;
+      const activePair = activeMatchIdx !== null && !Number.isNaN(activeMatchIdx) ? pairs[activeMatchIdx] : null;
+      const isDisabled = isSubmitted || hasExistingAnswer;
+
       return (
-        <div style={{ marginTop: 12, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-          <div>
-            {pairs.map((p, lIdx) => (
-              <div key={lIdx} style={{ padding: '8px 12px', background: '#f8fafc', borderRadius: 6, marginBottom: 6, fontSize: 12, minHeight: 36, display: 'flex', alignItems: 'center' }}>
-                {lIdx + 1}. {renderMath(p.left)}
+        <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {pairs.map((p, lIdx) => {
+            const ddKey = `${question.id}-${lIdx}`;
+            const isOpen = openMatchingDropdown === ddKey;
+            const selectedRight = rightShuffled.find(r => r.originalIndex === currentAnswers[lIdx]);
+            return (
+              <div key={lIdx} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, alignItems: 'stretch' }}>
+                <div style={{
+                  padding: '10px 12px', background: '#f8fafc', borderRadius: 8,
+                  border: '1px solid #e2e8f0', fontSize: 12, lineHeight: 1.45,
+                  display: 'flex', alignItems: 'center', color: '#1e293b', fontWeight: 500
+                }}>
+                  <span><b>{lIdx + 1}.</b> {renderMath(p.left)}</span>
+                </div>
+                <button
+                  type="button"
+                  disabled={isDisabled}
+                  onClick={() => !isDisabled && setOpenMatchingDropdown(isOpen ? null : ddKey)}
+                  style={{
+                    width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: 8,
+                    border: `1.5px solid ${isOpen ? '#7c3aed' : selectedRight ? '#8b5cf6' : '#cbd5e1'}`,
+                    fontSize: 12, lineHeight: 1.45,
+                    background: isDisabled ? '#f1f5f9' : selectedRight ? '#faf5ff' : 'white',
+                    cursor: isDisabled ? 'not-allowed' : 'pointer',
+                    display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8,
+                  }}
+                >
+                  <span style={{ color: selectedRight ? '#1e293b' : '#94a3b8', fontWeight: selectedRight ? 600 : 400 }}>
+                    {selectedRight ? renderMath(selectedRight.text) : '-- Pilih pasangan --'}
+                  </span>
+                  <span style={{ color: '#7c3aed', flexShrink: 0, fontSize: 11 }}>{isOpen ? '▲' : '▼'}</span>
+                </button>
               </div>
-            ))}
-          </div>
-          <div>
-            {pairs.map((p, lIdx) => {
-              const ddKey = `${question.id}-${lIdx}`;
-              const isOpen = openMatchingDropdown === ddKey;
-              const selectedRight = rightShuffled.find(r => r.originalIndex === currentAnswers[lIdx]);
-              const isDisabled = isSubmitted || hasExistingAnswer;
-              return (
-                <div key={lIdx} style={{ position: 'relative', marginBottom: 6 }}>
+            );
+          })}
+
+          {/* 🔥 MODAL PILIH PASANGAN (selalu di atas tombol bawah & tidak pernah terpotong di HP) */}
+          {activePair && !isDisabled && (
+            <div
+              onClick={() => setOpenMatchingDropdown(null)}
+              style={{
+                position: 'fixed', inset: 0, zIndex: 4500,
+                background: 'rgba(15,23,42,0.55)', backdropFilter: 'blur(3px)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
+              }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  background: 'white', borderRadius: 16, width: '100%', maxWidth: 460,
+                  maxHeight: '80vh', display: 'flex', flexDirection: 'column',
+                  boxShadow: '0 20px 50px rgba(0,0,0,0.25)', overflow: 'hidden',
+                }}
+              >
+                <div style={{
+                  padding: '14px 16px', borderBottom: '1px solid #e2e8f0',
+                  display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10,
+                  background: '#f8fafc',
+                }}>
+                  <div>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: '#7c3aed', marginBottom: 2 }}>
+                      PILIH PASANGAN UNTUK NO. {activeMatchIdx + 1}
+                    </div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#1e293b', lineHeight: 1.4 }}>
+                      {renderMath(activePair.left)}
+                    </div>
+                  </div>
                   <button
                     type="button"
-                    disabled={isDisabled}
-                    onClick={() => !isDisabled && setOpenMatchingDropdown(isOpen ? null : ddKey)}
+                    onClick={() => setOpenMatchingDropdown(null)}
                     style={{
-                      width: '100%', textAlign: 'left', padding: 8, borderRadius: 6,
-                      border: `1px solid ${isOpen ? '#8b5cf6' : '#e2e8f0'}`, fontSize: 12,
-                      background: isDisabled ? '#f1f5f9' : 'white', cursor: isDisabled ? 'not-allowed' : 'pointer',
-                      display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, minHeight: 36,
+                      background: '#e2e8f0', border: 'none', borderRadius: 8,
+                      padding: 6, cursor: 'pointer', color: '#475569', flexShrink: 0
                     }}
                   >
-                    <span style={{ color: selectedRight ? '#1e293b' : '#94a3b8' }}>
-                      {selectedRight ? renderMath(selectedRight.text) : '-- Pilih jodoh --'}
-                    </span>
-                    <span style={{ color: '#94a3b8', flexShrink: 0 }}>{isOpen ? '▲' : '▼'}</span>
+                    <X size={16} />
                   </button>
-                  {isOpen && (
-                    <div style={{
-                      position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 30,
-                      background: 'white', border: '1px solid #e2e8f0', borderRadius: 6,
-                      marginTop: 2, boxShadow: '0 8px 20px rgba(0,0,0,0.12)', maxHeight: 220, overflowY: 'auto',
-                    }}>
-                      <div
+                </div>
+
+                <div style={{ padding: 12, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {rightShuffled.map((r, rIdx) => {
+                    const isPickedHere = currentAnswers[activeMatchIdx] === r.originalIndex;
+                    const usedByOther = Object.entries(currentAnswers).find(
+                      ([k, v]) => Number(k) !== activeMatchIdx && v === r.originalIndex
+                    );
+                    return (
+                      <button
+                        key={rIdx}
+                        type="button"
                         onClick={() => {
-                          const next = { ...currentAnswers };
-                          delete next[lIdx];
-                          setAnswers(prev => ({ ...prev, [question.id]: next }));
+                          setAnswers(prev => ({
+                            ...prev,
+                            [question.id]: { ...(prev[question.id] || {}), [activeMatchIdx]: r.originalIndex }
+                          }));
                           setOpenMatchingDropdown(null);
                         }}
-                        style={{ padding: '8px 10px', fontSize: 12, color: '#94a3b8', cursor: 'pointer', borderBottom: '1px solid #f1f5f9' }}
+                        style={{
+                          width: '100%', textAlign: 'left', padding: '12px 14px', borderRadius: 10,
+                          border: isPickedHere ? '2px solid #7c3aed' : '1px solid #e2e8f0',
+                          background: isPickedHere ? '#f3e8ff' : 'white',
+                          cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
+                          fontSize: 13, color: '#1e293b', lineHeight: 1.45,
+                        }}
                       >
-                        -- Pilih jodoh --
-                      </div>
-                      {rightShuffled.map((r, rIdx) => (
-                        <div
-                          key={rIdx}
-                          onClick={() => {
-                            const next = { ...currentAnswers, [lIdx]: r.originalIndex };
-                            setAnswers(prev => ({ ...prev, [question.id]: next }));
-                            setOpenMatchingDropdown(null);
-                          }}
-                          style={{
-                            padding: '8px 10px', fontSize: 12, cursor: 'pointer',
-                            background: currentAnswers[lIdx] === r.originalIndex ? '#f5f3ff' : 'white',
-                          }}
-                          onMouseEnter={(e) => { e.currentTarget.style.background = '#faf5ff'; }}
-                          onMouseLeave={(e) => { e.currentTarget.style.background = currentAnswers[lIdx] === r.originalIndex ? '#f5f3ff' : 'white'; }}
-                        >
+                        <span style={{ flex: 1, fontWeight: isPickedHere ? 700 : 500 }}>
                           {renderMath(r.text)}
-                        </div>
-                      ))}
-                    </div>
+                        </span>
+                        {isPickedHere && <CheckCircle size={16} color="#7c3aed" style={{ flexShrink: 0 }} />}
+                        {!isPickedHere && usedByOther && (
+                          <span style={{
+                            fontSize: 10, fontWeight: 700, color: '#64748b',
+                            background: '#f1f5f9', padding: '2px 7px', borderRadius: 999, flexShrink: 0
+                          }}>
+                            Dipakai no. {Number(usedByOther[0]) + 1}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+
+                  {currentAnswers[activeMatchIdx] !== undefined && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAnswers(prev => {
+                          const next = { ...(prev[question.id] || {}) };
+                          delete next[activeMatchIdx];
+                          return { ...prev, [question.id]: next };
+                        });
+                        setOpenMatchingDropdown(null);
+                      }}
+                      style={{
+                        marginTop: 4, width: '100%', padding: '10px', borderRadius: 8,
+                        border: '1px dashed #cbd5e1', background: '#f8fafc',
+                        color: '#64748b', fontSize: 12, fontWeight: 600, cursor: 'pointer',
+                      }}
+                    >
+                      Kosongkan pilihan ini
+                    </button>
                   )}
                 </div>
-              );
-            })}
-          </div>
+              </div>
+            </div>
+          )}
         </div>
       );
     }
@@ -2647,7 +2724,7 @@ const styles = {
     padding: '16px',
     minHeight: '100vh',
     background: '#f8fafc',
-    paddingBottom: 110, // 🔥 ruang lega buat bottom nav di HP/laptop
+    paddingBottom: 120, // 🔥 ruang lega buat bottom nav di HP/laptop (portrait & landscape)
   },
 
   loadingContainer: {
