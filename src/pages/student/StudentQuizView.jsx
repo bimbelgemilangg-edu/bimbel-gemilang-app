@@ -273,6 +273,20 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
     setSubmitError('');
   }, [modulId]);
 
+  // 🔥 Sembunyikan BottomNavSiswa (Beranda/TryOut/Modul/Jadwal/Absensi) di HP
+  // selama kuis sedang aktif dikerjakan — termasuk saat kuis dibuka inline dari
+  // halaman /siswa/modul — supaya tombol "Soal Selanjutnya" & "Kirim Jawaban"
+  // TIDAK PERNAH ketutup bar menu bawah HP.
+  useEffect(() => {
+    const shouldHide = Boolean(quizStarted && !hasExistingAnswer);
+    window.__gemilangHideBottomNav = shouldHide;
+    window.dispatchEvent(new CustomEvent('gemilang-toggle-bottom-nav', { detail: shouldHide }));
+    return () => {
+      window.__gemilangHideBottomNav = false;
+      window.dispatchEvent(new CustomEvent('gemilang-toggle-bottom-nav', { detail: false }));
+    };
+  }, [quizStarted, hasExistingAnswer]);
+
   const quizDraftKey = modulId && studentInfo.nim ? `quiz_draft_${modulId}_${studentInfo.nim}` : null;
   const pendingSubmitKey = modulId && studentInfo.nim ? `quiz_pending_submit_${modulId}_${studentInfo.nim}` : null;
 
@@ -2312,6 +2326,31 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
             <div style={styles.qlFooterInfo}>
               {getAnsweredCount()} dari {questions.length} soal terjawab
             </div>
+            <button
+              type="button"
+              disabled={isSubmitted}
+              onClick={() => { setShowQuestionList(false); setShowConfirm(true); }}
+              style={{
+                marginTop: 12,
+                width: '100%',
+                padding: '12px 16px',
+                borderRadius: 10,
+                border: 'none',
+                background: 'linear-gradient(135deg, #10b981, #059669)',
+                color: 'white',
+                fontWeight: 800,
+                fontSize: 13,
+                cursor: isSubmitted ? 'wait' : 'pointer',
+                opacity: isSubmitted ? 0.65 : 1,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                boxShadow: '0 4px 12px rgba(16,185,129,0.3)'
+              }}
+            >
+              <Send size={15} /> {isSubmitted ? 'Menyimpan...' : 'Kirim Jawaban Sekarang'}
+            </button>
           </div>
         </div>
       )}
@@ -2474,7 +2513,7 @@ const styles = {
     padding: '16px',
     minHeight: '100vh',
     background: '#f8fafc',
-    paddingBottom: 90, // 🔥 ruang buat bottom nav supaya gak numpuk di soal terakhir
+    paddingBottom: 110, // 🔥 ruang lega buat bottom nav di HP/laptop
   },
 
   loadingContainer: {
@@ -2756,12 +2795,12 @@ const styles = {
     bottom: 0, left: 0, right: 0,
     background: 'white',
     borderTop: '1px solid #e2e8f0',
-    padding: '12px 16px',
+    padding: '12px 16px calc(12px + env(safe-area-inset-bottom, 0px))',
     display: 'flex',
     gap: 10,
     justifyContent: 'space-between',
-    zIndex: 100,
-    boxShadow: '0 -4px 16px rgba(0,0,0,0.05)',
+    zIndex: 2500, // 🔥 selalu di atas BottomNavSiswa (1200) supaya Kirim Jawaban tidak pernah ketutup
+    boxShadow: '0 -4px 16px rgba(0,0,0,0.08)',
   },
   btnPrev: (disabled) => ({
     padding: '12px 18px',

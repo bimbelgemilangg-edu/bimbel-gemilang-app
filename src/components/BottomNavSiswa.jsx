@@ -20,19 +20,25 @@ const IKON = { Home, Rocket, GraduationCap, Calendar, UserCheck, Camera };
 
 export default function BottomNavSiswa() {
   const [mobile, setMobile] = useState(() => (typeof window === 'undefined' ? false : window.innerWidth <= 820));
+  const [hiddenByQuiz, setHiddenByQuiz] = useState(() => (typeof window === 'undefined' ? false : Boolean(window.__gemilangHideBottomNav)));
   useEffect(() => {
     const h = () => setMobile(window.innerWidth <= 820);
+    const onToggle = (e) => setHiddenByQuiz(Boolean(e?.detail ?? window.__gemilangHideBottomNav));
     window.addEventListener('resize', h);
-    return () => window.removeEventListener('resize', h);
+    window.addEventListener('gemilang-toggle-bottom-nav', onToggle);
+    return () => {
+      window.removeEventListener('resize', h);
+      window.removeEventListener('gemilang-toggle-bottom-nav', onToggle);
+    };
   }, []);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const aktif = menuAktifBawah(pathname);
   if (!mobile) return null;
-  // 📵 Saat siswa sedang mengerjakan (try out/kuis/latihan harian) bar
-  // ini disembunyikan total -- kalau tidak, ia menutupi opsi jawaban,
-  // tombol Kirim, bahkan bar submit kuis (zIndex 100 < 1200).
-  if (navBawahSembunyiDiRute(pathname)) return null;
+  // 📵 Saat siswa sedang mengerjakan (try out/kuis/latihan harian — termasuk
+  // kuis yang dibuka inline di dalam /siswa/modul) bar ini disembunyikan total
+  // agar TIDAK PERNAH menutupi tombol "Soal Selanjutnya" & "Kirim Jawaban".
+  if (hiddenByQuiz || navBawahSembunyiDiRute(pathname)) return null;
   return (
     <>
       {/* spacer agar konten tidak tertutup bar */}
