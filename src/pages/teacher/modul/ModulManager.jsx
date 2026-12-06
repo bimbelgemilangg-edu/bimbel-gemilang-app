@@ -18,33 +18,89 @@ import {
   Rocket, Gift, BookMarked, FileQuestion
 } from 'lucide-react';
 
+const getDocUpdatedMillis = (item) => {
+  const ts = item?.updatedAt || item?.createdAt;
+  if (!ts) return item?.updatedAtMs || 0;
+  if (typeof ts?.toMillis === 'function') return ts.toMillis();
+  if (typeof ts?.toDate === 'function') return ts.toDate().getTime();
+  if (typeof ts?.seconds === 'number') return ts.seconds * 1000;
+  const parsed = new Date(ts).getTime();
+  return Number.isNaN(parsed) ? 0 : parsed;
+};
+
+const ringkasItemUntukCache = (it) => ({
+  id: it.id,
+  title: it.title || '',
+  subject: it.subject || '',
+  kodeMapel: it.kodeMapel || '',
+  description: it.description || '',
+  type: it.type || '',
+  status: it.status || 'aktif',
+  targetKelas: it.targetKelas || 'Semua',
+  targetKategori: it.targetKategori || 'Semua',
+  targetRombel: it.targetRombel || '',
+  guruId: it.guruId || '',
+  createdBy: it.createdBy || '',
+  authorName: it.authorName || '',
+  minggu: it.minggu || '',
+  tahunAjaran: it.tahunAjaran || '',
+  parentModulId: it.parentModulId || '',
+  totalQuestions: it.totalQuestions || it.quizData?.length || it.quizDataCount || 0,
+  quizDataCount: it.quizData?.length ?? it.quizDataCount ?? it.totalQuestions ?? 0,
+  blocksCount: it.blocks?.length ?? it.blocksCount ?? 0,
+  hasQuizInside: Boolean(it.hasQuizInside || it.blocks?.some(b => b.type === 'quiz' && b.quizId)),
+  updatedAtMs: getDocUpdatedMillis(it),
+});
+
+const readSavedTeacherSync = () => {
+  try {
+    return JSON.parse(localStorage.getItem('teacherData') || '{}');
+  } catch (_e) {
+    return {};
+  }
+};
+
 const ModulManager = () => {
   const navigate = useNavigate();
-  
+  const isAdminUser =
+    localStorage.getItem('isLoggedIn') === 'true' ||
+    localStorage.getItem('isOwnerLoggedIn') === 'true';
+
+  const initialTeacher = useMemo(() => readSavedTeacherSync(), []);
+  const initialGuruId = initialTeacher.guruId || initialTeacher.id || '';
+  const cacheStorageKey = `modul_manager_cache_v1_${isAdminUser ? 'admin' : (initialGuruId || 'guest')}`;
+
+  const readCachedItems = () => {
+    try {
+      const raw = sessionStorage.getItem(cacheStorageKey);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_e) {
+      return [];
+    }
+  };
+
   // ===== STATES =====
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [items, setItems] = useState(() => readCachedItems());
+  const [loading, setLoading] = useState(() => readCachedItems().length === 0);
+  const [syncing, setSyncing] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [activeTab, setActiveTab] = useState('semua');
   const [filterKelas, setFilterKelas] = useState("Semua");
   const [filterMapel, setFilterMapel] = useState("Semua");
   const [filterStatus, setFilterStatus] = useState("Semua");
-  const isAdminUser =
-    localStorage.getItem('isLoggedIn') === 'true' ||
-    localStorage.getItem('isOwnerLoggedIn') === 'true';
 
   const [filterGuru, setFilterGuru] = useState(isAdminUser ? "semua" : "saya");
   const [_isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const [viewMode, setViewMode] = useState('grid');
-  const [availableClasses, setAvailableClasses] = useState([]);
-  const [availableSubjects, setAvailableSubjects] = useState([]);
   const [showFilters, setShowFilters] = useState(false);
-  const [lastDoc, setLastDoc] = useState(null);
+  const [_lastDoc, setLastDoc] = useState(null);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [guruData, setGuruData] = useState(null);
-  const [guruId, setGuruId] = useState('');
+  const [guruData, setGuruData] = useState(() => (initialTeacher?.nama ? initialTeacher : null));
+  const [guruId, setGuruId] = useState(initialGuruId);
   // 🔥 BARU: daftar KODE MAPEL yang beneran didaftarkan buat guru yang
   // lagi login (bisa lebih dari satu, dipisah koma di data guru -- sama
   // persis pola yang dipakai ManageMateri.jsx/ManageQuiz.jsx). Dipakai
@@ -138,154 +194,94 @@ const ModulManager = () => {
     getGuru();
   }, []);
 
-  // ===== FETCH DATA =====
-  const fetchFilterOptions = useCallback(async () => {
-    try {
-      // Kelas dari siswa
-      const siswaSnap = await getDocs(collection(db, "students"));
-      const kelasSet = new Set();
-      siswaSnap.forEach(doc => {
-        const kelas = doc.data().kelasSekolah;
-        if (kelas) kelasSet.add(kelas);
-      });
-      setAvailableClasses(['Semua', ...Array.from(kelasSet).sort((a, b) => {
-        const numA = parseInt(a);
-        const numB = parseInt(b);
-        if (!isNaN(numA) && !isNaN(numB)) return numA - numB;
-        return a.localeCompare(b);
-      })]);
-
-      // Mapel dari modul
-      const modulSnap = await getDocs(collection(db, COLLECTION_NAME));
-      const mapelSet = new Set();
-      modulSnap.forEach(doc => {
-        const mapel = doc.data().subject;
-        if (mapel && mapel !== "Tugas") mapelSet.add(mapel);
-        // 🔥 BARU: dokumen TANPA field subject sama sekali (data lama/
-        // rusak) tetap dimunculin sebagai opsi filter -- pakai label
-        // TANPA_MAPEL_LABEL yang jelas ini BUKAN mapel sah, supaya guru
-        // bisa nemuin & benerin dokumen-dokumen bermasalah ini lewat UI,
-        // bukan tersembunyi begitu saja dari filter.
-        if (!mapel) mapelSet.add(TANPA_MAPEL_LABEL);
-      });
-      setAvailableSubjects(['Semua', ...Array.from(mapelSet).sort()]);
-    } catch (error) {
-      console.error("Error fetching filter options:", error);
-    }
-  }, []);
-
-  // 🔥 Helper terpusat: dokumen kuis yang cuma nempel/embedded di sebuah
-  // materi (punya parentModulId) BUKAN item berdiri sendiri -- dia bagian
-  // dari modul induknya, diedit lewat editor materi itu (buka modulnya,
-  // baru edit kuisnya dari dalam sana), bukan muncul dobel di listing utama
-  // ini sebagai kartu terpisah. Dipakai di SEMUA jalur pengambilan data
-  // (fetchItems maupun onSnapshot) supaya konsisten.
+  // ===== HELPER EMBEDDED QUIZ & SORT =====
   const stripEmbeddedQuizzes = (docsArr) => docsArr.filter(it => !it.parentModulId);
+  const sortTerbaru = (arr) => [...arr].sort((a, b) => getDocUpdatedMillis(b) - getDocUpdatedMillis(a));
 
-  const fetchItems = useCallback(async (isLoadMore = false) => {
-    if (!isLoadMore) {
-      setLoading(true);
-      setLastDoc(null);
-      setHasMore(false);
-    } else {
-      setLoadingMore(true);
+  const simpanCacheRingkas = useCallback((arr) => {
+    try {
+      sessionStorage.setItem(cacheStorageKey, JSON.stringify(arr.slice(0, 120).map(ringkasItemUntukCache)));
+    } catch (_e) { /* kuota penuh, abaikan */ }
+  }, [cacheStorageKey]);
+
+  // Query cepat & bebas composite-index error:
+  // - Tentor non-admin: hanya unduh dokumen miliknya (where guruId == guruId) -> 10x lebih cepat!
+  // - Admin/Owner: unduh seluruh koleksi bimbel_modul diurutkan terbaru.
+  const buildScopedQuery = useCallback(() => {
+    if (!isAdminUser && guruId) {
+      return query(collection(db, COLLECTION_NAME), where("guruId", "==", guruId));
+    }
+    return query(collection(db, COLLECTION_NAME), orderBy("updatedAt", "desc"));
+  }, [isAdminUser, guruId]);
+
+  const fetchItems = useCallback(async () => {
+    if (!isAdminUser && !guruId) {
+      setItems([]);
+      setLoading(false);
+      setSyncing(false);
+      setRefreshing(false);
+      return;
     }
 
+    setSyncing(true);
     try {
-      // 🔒 ISOLASI PANEL TENTOR: tentor hanya boleh melihat ruang & upload miliknya sendiri
-      if (!isAdminUser && !guruId) {
-        setItems([]);
-        setLoading(false);
-        return;
-      }
-
-      let qConstraints = [orderBy("updatedAt", "desc")];
-      
-      // 🔥 FILTER BERDASARKAN GURU ID (wajib aktif untuk semua tentor non-admin)
-      if ((!isAdminUser || filterGuru === 'saya') && guruId) {
-        qConstraints.push(where("guruId", "==", guruId));
-      }
-      
-      // 🔥 FIX BUG PENTING: kondisi ini sebelumnya kebalik (`!isLoadMore &&
-      // lastDoc`) -- artinya `startAfter` cuma ditambahkan saat BUKAN "muat
-      // lebih banyak", padahal harusnya PERSIS sebaliknya: `startAfter`
-      // harus dipasang KETIKA guru mengklik "Muat Lebih Banyak" (isLoadMore
-      // true), supaya query lanjut dari batas terakhir, bukan mengulang
-      // dari halaman pertama setiap kali diklik.
-      if (isLoadMore && lastDoc) qConstraints.push(startAfter(lastDoc));
-      qConstraints.push(limit(PAGE_SIZE));
-      
-      const q = query(collection(db, COLLECTION_NAME), ...qConstraints);
-      const snapshot = await getDocs(q);
-      const newItems = stripEmbeddedQuizzes(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
-      
-      if (isLoadMore) {
-        // 🔥 Cegah duplikasi kartu kalau ada overlap id (mis. dokumen yang
-        // baru saja di-update sehingga "updatedAt"-nya bergeser di antara
-        // dua pemuatan halaman).
-        setItems(prev => {
-          const existingIds = new Set(prev.map(p => p.id));
-          return [...prev, ...newItems.filter(it => !existingIds.has(it.id))];
-        });
-      } else {
-        setItems(newItems);
-      }
-      
-      setLastDoc(snapshot.docs[snapshot.docs.length - 1] || null);
-      setHasMore(snapshot.docs.length === PAGE_SIZE);
+      const snapshot = await getDocs(buildScopedQuery());
+      const freshItems = sortTerbaru(stripEmbeddedQuizzes(snapshot.docs.map(d => ({ id: d.id, ...d.data() }))));
+      setItems(freshItems);
+      simpanCacheRingkas(freshItems);
+      setHasMore(false);
     } catch (error) {
       console.error("Error fetching items:", error);
-      // Fallback: ambil semua
-      const snapshot = await getDocs(collection(db, COLLECTION_NAME));
-      const allItems = stripEmbeddedQuizzes(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
-      setItems(allItems);
+      try {
+        const snapshot = await getDocs(collection(db, COLLECTION_NAME));
+        const allItems = sortTerbaru(stripEmbeddedQuizzes(snapshot.docs.map(d => ({ id: d.id, ...d.data() }))));
+        setItems(allItems);
+        simpanCacheRingkas(allItems);
+      } catch (_e2) { /* abaikan */ }
       setHasMore(false);
-    }
-    setLoading(false);
-    setLoadingMore(false);
-    setRefreshing(false);
-  }, [lastDoc, filterGuru, guruId]);
-
-  // ===== REAL-TIME LISTENER =====
-  useEffect(() => {
-    const q = query(
-      collection(db, COLLECTION_NAME),
-      orderBy("updatedAt", "desc")
-    );
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      // 🔥 FIX BUG UTAMA ("tampilan card berantakan"): listener real-time ini
-      // SEBELUMNYA menampilkan SEMUA dokumen apa adanya, TANPA memfilter
-      // dokumen kuis yang cuma nempel/embedded di sebuah modul materi
-      // (yang punya `parentModulId`). Karena listener ini yang jadi sumber
-      // data UTAMA (langsung jalan begitu halaman dibuka, sebelum fetchItems
-      // sempat dipanggil), akibatnya kuis-kuis yang sudah "bersembunyi rapi"
-      // di dalam modul induknya tetap muncul lagi sebagai kartu-kartu
-      // terpisah yang membingungkan -- persis keluhan "card berantakan".
-      // Sekarang filter yang sama (`stripEmbeddedQuizzes`) dipakai di sini
-      // juga, supaya listing selalu konsisten: modul tampil sebagai Modul,
-      // kuis yang sudah sepaket dengan modul TIDAK tampil sebagai kartu
-      // terpisah lagi (edit dari dalam modulnya), dan cuma kuis yang
-      // BENERAN mandiri (dipublish sendiri, bukan ditautkan ke modul) yang
-      // muncul sebagai kartu Kuis.
-      const data = stripEmbeddedQuizzes(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
-      setItems(data);
+    } finally {
       setLoading(false);
-      // Listener ini mengambil SELURUH koleksi tanpa batas halaman, jadi
-      // secara efektif sudah "memuat semua" -- tombol "Muat Lebih Banyak"
-      // tidak relevan lagi selama listener ini aktif.
+      setLoadingMore(false);
+      setRefreshing(false);
+      setSyncing(false);
+    }
+  }, [isAdminUser, guruId, buildScopedQuery, simpanCacheRingkas]);
+
+  // ===== REAL-TIME LISTENER (CEPAT & TERISOLASI PER TENTOR) =====
+  useEffect(() => {
+    if (!isAdminUser && !guruId) {
+      setLoading(false);
+      setSyncing(false);
+      return;
+    }
+
+    setSyncing(true);
+    // Pengaman: jangan pernah macet di layar skeleton lebih dari 7 detik
+    const safetyTimer = setTimeout(() => {
+      setLoading(false);
+      setSyncing(false);
+    }, 7000);
+
+    const unsubscribe = onSnapshot(buildScopedQuery(), (snapshot) => {
+      clearTimeout(safetyTimer);
+      const data = sortTerbaru(stripEmbeddedQuizzes(snapshot.docs.map(d => ({ id: d.id, ...d.data() }))));
+      setItems(data);
+      simpanCacheRingkas(data);
+      setLoading(false);
+      setSyncing(false);
+      setRefreshing(false);
       setHasMore(false);
     }, (error) => {
+      clearTimeout(safetyTimer);
       console.error("Real-time error:", error);
       fetchItems();
     });
-    
-    return () => unsubscribe();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
-  useEffect(() => {
-    fetchFilterOptions();
-  }, [fetchFilterOptions]);
+    return () => {
+      clearTimeout(safetyTimer);
+      unsubscribe();
+    };
+  }, [isAdminUser, guruId, buildScopedQuery, simpanCacheRingkas, fetchItems]);
 
   // ===== HANDLERS =====
   const handleDelete = async (e, id) => {
@@ -327,7 +323,7 @@ const ModulManager = () => {
 
   const getTypeInfo = (item) => {
     // 🔥 CEK APAKAH ADA QUIZ DI DALAM MODUL
-    const hasQuizData = item.quizData?.length > 0;
+    const hasQuizData = (item.quizData?.length ?? item.quizDataCount ?? item.totalQuestions ?? 0) > 0;
     
     if (item.type === 'kuis_mandiri') {
       return { 
@@ -356,7 +352,7 @@ const ModulManager = () => {
     // jadi tidak bisa lagi masuk ke editor materi untuk modul itu (link Edit
     // selalu ngarah ke editor kuis). Sekarang `blocks` (konten materi asli)
     // SELALU diprioritaskan sebagai penentu utama "Modul", apapun sisa data lain.
-    if (item.blocks?.length > 0) {
+    if ((item.blocks?.length ?? item.blocksCount ?? 0) > 0) {
       return { 
         label: 'Modul', 
         icon: <BookOpen size={12} />, 
@@ -414,19 +410,13 @@ const ModulManager = () => {
     // Tab filter
     if (activeTab === 'modul') {
       filtered = filtered.filter(item => 
-        !item.type || (item.blocks?.length > 0 && item.type !== 'kuis_mandiri' && item.type !== 'assignment')
+        !item.type || (((item.blocks?.length ?? item.blocksCount ?? 0) > 0) && item.type !== 'kuis_mandiri' && item.type !== 'assignment')
       );
     } else if (activeTab === 'tugas') {
       filtered = filtered.filter(item => item.type === 'assignment');
     } else if (activeTab === 'kuis') {
-      // 🔥 Tab "Kuis" cuma buat kuis yang BENERAN mandiri (dipublish sendiri
-      // dengan tujuan tertentu), BUKAN kuis yang sudah sepaket di dalam
-      // sebuah modul -- itu urusannya tab "Modul" (buka modulnya, edit
-      // kuisnya dari dalam sana). Sebelumnya kondisi ini juga mengikutkan
-      // `item.blocks?.some(b => b.type==='quiz' ...)`, yang bikin SEBUAH
-      // MODUL ikut muncul dobel di tab Kuis maupun tab Modul sekaligus.
       filtered = filtered.filter(item => 
-        item.type === 'kuis_mandiri' || (item.quizData?.length > 0 && !(item.blocks?.length > 0))
+        item.type === 'kuis_mandiri' || (((item.quizData?.length ?? item.quizDataCount ?? item.totalQuestions ?? 0) > 0) && !((item.blocks?.length ?? item.blocksCount ?? 0) > 0))
       );
     }
     
@@ -472,20 +462,41 @@ const ModulManager = () => {
     setActiveTab('semua');
   };
 
-  // 🔒 Hitung statistik tab sesuai hak ruang tentor (tentor hanya melihat angka miliknya sendiri)
+  // 🔒 Hitung statistik tab & opsi filter langsung dari data yang sudah dimuat (0ms, tanpa query tambahan)
   const scopedItems = useMemo(() => {
     if (isAdminUser) return items;
     if (!guruId) return [];
     return items.filter(i => i.guruId === guruId || i.createdBy === guruData?.nama);
   }, [items, isAdminUser, guruId, guruData]);
 
+  const availableClasses = useMemo(() => {
+    const kelasSet = new Set();
+    scopedItems.forEach((it) => {
+      if (it.targetKelas && it.targetKelas !== 'Semua') kelasSet.add(it.targetKelas);
+    });
+    return ['Semua', ...Array.from(kelasSet).sort((a, b) => {
+      const numA = parseInt(a, 10);
+      const numB = parseInt(b, 10);
+      if (!Number.isNaN(numA) && !Number.isNaN(numB)) return numA - numB;
+      return a.localeCompare(b);
+    })];
+  }, [scopedItems]);
+
+  const availableSubjects = useMemo(() => {
+    const mapelSet = new Set();
+    scopedItems.forEach((it) => {
+      const mapel = it.subject;
+      if (mapel && mapel !== 'Tugas') mapelSet.add(mapel);
+      if (!mapel) mapelSet.add(TANPA_MAPEL_LABEL);
+    });
+    return ['Semua', ...Array.from(mapelSet).sort()];
+  }, [scopedItems]);
+
   const stats = useMemo(() => ({
     total: scopedItems.length,
-    modul: scopedItems.filter(i => !i.type || (i.blocks?.length > 0 && i.type !== 'kuis_mandiri' && i.type !== 'assignment')).length,
+    modul: scopedItems.filter(i => !i.type || (((i.blocks?.length ?? i.blocksCount ?? 0) > 0) && i.type !== 'kuis_mandiri' && i.type !== 'assignment')).length,
     tugas: scopedItems.filter(i => i.type === 'assignment').length,
-    // 🔥 Konsisten dengan filter tab "Kuis" di atas: cuma hitung kuis yang
-    // BENERAN berdiri sendiri, bukan yang sudah sepaket di dalam modul.
-    kuis: scopedItems.filter(i => i.type === 'kuis_mandiri' || (i.quizData?.length > 0 && !(i.blocks?.length > 0))).length,
+    kuis: scopedItems.filter(i => i.type === 'kuis_mandiri' || (((i.quizData?.length ?? i.quizDataCount ?? i.totalQuestions ?? 0) > 0) && !((i.blocks?.length ?? i.blocksCount ?? 0) > 0))).length,
     milikSaya: scopedItems.length,
   }), [scopedItems]);
 
@@ -529,21 +540,23 @@ const ModulManager = () => {
   if (loading && items.length === 0) {
     return (
       <div style={styles.container}>
-        <style>{`@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }`}</style>
+        <style>{`
+          @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+          @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+          .spin { animation: spin 0.8s linear infinite; }
+        `}</style>
         <div style={styles.header}>
           <div style={styles.headerLeft}>
-            <div style={{ width: 48, height: 48, borderRadius: 14, background: '#e2e8f0' }}></div>
+            <div style={styles.headerIcon}>
+              <BookOpen size={22} color="white" />
+            </div>
             <div>
-              <div style={{ width: 180, height: 24, background: '#e2e8f0', borderRadius: 6, marginBottom: 4 }}></div>
-              <div style={{ width: 120, height: 14, background: '#e2e8f0', borderRadius: 4 }}></div>
+              <h2 style={styles.pageTitle}>Latihan & Kuis Kelas</h2>
+              <p style={{ ...styles.pageSubtitle, display: 'inline-flex', alignItems: 'center', gap: 6, color: '#4f46e5', fontWeight: 600 }}>
+                <Loader2 size={13} className="spin" /> Menyelaraskan data kuis & modul Anda...
+              </p>
             </div>
           </div>
-          <div style={{ width: 140, height: 40, background: '#e2e8f0', borderRadius: 10 }}></div>
-        </div>
-        <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
-          {[...Array(4)].map((_, i) => (
-            <div key={i} style={{ width: 100, height: 36, background: '#e2e8f0', borderRadius: 20 }}></div>
-          ))}
         </div>
         <div style={styles.gridContainer}>
           {[...Array(6)].map((_, i) => <SkeletonCard key={i} />)}
@@ -589,6 +602,15 @@ const ModulManager = () => {
             <p style={styles.pageSubtitle}>
               Susun kuis dari kisi-kisi Bank Soal, targetkan ke rombel jadwal admin & pantau siswa
               {guruId && <span style={styles.guruIdBadge}> <Hash size={10} /> {guruId}</span>}
+              {syncing && (
+                <span style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 8,
+                  padding: '2px 8px', borderRadius: 999, background: '#eef2ff', color: '#4f46e5',
+                  fontSize: 10, fontWeight: 700
+                }}>
+                  <Loader2 size={10} className="spin" /> Menyelaraskan...
+                </span>
+              )}
             </p>
           </div>
         </div>
@@ -772,7 +794,7 @@ const ModulManager = () => {
               const canEdit = canEditContent(item);
               const canDelete = canDeleteContent(item, isMine);
               const isDeleting = deletingId === item.id;
-              const hasQuizInside = item.blocks?.some(b => b.type === 'quiz' && b.quizId);
+              const hasQuizInside = Boolean(item.hasQuizInside || item.blocks?.some(b => b.type === 'quiz' && b.quizId));
               
               const CardComponent = () => (
                 <div 
@@ -864,11 +886,11 @@ const ModulManager = () => {
                   {/* Meta */}
                   <div style={styles.cardMeta}>
                     {typeInfo.label === 'Kuis' ? (
-                      <span><FileQuestion size={10} /> {item.quizData?.length || 0} soal</span>
+                      <span><FileQuestion size={10} /> {item.quizData?.length ?? item.totalQuestions ?? item.quizDataCount ?? 0} soal</span>
                     ) : typeInfo.label === 'Tugas' ? (
                       <span><Clock size={10} /> {item.deadlineTugas ? new Date(item.deadlineTugas).toLocaleDateString('id-ID') : 'Tanpa deadline'}</span>
                     ) : (
-                      <span><FileText size={10} /> {(item.blocks || []).length} konten</span>
+                      <span><FileText size={10} /> {item.blocks?.length ?? item.blocksCount ?? 0} konten</span>
                     )}
                     <span><Users size={10} /> {item.targetKategori || 'Reguler'}</span>
                     {item.mingguKe && <span>📅 Mg {item.mingguKe}</span>}
