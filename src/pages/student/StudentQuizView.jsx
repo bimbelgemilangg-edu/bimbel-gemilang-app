@@ -54,6 +54,28 @@ const normalizeShortAnswer = (s) =>
     .replace(/\s+/g, ' ')
     .trim();
 
+const isQuestionAnswered = (q, ans) => {
+  if (!q || ans === undefined || ans === null) return false;
+  if (q.type === 'multiselect') return Array.isArray(ans) && ans.length > 0;
+  if (q.type === 'shortanswer') return typeof ans === 'string' && ans.trim().length > 0;
+  if (q.type === 'truefalse' || q.type === 'reading' || q.type === 'matching') {
+    return typeof ans === 'object' && Object.keys(ans).length > 0;
+  }
+  if (q.type === 'causeeffect') {
+    return typeof ans === 'object' && (ans.cause !== undefined || ans.effect !== undefined);
+  }
+  return typeof ans === 'number' && !Number.isNaN(ans);
+};
+
+const getSubmittedMillis = (ts) => {
+  if (!ts) return 0;
+  if (typeof ts?.toMillis === 'function') return ts.toMillis();
+  if (typeof ts?.toDate === 'function') return ts.toDate().getTime();
+  if (ts instanceof Date) return ts.getTime();
+  const parsed = new Date(ts).getTime();
+  return Number.isNaN(parsed) ? 0 : parsed;
+};
+
 // ============================================================
 // 🔥 CEK AKSES MAPEL (paket 1 mapel / 2 mapel / paket lengkap)
 // ============================================================
@@ -239,19 +261,20 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
   const [cheatViolations, setCheatViolations] = useState([]);
   const [showCheatWarning, setShowCheatWarning] = useState(false);
   const [modeKelasOnline, setModeKelasOnline] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const submittingRef = React.useRef(false);
+  const sessionSubmitIdRef = React.useRef(null);
+  const quizStartTimeRef = React.useRef(null);
 
-  // 🔥 FIX BUG KRITIS (TDZ / ReferenceError): sebelumnya `quizDraftKey` dan
-  // `useEffect` auto-save draft-nya diletakkan DI ATAS, sebelum baris
-  // `const [studentInfo, setStudentInfo] = useState(...)` didefinisikan.
-  // Karena `quizDraftKey` langsung memakai `studentInfo.nim` di baris yang
-  // dieksekusi SEBELUM `studentInfo` sempat di-declare oleh `useState`, ini
-  // melanggar aturan "temporal dead zone" JavaScript untuk `const`/`let` —
-  // hasilnya: "Uncaught ReferenceError: Cannot access '_' before
-  // initialization", dan seluruh halaman kuis di sisi siswa jadi BLANK PUTIH
-  // TOTAL (component crash sebelum sempat render apapun).
-  // Fix: definisi `quizDraftKey` + effect auto-save-nya dipindah ke SINI,
-  // yaitu SETELAH `studentInfo` sudah pasti ter-declare oleh useState di atas.
+  useEffect(() => {
+    // Reset session submit ID ketika berpindah modul kuis
+    sessionSubmitIdRef.current = null;
+    submittingRef.current = false;
+    setSubmitError('');
+  }, [modulId]);
+
   const quizDraftKey = modulId && studentInfo.nim ? `quiz_draft_${modulId}_${studentInfo.nim}` : null;
+  const pendingSubmitKey = modulId && studentInfo.nim ? `quiz_pending_submit_${modulId}_${studentInfo.nim}` : null;
 
   // 🔥 Draft otomatis jawaban siswa, tersimpan di HP-nya sendiri
   // (localStorage), bukan cuma di memori React. Kalau submit gagal karena
@@ -457,11 +480,41 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
           setAttemptCount(existing);
           
           // 🔥 Kalau belum pernah ada submission FINAL yang tersimpan
-          // (existing === 0), cek apakah ada draft jawaban yang
-          // "nyangkut" di HP ini dari percobaan sebelumnya yang gagal
-          // submit -- kalau ada, pulihkan otomatis biar siswa gak perlu
-          // ngulang dari kosong.
-          if (existing === 0 && quizDraftKey) {
+          // (existing === 0), cek dulu apakah ada PENDING SUBMIT yang sempat
+          // tertunda karena internet putus. Jika ada, langsung kirim otomatis!
+          if (existing === 0 && pendingSubmitKey) {
+            try {
+              const rawPending = localStorage.getItem(pendingSubmitKey);
+              if (rawPending) {
+                const pendingObj = JSON.parse(rawPending);
+                if (pendingObj?.docId && pendingObj?.payload) {
+                  await setDoc(doc(db, "jawaban_kuis", pendingObj.docId), {
+                    ...stripUndefinedDeep(pendingObj.payload),
+                    clientSubmitId: pendingObj.docId,
+                    submittedAt: serverTimestamp(),
+                  }, { merge: true });
+                  if (cancelled) return;
+                  localStorage.removeItem(pendingSubmitKey);
+                  if (quizDraftKey) localStorage.removeItem(quizDraftKey);
+                  existingAnswerFound = true;
+                  setAttemptCount(1);
+                  setExistingResult({
+                    score: pendingObj.payload.score || 0,
+                    correctAnswers: pendingObj.payload.correctAnswers || 0,
+                    totalQuestions: pendingObj.payload.totalQuestions || 0,
+                    answers: pendingObj.payload.answers || {},
+                    details: pendingObj.payload.details || [],
+                    isAutoSubmit: pendingObj.payload.isAutoSubmit || false,
+                    timeUsed: pendingObj.payload.timeUsed || 0,
+                    submittedAt: new Date(),
+                  });
+                  setHasExistingAnswer(true);
+                }
+              }
+            } catch (_e) { /* koneksi masih putus — lanjutkan pemulihan draft di bawah */ }
+          }
+
+          if (!existingAnswerFound && quizDraftKey) {
             try {
               const savedDraft = localStorage.getItem(quizDraftKey);
               if (savedDraft) {
@@ -474,7 +527,11 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
           }
           
           if (existing > 0) {
-            const lastDoc = snapJawaban.docs[snapJawaban.docs.length - 1];
+            // Urutkan berdasarkan submittedAt terbaru (Firestore getDocs tanpa orderBy tidak menjamin urutan)
+            const sortedDocs = [...snapJawaban.docs].sort(
+              (a, b) => getSubmittedMillis(b.data()?.submittedAt) - getSubmittedMillis(a.data()?.submittedAt)
+            );
+            const lastDoc = sortedDocs[0];
             const lastData = lastDoc.data();
             setExistingResult({
               score: lastData.score || 0,
@@ -555,7 +612,7 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
           // gambar tetap dirender sebagai teks kosong ke siswa, walau
           // guru sudah mencentang opsinya dan gambarnya sudah tersimpan.
           // Sekarang ikut dibaca (senada dengan matchingPairs di bawah).
-          optionsAreImages: Boolean(q.optionsAreImages),
+          optionsAreImages: Boolean(q.optionsAreImages) || (Array.isArray(q.optionImages) && q.optionImages.some(Boolean)),
           correctAnswer: q.correctAnswer || q.correct || 0,
           correctAnswers: q.correctAnswers || [],
           explanation: q.explanation || '',
@@ -572,7 +629,7 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
           matchingPairs: q.matchingPairs && q.matchingPairs.length ? q.matchingPairs : [{ left: '', right: '' }, { left: '', right: '' }],
         }));
 
-        if (data.randomOrder && !hasExistingAnswer) {
+        if (data.randomOrder && !existingAnswerFound) {
           questionsData = shuffleArray(questionsData);
         }
 
@@ -615,10 +672,9 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
     // ini yang mencegah hasil dari percobaan LAMA "mendarat belakangan" dan
     // menimpa hasil dari percobaan BARU yang lebih benar.
     return () => { cancelled = true; };
-    // Deps sengaja kunci [modulId, nim, hasExistingAnswer]: kuis hanya di-fetch
-    // ulang bila modul/siswa/status-jawaban berganti; enrolledSubjects & kelas
-    // dibaca saat fetch berjalan (bukan pemicu refetch — menghindari loop).
-  }, [modulId, studentInfo.nim, hasExistingAnswer]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Deps sengaja kunci [modulId, nim]: hasExistingAnswer TIDAK boleh masuk deps
+    // agar saat siswa selesai submit tidak memicu fetch ulang & layar loading berkedip.
+  }, [modulId, studentInfo.nim]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ===== TIMER =====
   useEffect(() => {
@@ -685,12 +741,18 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
   // ===== NAVIGASI SOAL =====
   const goToQuestion = (index) => {
     if (index >= 0 && index < questions.length) {
+      setOpenMatchingDropdown(null);
       setCurrentIndex(index);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
   const getAnsweredCount = () => {
-    return Object.keys(answers).length;
+    return questions.filter((q) => isQuestionAnswered(q, answers[q.id])).length;
+  };
+
+  const getFlaggedCount = () => {
+    return questions.filter((q) => Boolean(flaggedQuestions[q.id])).length;
   };
 
   const getProgress = () => {
@@ -698,9 +760,12 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
   };
 
   // ===== CEK STATUS SOAL =====
+  // Prioritaskan 'flagged' (ragu-ragu) agar soal yang sudah dipilih jawabannya
+  // tapi ditandai ragu-ragu tetap tampil kuning di Daftar Soal dan mudah dicek ulang.
   const getQuestionStatus = (questionId) => {
-    if (answers[questionId] !== undefined) return 'answered';
     if (flaggedQuestions[questionId]) return 'flagged';
+    const qObj = questions.find((q) => q.id === questionId);
+    if (isQuestionAnswered(qObj, answers[questionId])) return 'answered';
     return 'unanswered';
   };
 
@@ -743,10 +808,10 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
                 <button
                   onClick={() => {
                     if (isSubmitted || hasExistingAnswer) return;
-                    const newAnswers = { ...answers };
-                    if (!newAnswers[question.id]) newAnswers[question.id] = {};
-                    newAnswers[question.id][idx] = true;
-                    setAnswers(newAnswers);
+                    setAnswers(prev => ({
+                      ...prev,
+                      [question.id]: { ...(prev[question.id] || {}), [idx]: true }
+                    }));
                   }}
                   style={{
                     padding: '4px 12px',
@@ -766,10 +831,10 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
                 <button
                   onClick={() => {
                     if (isSubmitted || hasExistingAnswer) return;
-                    const newAnswers = { ...answers };
-                    if (!newAnswers[question.id]) newAnswers[question.id] = {};
-                    newAnswers[question.id][idx] = false;
-                    setAnswers(newAnswers);
+                    setAnswers(prev => ({
+                      ...prev,
+                      [question.id]: { ...(prev[question.id] || {}), [idx]: false }
+                    }));
                   }}
                   style={{
                     padding: '4px 12px',
@@ -890,39 +955,67 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
               <strong>AKIBAT:</strong> {renderMath(question.effect) || 'Tidak ada pernyataan'}
             </p>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             {[
-              { label: 'Pernyataan Sebab BENAR', field: 'cause' },
-              { label: 'Pernyataan Akibat BENAR', field: 'effect' }
+              { label: 'Pernyataan SEBAB', field: 'cause' },
+              { label: 'Pernyataan AKIBAT', field: 'effect' }
             ].map((item) => {
-              const isSelected = answers[question.id]?.[item.field] !== undefined 
-                ? answers[question.id][item.field] 
-                : false;
+              const currentVal = answers[question.id]?.[item.field];
               return (
-                <div key={item.field}>
-                  <button
-                    onClick={() => {
-                      if (isSubmitted || hasExistingAnswer) return;
-                      const current = answers[question.id] || {};
-                      current[item.field] = !current[item.field];
-                      setAnswers(prev => ({ ...prev, [question.id]: current }));
-                    }}
-                    style={{
-                      width: '100%',
-                      padding: '8px 12px',
-                      borderRadius: 6,
-                      border: isSelected ? '2px solid #10b981' : '1px solid #e2e8f0',
-                      background: isSelected ? '#dcfce7' : 'white',
-                      color: isSelected ? '#166534' : '#64748b',
-                      cursor: isSubmitted || hasExistingAnswer ? 'not-allowed' : 'pointer',
-                      fontWeight: isSelected ? 700 : 500,
-                      fontSize: 11,
-                      opacity: isSubmitted || hasExistingAnswer ? 0.6 : 1
-                    }}
-                    disabled={isSubmitted || hasExistingAnswer}
-                  >
-                    {isSelected ? '✅' : '⬜'} {item.label}
-                  </button>
+                <div key={item.field} style={{ padding: 10, borderRadius: 8, border: '1px solid #e2e8f0', background: 'white' }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 6 }}>{item.label}</div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isSubmitted || hasExistingAnswer) return;
+                        setAnswers(prev => ({
+                          ...prev,
+                          [question.id]: { ...(prev[question.id] || {}), [item.field]: true }
+                        }));
+                      }}
+                      style={{
+                        flex: 1,
+                        padding: '8px 10px',
+                        borderRadius: 6,
+                        border: currentVal === true ? '2px solid #10b981' : '1px solid #e2e8f0',
+                        background: currentVal === true ? '#dcfce7' : 'white',
+                        color: currentVal === true ? '#166534' : '#64748b',
+                        cursor: isSubmitted || hasExistingAnswer ? 'not-allowed' : 'pointer',
+                        fontWeight: currentVal === true ? 700 : 500,
+                        fontSize: 11,
+                        opacity: isSubmitted || hasExistingAnswer ? 0.6 : 1
+                      }}
+                      disabled={isSubmitted || hasExistingAnswer}
+                    >
+                      ✅ Benar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isSubmitted || hasExistingAnswer) return;
+                        setAnswers(prev => ({
+                          ...prev,
+                          [question.id]: { ...(prev[question.id] || {}), [item.field]: false }
+                        }));
+                      }}
+                      style={{
+                        flex: 1,
+                        padding: '8px 10px',
+                        borderRadius: 6,
+                        border: currentVal === false ? '2px solid #ef4444' : '1px solid #e2e8f0',
+                        background: currentVal === false ? '#fee2e2' : 'white',
+                        color: currentVal === false ? '#dc2626' : '#64748b',
+                        cursor: isSubmitted || hasExistingAnswer ? 'not-allowed' : 'pointer',
+                        fontWeight: currentVal === false ? 700 : 500,
+                        fontSize: 11,
+                        opacity: isSubmitted || hasExistingAnswer ? 0.6 : 1
+                      }}
+                      disabled={isSubmitted || hasExistingAnswer}
+                    >
+                      ❌ Salah
+                    </button>
+                  </div>
                 </div>
               );
             })}
@@ -954,9 +1047,10 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
                       key={oIdx}
                       onClick={() => {
                         if (isSubmitted || hasExistingAnswer) return;
-                        const current = answers[question.id] || {};
-                        current[sqIdx] = oIdx;
-                        setAnswers(prev => ({ ...prev, [question.id]: current }));
+                        setAnswers(prev => ({
+                          ...prev,
+                          [question.id]: { ...(prev[question.id] || {}), [sqIdx]: oIdx }
+                        }));
                       }}
                       style={{
                         display: 'flex', alignItems: 'center', gap: 8,
@@ -1153,7 +1247,17 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
               }}>
                 {letter}
               </span>
-              <span style={{ flex: 1, textAlign: 'left' }}>{renderMath(option) || `Opsi ${letter}`}</span>
+              <div style={{ flex: 1, textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <span>{renderMath(option) || (question.optionImages?.[idx] ? `Gambar ${letter}` : `Opsi ${letter}`)}</span>
+                {question.optionImages?.[idx] && (
+                  <img
+                    src={question.optionImages[idx]}
+                    alt={`Opsi ${letter}`}
+                    style={{ maxWidth: '100%', maxHeight: 160, objectFit: 'contain', borderRadius: 6, border: '1px solid #e2e8f0' }}
+                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                  />
+                )}
+              </div>
               {isSelected && <CheckCircle size={16} color="#673ab7" />}
             </button>
           );
@@ -1166,22 +1270,9 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
   // 🔥 SUBMIT QUIZ
   // ============================================================
   const handleSubmitQuiz = async (isAuto = false) => {
-    if (isSubmitted || hasExistingAnswer) return;
-
-    if (!isAuto) {
-      const unanswered = questions.filter(q => {
-        if (q.type === 'truefalse' || q.type === 'reading') {
-          return !answers[q.id] || Object.keys(answers[q.id]).length === 0;
-        }
-        return answers[q.id] === undefined;
-      });
-      if (unanswered.length > 0) {
-        if (!window.confirm(`⚠️ Anda belum menjawab ${unanswered.length} soal. Yakin ingin mengirim?`)) {
-          return;
-        }
-      }
-    }
-
+    if (submittingRef.current || isSubmitted || hasExistingAnswer) return;
+    submittingRef.current = true;
+    setSubmitError('');
     setShowConfirm(false);
     setIsSubmitted(true);
 
@@ -1271,6 +1362,8 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
         // "berapa luas bangun ini?" tapi bangunnya gak kelihatan).
         questionImage: q.questionImage || '',
         options: q.options,
+        optionImages: q.optionImages || [],
+        optionsAreImages: Boolean(q.optionsAreImages),
         correctAnswer: q.correctAnswer,
         correctAnswers: q.correctAnswers,
         statements: q.statements,
@@ -1295,7 +1388,11 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
     const score = questions.length > 0 ? Math.round((pointsEarned / questions.length) * 100) : 0;
 
     try {
-      const nim = studentInfo.nim;
+      const nim = studentInfo.nim || studentData?.studentId || studentData?.nim || studentData?.id || localStorage.getItem('studentNim') || localStorage.getItem('studentId') || '';
+      const computedTimeUsed = quizData?.timeLimit > 0
+        ? Math.max(0, (quizData.timeLimit * 60) - timeLeft)
+        : (quizStartTimeRef.current ? Math.max(0, Math.round((Date.now() - quizStartTimeRef.current) / 1000)) : 0);
+
       // 🔥 Payload dibersihkan dari `undefined` DULU (lihat penjelasan
       // lengkap di stripUndefinedDeep()) SEBELUM dikirim -- ini yang
       // mencegah "Gagal menyimpan jawaban: ... Unsupported field value:
@@ -1317,30 +1414,36 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
         totalQuestions: questions.length,
         score: score,
         details: detailedResults,
-        timeUsed: (quizData?.timeLimit || 0) * 60 - timeLeft,
+        timeUsed: computedTimeUsed,
         // 🔥 FIX BUG: siswa ini (pakai Chrome dengan fitur terjemahan
         // otomatis ke Bahasa Indonesia aktif) gagal kirim jawaban kuis
         // dengan pesan error "Unsupported field value: a custom w object
-        // (found in field isAutoSubmit)". Ini kasus yang cukup dikenal:
-        // fitur terjemahan bawaan Chrome bisa "membungkus" nilai JavaScript
-        // sederhana jadi objek yang gak standar dengan cara yang gak
-        // terduga. Firestore CUMA nerima tipe data standar (boolean/
-        // string/number/dll), bukan objek custom apapun bentuknya.
-        // `!!isAuto` MEMAKSA nilainya balik jadi boolean murni (true/false)
-        // apapun "bungkusnya" -- jadi nutup celah ini SIAPAPUN
-        // penyebabnya, bukan cuma buat kasus Chrome Translate doang.
+        // (found in field isAutoSubmit)". `!!isAuto` memaksa boolean murni.
         isAutoSubmit: !!isAuto,
-        // Log deteksi kecurangan (kalau Mode Ujian mengaktifkannya) —
-        // guru bisa lihat berapa kali & kapan siswa pindah tab/aplikasi
-        // selama mengerjakan, buat pertimbangan sendiri.
         cheatViolations: cheatViolations,
         cheatViolationCount: cheatViolations.length,
         status: "Dinilai"
       });
-      // 🔒 SIMPAN PASTI (IDEMPOTENT setDoc + AUTO-RETRY 3x):
-      // Mencegah gagal simpan akibat sinyal goyang sesaat & mencegah duplikat jawaban.
-      const submitDocId = `jq_${String(modulId || 'kuis').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 28)}_${String(nim || 'siswa').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24)}_${Date.now()}`;
-      const delays = [0, 900, 2200];
+      // 🔒 SIMPAN PASTI (IDEMPOTENT setDoc + AUTO-RETRY 4x + OUTBOX LOKAL):
+      // ID dokumen dibuat deterministik per sesi agar retry/double-click tidak
+      // pernah menghasilkan dokumen ganda, dan cadangan outbox mengamankan nilai
+      // jika sinyal terputus total.
+      if (!sessionSubmitIdRef.current) {
+        sessionSubmitIdRef.current = `jq_${String(modulId || 'kuis').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 28)}_${String(nim || 'siswa').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24)}_${Date.now()}`;
+      }
+      const submitDocId = sessionSubmitIdRef.current;
+
+      if (pendingSubmitKey) {
+        try {
+          localStorage.setItem(pendingSubmitKey, JSON.stringify({
+            docId: submitDocId,
+            payload: submissionPayload,
+            savedAt: Date.now(),
+          }));
+        } catch (_e) { /* abaikan jika kuota localStorage penuh */ }
+      }
+
+      const delays = [0, 800, 1800, 3200];
       let simpanBerhasil = false;
       let lastSaveErr = null;
       for (let attemptIdx = 0; attemptIdx < delays.length; attemptIdx++) {
@@ -1358,17 +1461,19 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
           break;
         } catch (saveErr) {
           lastSaveErr = saveErr;
-          console.warn(`[StudentQuizView] Percobaan simpan ${attemptIdx + 1}/3 gagal:`, saveErr?.message);
+          console.warn(`[StudentQuizView] Percobaan simpan ${attemptIdx + 1}/${delays.length} gagal:`, saveErr?.message);
         }
       }
       if (!simpanBerhasil) {
         throw lastSaveErr || new Error('Koneksi terganggu saat menyimpan jawaban.');
       }
 
-      // 🔥 Submit sukses -- draft di localStorage udah gak diperlukan lagi,
-      // bersihkan biar gak numpuk.
+      // 🔥 Submit sukses -- draft & pending outbox di localStorage udah gak diperlukan lagi
       if (quizDraftKey) {
         try { localStorage.removeItem(quizDraftKey); } catch (_e) { /* abaikan */ }
+      }
+      if (pendingSubmitKey) {
+        try { localStorage.removeItem(pendingSubmitKey); } catch (_e) { /* abaikan */ }
       }
 
       // Keluar dari fullscreen setelah submit (kalau tadi diaktifkan)
@@ -1376,20 +1481,13 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
         document.exitFullscreen().catch(() => {});
       }
 
-      // 🔥 FIX BUG: sebelumnya `results` cuma di-set tapi TIDAK PERNAH ada
-      // bagian render yang menampilkannya — jadi siswa tetap nyangkut di
-      // layar soal (yang sekarang disabled) tanpa pernah lihat nilai/jawaban.
-      // Sekarang pakai jalur yang SAMA dengan layar "sudah pernah mengerjakan"
-      // (existingResult + hasExistingAnswer) yang memang sudah punya tampilan
-      // lengkap skor + review jawaban — jadi begitu submit sukses, langsung
-      // pindah ke layar itu.
       setExistingResult({
         score,
         correctAnswers: correctCount,
         totalQuestions: questions.length,
         details: detailedResults,
         isAutoSubmit: !!isAuto,
-        timeUsed: (quizData?.timeLimit || 0) * 60 - timeLeft,
+        timeUsed: computedTimeUsed,
         submittedAt: new Date(),
       });
       setHasExistingAnswer(true);
@@ -1404,8 +1502,10 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
 
     } catch (err) {
       console.error('Error submitting quiz:', err);
-      alert('❌ Gagal menyimpan jawaban: ' + err.message);
+      setSubmitError('Koneksi terganggu saat mengirim jawaban (' + (err?.message || 'offline') + '). Jawaban dan nilaimu AMAN tersimpan di perangkat ini. Cek internet lalu klik "Kirim Ulang Jawaban".');
       setIsSubmitted(false);
+    } finally {
+      submittingRef.current = false;
     }
   };
 
@@ -1422,6 +1522,7 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
     if (quizData?.antiCheatEnabled && document.documentElement.requestFullscreen) {
       document.documentElement.requestFullscreen().catch(() => {});
     }
+    quizStartTimeRef.current = Date.now();
     setQuizStarted(true);
   };
 
@@ -1455,7 +1556,7 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
       window.removeEventListener('blur', onBlur);
       document.removeEventListener('fullscreenchange', onFullscreenChange);
     };
-  }, [quizStarted, isSubmitted, quizData?.antiCheatEnabled, hasExistingAnswer]);
+  }, [quizStarted, isSubmitted, quizData?.antiCheatEnabled, hasExistingAnswer, modeKelasOnline]);
 
   // ============================================================
   // 🔥 ANTI AUTO-TRANSLATE (khusus buat soal Bahasa Inggris)
@@ -1524,7 +1625,7 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
       htmlEl.classList.remove('notranslate');
       if (metaTag.parentNode) metaTag.parentNode.removeChild(metaTag);
     };
-  }, [quizStarted, isSubmitted, quizData?.antiCheatEnabled, hasExistingAnswer]);
+  }, [quizStarted, isSubmitted, quizData?.antiCheatEnabled, hasExistingAnswer, modeKelasOnline]);
 
   // ===== BACK =====
   const handleBack = () => {
@@ -1713,9 +1814,19 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
                           return (
                             <div key={oIdx} style={{...styles.optionRow, background: bgColor, color: textColor}}>
                               <span style={styles.optionLabel}>{String.fromCharCode(65 + oIdx)}.</span>
-                              <span>{renderMath(opt) || `Opsi ${String.fromCharCode(65 + oIdx)}`}</span>
-                              {isCorrectAnswer && <CheckCircle size={14} color="#10b981" style={{marginLeft: 'auto'}} />}
-                              {isUserAnswer && !isCorrectAnswer && <XCircle size={14} color="#dc2626" style={{marginLeft: 'auto'}} />}
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1 }}>
+                                <span>{renderMath(opt) || (q.optionImages?.[oIdx] ? `Gambar ${String.fromCharCode(65 + oIdx)}` : `Opsi ${String.fromCharCode(65 + oIdx)}`)}</span>
+                                {q.optionImages?.[oIdx] && (
+                                  <img
+                                    src={q.optionImages[oIdx]}
+                                    alt={`Opsi ${String.fromCharCode(65 + oIdx)}`}
+                                    style={{ maxWidth: 180, maxHeight: 140, objectFit: 'contain', borderRadius: 6, border: '1px solid #e2e8f0', background: 'white' }}
+                                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                                  />
+                                )}
+                              </div>
+                              {isCorrectAnswer && <CheckCircle size={14} color="#10b981" style={{marginLeft: 'auto', flexShrink: 0}} />}
+                              {isUserAnswer && !isCorrectAnswer && <XCircle size={14} color="#dc2626" style={{marginLeft: 'auto', flexShrink: 0}} />}
                             </div>
                           );
                         })}
@@ -1980,6 +2091,17 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
   // RENDER - QUIZ ACTIVE
   // ============================================================
   const currentQuestion = questions[currentIndex];
+  if (!currentQuestion) {
+    return (
+      <div style={styles.errorContainer}>
+        <AlertCircle size={48} color="#ef4444" />
+        <h2 style={styles.errorTitle}>⚠️ Soal tidak ditemukan</h2>
+        <button onClick={handleBack} style={styles.backButton}>
+          <ArrowLeft size={16} /> Kembali
+        </button>
+      </div>
+    );
+  }
   const progress = getProgress();
   const isLastQuestion = currentIndex === questions.length - 1;
   const isFirstQuestion = currentIndex === 0;
@@ -2116,6 +2238,46 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
         <div style={{...styles.progressBar, width: `${progress}%`}} />
       </div>
 
+      {/* BANNER JIKA KONEKSI PUTUS SAAT KIRIM */}
+      {submitError && (
+        <div style={{
+          background: '#fef2f2',
+          border: '1.5px solid #fca5a5',
+          borderRadius: 12,
+          padding: '12px 14px',
+          marginBottom: 12,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+          flexWrap: 'wrap'
+        }}>
+          <div style={{ fontSize: 12, color: '#991b1b', fontWeight: 600, flex: 1, minWidth: 200 }}>
+            ⚠️ {submitError}
+          </div>
+          <button
+            type="button"
+            onClick={() => handleSubmitQuiz(false)}
+            disabled={isSubmitted}
+            style={{
+              background: '#dc2626',
+              color: 'white',
+              border: 'none',
+              borderRadius: 8,
+              padding: '8px 14px',
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: isSubmitted ? 'wait' : 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6
+            }}
+          >
+            <RefreshCw size={14} /> {isSubmitted ? 'Mengirim...' : 'Kirim Ulang Jawaban'}
+          </button>
+        </div>
+      )}
+
       {/* 🔥 PANEL DAFTAR SOAL -- dibuka lewat tombol ☰ di header. Isinya
           nomor soal + statusnya (terjawab/ragu-ragu/belum), bisa discroll
           penuh jadi semua soal PASTI kelihatan, gak kayak deretan titik
@@ -2224,8 +2386,16 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
           <ChevronLeft size={16} /> Sebelumnya
         </button>
         {isLastQuestion ? (
-          <button onClick={() => setShowConfirm(true)} style={styles.btnSubmitFinal}>
-            <Send size={16} /> Kirim Jawaban
+          <button
+            onClick={() => setShowConfirm(true)}
+            disabled={isSubmitted}
+            style={{
+              ...styles.btnSubmitFinal,
+              opacity: isSubmitted ? 0.65 : 1,
+              cursor: isSubmitted ? 'wait' : 'pointer'
+            }}
+          >
+            <Send size={16} /> {isSubmitted ? 'Menyimpan...' : 'Kirim Jawaban'}
           </button>
         ) : (
           <button onClick={() => goToQuestion(currentIndex + 1)} style={styles.btnNext}>
@@ -2235,32 +2405,61 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
       </div>
 
       {/* CONFIRM MODAL */}
-      {showConfirm && (
-        <div style={styles.modalOverlay}>
-          <div style={styles.modalCard}>
-            <div style={styles.modalIcon}>📤</div>
-            <h3 style={styles.modalTitle}>Kirim Jawaban?</h3>
-            <p style={styles.modalDesc}>
-              Anda telah menjawab {getAnsweredCount()} dari {questions.length} soal.
-              {getAnsweredCount() < questions.length && (
-                <span style={{ color: '#ef4444', display: 'block', marginTop: 4 }}>
-                  ⚠️ Masih ada {questions.length - getAnsweredCount()} soal belum dijawab
-                </span>
+      {showConfirm && (() => {
+        const answeredCount = getAnsweredCount();
+        const unansweredCount = questions.length - answeredCount;
+        const flaggedCount = getFlaggedCount();
+        return (
+          <div style={styles.modalOverlay}>
+            <div style={styles.modalCard}>
+              <div style={styles.modalIcon}>📤</div>
+              <h3 style={styles.modalTitle}>Kirim Jawaban?</h3>
+              <p style={styles.modalDesc}>
+                Anda telah menjawab <b>{answeredCount}</b> dari <b>{questions.length}</b> soal.
+                {unansweredCount > 0 && (
+                  <span style={{ color: '#ef4444', display: 'block', marginTop: 6, fontWeight: 600 }}>
+                    ⚠️ Masih ada {unansweredCount} soal belum dijawab
+                  </span>
+                )}
+                {flaggedCount > 0 && (
+                  <span style={{ color: '#d97706', display: 'block', marginTop: 6, fontWeight: 600 }}>
+                    🚩 Masih ada {flaggedCount} soal ditandai ragu-ragu
+                  </span>
+                )}
+              </p>
+              {(unansweredCount > 0 || flaggedCount > 0) && (
+                <button
+                  type="button"
+                  onClick={() => { setShowConfirm(false); setShowQuestionList(true); }}
+                  style={{
+                    marginBottom: 14,
+                    padding: '7px 14px',
+                    background: '#fffbeb',
+                    color: '#b45309',
+                    border: '1px solid #fcd34d',
+                    borderRadius: 8,
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  📋 Cek Daftar Soal Dulu
+                </button>
               )}
-            </p>
-            <div style={styles.modalActions}>
-              <button onClick={() => setShowConfirm(false)} disabled={isSubmitted} style={styles.modalCancel}>Batal</button>
-              <button
-                onClick={() => handleSubmitQuiz()}
-                disabled={isSubmitted}
-                style={{ ...styles.modalSubmit, opacity: isSubmitted ? 0.65 : 1, cursor: isSubmitted ? 'wait' : 'pointer' }}
-              >
-                {isSubmitted ? 'Menyimpan...' : 'Kirim Jawaban'}
-              </button>
+              <div style={styles.modalActions}>
+                <button onClick={() => setShowConfirm(false)} disabled={isSubmitted} style={styles.modalCancel}>Batal</button>
+                <button
+                  onClick={() => handleSubmitQuiz(false)}
+                  disabled={isSubmitted}
+                  style={{ ...styles.modalSubmit, opacity: isSubmitted ? 0.65 : 1, cursor: isSubmitted ? 'wait' : 'pointer' }}
+                >
+                  {isSubmitted ? 'Menyimpan...' : 'Kirim Jawaban'}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };
