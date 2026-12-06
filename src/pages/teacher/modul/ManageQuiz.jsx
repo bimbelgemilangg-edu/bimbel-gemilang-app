@@ -2626,12 +2626,16 @@ const ManageQuiz = () => {
       };
 
       if (quizMode === 'advanced') {
+        quizPayload.quizMode = 'advanced';
         quizPayload.timeLimit = timeLimit;
         quizPayload.randomOrder = randomOrder;
         quizPayload.maxAttempts = maxAttempts;
         quizPayload.showExplanation = showExplanation;
         quizPayload.difficulty = difficulty;
         quizPayload.antiCheatEnabled = antiCheatEnabled;
+      } else {
+        quizPayload.quizMode = 'simple';
+        quizPayload.antiCheatEnabled = false;
       }
 
       // 🔥 FIX BUG PALING PENTING (baru ditemukan): kalau ini KUIS YANG SUDAH
@@ -3121,7 +3125,10 @@ const ManageQuiz = () => {
           </button>
 
           <button 
-            onClick={() => setQuizMode('advanced')} 
+            onClick={() => {
+              setQuizMode('advanced');
+              setAntiCheatEnabled(true);
+            }} 
             style={{
               padding: '14px',
               borderRadius: 10,
@@ -3134,7 +3141,7 @@ const ManageQuiz = () => {
           >
             <div style={{ fontSize: 24, marginBottom: 4 }}>🔒</div>
             <div style={{ fontWeight: 700, fontSize: 14, color: quizMode === 'advanced' ? '#1e293b' : '#64748b' }}>Mode Ujian</div>
-            <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 2 }}>+Timer, Random Soal, Batas Pengulangan</div>
+            <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 2 }}>+Layar Penuh Terkunci, Anti-Curang, Timer & Acak Soal</div>
             {quizMode === 'advanced' && <div style={{ marginTop: 6, fontSize: 10, color: '#673ab7', fontWeight: 700 }}>✅ Aktif</div>}
           </button>
         </div>

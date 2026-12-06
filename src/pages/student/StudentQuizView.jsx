@@ -260,11 +260,21 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
   // sistem web manapun yang bisa) mendeteksi HP kedua yang terpisah.
   const [cheatViolations, setCheatViolations] = useState([]);
   const [showCheatWarning, setShowCheatWarning] = useState(false);
-  const [modeKelasOnline, setModeKelasOnline] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const submittingRef = React.useRef(false);
   const sessionSubmitIdRef = React.useRef(null);
   const quizStartTimeRef = React.useRef(null);
+  const examScrollRef = React.useRef(null);
+
+  const enterExamFullscreen = () => {
+    try {
+      const el = document.documentElement;
+      if (document.fullscreenElement || document.webkitFullscreenElement) return;
+      if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      else if (el.msRequestFullscreen) el.msRequestFullscreen();
+    } catch (_e) { /* abaikan jika browser tidak mendukung */ }
+  };
 
   useEffect(() => {
     // Reset session submit ID ketika berpindah modul kuis
@@ -757,6 +767,9 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
     if (index >= 0 && index < questions.length) {
       setOpenMatchingDropdown(null);
       setCurrentIndex(index);
+      if (examScrollRef.current) {
+        examScrollRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
@@ -1530,23 +1543,22 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
         return;
       }
     }
-    // 🔥 Kalau Mode Ujian mengaktifkan deteksi kecurangan, kunci ke layar
-    // penuh saat kuis dimulai (bukan buat "mengunci HP", cuma mengurangi
-    // godaan lirik-lirik sekilas + jadi salah satu sinyal yang dipantau).
-    if (quizData?.antiCheatEnabled && document.documentElement.requestFullscreen) {
-      document.documentElement.requestFullscreen().catch(() => {});
+    if (quizData?.antiCheatEnabled) {
+      enterExamFullscreen();
     }
     quizStartTimeRef.current = Date.now();
     setQuizStarted(true);
   };
 
   // ============================================================
-  // 🔥 DETEKSI KECURANGAN — pindah tab/aplikasi/keluar fullscreen di
-  // PERANGKAT YANG SAMA. Ini deteksi & pencatatan, BUKAN "blokir HP" —
-  // tidak ada halaman web yang bisa mencegah siswa memakai perangkat lain.
+  // 🔥 PENGAMAN MODE UJIAN PENUH:
+  // - Layar penuh terkunci (fullscreen + overlay menutupi seluruh navigasi)
+  // - Blokir tombol Back browser (popstate) & tutup/refresh tab (beforeunload)
+  // - Blokir klik kanan, copy, cut, & shortcut (Ctrl+C/U/S/P/F12/PrintScreen)
+  // - Deteksi & catat pindah tab, pindah aplikasi, atau keluar fullscreen
   // ============================================================
   useEffect(() => {
-    if (!quizStarted || isSubmitted || !quizData?.antiCheatEnabled || hasExistingAnswer || modeKelasOnline) return;
+    if (!quizStarted || isSubmitted || !quizData?.antiCheatEnabled || hasExistingAnswer) return;
 
     const logViolation = (type) => {
       setCheatViolations(prev => [...prev, { type, at: new Date().toISOString() }]);
@@ -1558,19 +1570,85 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
     };
     const onBlur = () => logViolation('keluar_dari_jendela');
     const onFullscreenChange = () => {
-      if (!document.fullscreenElement) logViolation('keluar_fullscreen');
+      if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+        logViolation('keluar_fullscreen');
+      }
+    };
+
+    // Kunci tombol Back (HP / Browser) agar tidak bisa keluar dari layar ujian
+    try {
+      window.history.pushState({ examLock: true }, '', window.location.href);
+    } catch (_e) { /* abaikan */ }
+    const onPopState = () => {
+      try {
+        window.history.pushState({ examLock: true }, '', window.location.href);
+      } catch (_e) { /* abaikan */ }
+      logViolation('mencoba_keluar_tombol_kembali');
+    };
+
+    // Blokir tutup tab / refresh tidak sengaja
+    const onBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+      return '';
+    };
+
+    // Blokir klik kanan, copy, cut, dan shortcut kecurangan (kecuali mengetik di input)
+    const isEditableTarget = (target) => {
+      const tag = target?.tagName?.toLowerCase();
+      return tag === 'input' || tag === 'textarea' || target?.isContentEditable;
+    };
+    const onContextMenu = (e) => {
+      if (!isEditableTarget(e.target)) e.preventDefault();
+    };
+    const onCopyCut = (e) => {
+      if (!isEditableTarget(e.target)) {
+        e.preventDefault();
+        logViolation('mencoba_menyalin_soal');
+      }
+    };
+    const onKeyDown = (e) => {
+      const key = String(e.key || '').toLowerCase();
+      const ctrlOrMeta = e.ctrlKey || e.metaKey;
+      if (key === 'f12' || key === 'printscreen') {
+        e.preventDefault();
+        logViolation('mencoba_shortcut_terlarang');
+        return;
+      }
+      if (ctrlOrMeta && ['c', 'x', 'u', 's', 'p'].includes(key) && !isEditableTarget(e.target)) {
+        e.preventDefault();
+        logViolation('mencoba_shortcut_terlarang');
+      }
+      if (ctrlOrMeta && e.shiftKey && ['i', 'j', 'c'].includes(key)) {
+        e.preventDefault();
+        logViolation('mencoba_shortcut_terlarang');
+      }
     };
 
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('blur', onBlur);
     document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+    window.addEventListener('popstate', onPopState);
+    window.addEventListener('beforeunload', onBeforeUnload);
+    document.addEventListener('contextmenu', onContextMenu);
+    document.addEventListener('copy', onCopyCut);
+    document.addEventListener('cut', onCopyCut);
+    document.addEventListener('keydown', onKeyDown);
 
     return () => {
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('blur', onBlur);
       document.removeEventListener('fullscreenchange', onFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      document.removeEventListener('contextmenu', onContextMenu);
+      document.removeEventListener('copy', onCopyCut);
+      document.removeEventListener('cut', onCopyCut);
+      document.removeEventListener('keydown', onKeyDown);
     };
-  }, [quizStarted, isSubmitted, quizData?.antiCheatEnabled, hasExistingAnswer, modeKelasOnline]);
+  }, [quizStarted, isSubmitted, quizData?.antiCheatEnabled, hasExistingAnswer]);
 
   // ============================================================
   // 🔥 ANTI AUTO-TRANSLATE (khusus buat soal Bahasa Inggris)
@@ -1639,7 +1717,7 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
       htmlEl.classList.remove('notranslate');
       if (metaTag.parentNode) metaTag.parentNode.removeChild(metaTag);
     };
-  }, [quizStarted, isSubmitted, quizData?.antiCheatEnabled, hasExistingAnswer, modeKelasOnline]);
+  }, [quizStarted, isSubmitted, quizData?.antiCheatEnabled, hasExistingAnswer]);
 
   // ===== BACK =====
   const handleBack = () => {
@@ -2082,6 +2160,22 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
             </ul>
           </div>
 
+          {quizData?.antiCheatEnabled && (
+            <div style={{
+              background: '#fef2f2',
+              border: '1.5px solid #fca5a5',
+              borderRadius: 12,
+              padding: '12px 14px',
+              marginBottom: 18,
+              fontSize: 12,
+              color: '#991b1b',
+              lineHeight: 1.6
+            }}>
+              <div style={{ fontWeight: 800, marginBottom: 4 }}>🛡️ MODE UJIAN TERKUNCI AKTIF</div>
+              Layar akan dikunci penuh selama mengerjakan. Kamu <b>tidak dapat keluar, kembali ke menu, menyalin soal, atau pindah aplikasi</b> sebelum menekan <b>Kirim Jawaban</b>. Setiap upaya keluar tercatat otomatis untuk tentor.
+            </div>
+          )}
+
           <div style={styles.startFooter}>
             <button onClick={handleBack} style={styles.btnCancel}>Batal</button>
             <button 
@@ -2142,27 +2236,48 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
     matching: 'Menjodohkan'
   };
 
+  const isExamLocked = Boolean(quizData?.antiCheatEnabled && quizStarted && !hasExistingAnswer);
+
   return (
+    <div
+      ref={examScrollRef}
+      style={isExamLocked ? {
+        position: 'fixed',
+        inset: 0,
+        zIndex: 2400,
+        background: '#f8fafc',
+        overflowY: 'auto',
+        WebkitOverflowScrolling: 'touch',
+        userSelect: 'none',
+        WebkitUserSelect: 'none',
+        WebkitTouchCallout: 'none',
+      } : undefined}
+    >
     <div style={styles.container}>
 
       {/* 🔥 MODAL PERINGATAN KECURANGAN */}
       {showCheatWarning && (() => {
-        // 🔥 Pesan disesuaikan sama JENIS pelanggaran terakhir -- kalau
-        // yang kedeteksi itu terjemahan otomatis, siswa perlu instruksi
-        // SPESIFIK cara matiinnya, bukan pesan generik "jangan keluar
-        // dari kuis" yang malah bikin bingung (dia gak keluar kemana-mana).
         const pelanggaranTerakhir = cheatViolations[cheatViolations.length - 1];
         const soalTerjemahan = pelanggaranTerakhir?.type === 'halaman_diterjemahkan_otomatis';
+        const labelPelanggaran = {
+          pindah_tab_atau_aplikasi: 'Terdeteksi berpindah tab atau aplikasi lain.',
+          keluar_dari_jendela: 'Terdeteksi keluar dari jendela ujian.',
+          keluar_fullscreen: 'Terdeteksi keluar dari layar penuh Mode Ujian.',
+          mencoba_keluar_tombol_kembali: 'Tombol kembali dikunci selama Mode Ujian berlangsung.',
+          mencoba_menyalin_soal: 'Menyalin teks soal tidak diperbolehkan saat Mode Ujian.',
+          mencoba_shortcut_terlarang: 'Shortcut keyboard tersebut diblokir selama Mode Ujian.',
+        }[pelanggaranTerakhir?.type] || 'Terdeteksi aktivitas keluar dari halaman ujian.';
 
         return (
         <div style={{
-          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', zIndex: 3000,
+          position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.85)', zIndex: 5000,
           display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
+          backdropFilter: 'blur(6px)',
         }}>
-          <div style={{ background: 'white', borderRadius: 16, padding: 24, maxWidth: 380, textAlign: 'center' }}>
-            <AlertCircle size={40} color="#ef4444" style={{ marginBottom: 10 }} />
+          <div style={{ background: 'white', borderRadius: 16, padding: 24, maxWidth: 380, width: '100%', textAlign: 'center', boxShadow: '0 20px 50px rgba(0,0,0,0.35)' }}>
+            <AlertCircle size={42} color="#ef4444" style={{ marginBottom: 10 }} />
             <h3 style={{ margin: '0 0 8px', fontSize: 16, fontWeight: 800, color: '#1e293b' }}>
-              {soalTerjemahan ? '🌐 Terjemahan Otomatis Terdeteksi!' : '⚠️ Terdeteksi Keluar dari Kuis!'}
+              {soalTerjemahan ? '🌐 Terjemahan Otomatis Terdeteksi!' : '🛡️ Mode Ujian Terkunci!'}
             </h3>
             {soalTerjemahan ? (
               <div style={{ fontSize: 13, color: '#64748b', lineHeight: 1.6, margin: '0 0 16px', textAlign: 'left' }}>
@@ -2177,34 +2292,31 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
                 </ol>
               </div>
             ) : (
-              <p style={{ fontSize: 13, color: '#64748b', lineHeight: 1.6, margin: '0 0 16px' }}>
-                Ini pelanggaran ke-<b>{cheatViolations.length}</b>. Kejadian ini tercatat dan akan terlihat oleh gurumu.
-                Tetap di halaman ini sampai selesai mengerjakan.
+              <p style={{ fontSize: 13, color: '#475569', lineHeight: 1.6, margin: '0 0 16px' }}>
+                {labelPelanggaran}
+                <br />
+                Pelanggaran tercatat ke-<b>{cheatViolations.length}</b> dan akan tampil di laporan tentor. Selesaikan dan kirim jawaban terlebih dahulu sebelum keluar.
               </p>
             )}
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap', marginTop: 12 }}>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 12 }}>
               <button
                 onClick={() => {
                   setShowCheatWarning(false);
-                  if (quizData?.antiCheatEnabled && document.documentElement.requestFullscreen && !document.fullscreenElement) {
-                    document.documentElement.requestFullscreen().catch(() => {});
-                  }
+                  enterExamFullscreen();
                 }}
-                style={{ background: '#673ab7', color: 'white', border: 'none', padding: '10px 20px', borderRadius: 10, fontWeight: 700, fontSize: 13, cursor: 'pointer' }}
-              >
-                Mengerti, Lanjutkan
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setModeKelasOnline(true);
-                  setShowCheatWarning(false);
-                  alert('🎓 Mode Kelas Online Aktif: Peringatan perpindahan jendela/Zoom dinonaktifkan untuk kuis ini.');
+                style={{
+                  width: '100%',
+                  background: 'linear-gradient(135deg, #673ab7, #7c3aed)',
+                  color: 'white',
+                  border: 'none',
+                  padding: '12px 20px',
+                  borderRadius: 10,
+                  fontWeight: 800,
+                  fontSize: 13,
+                  cursor: 'pointer'
                 }}
-                style={{ background: '#f0fdf4', color: '#15803d', border: '1.5px solid #86efac', padding: '10px 16px', borderRadius: 10, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}
-                title="Aktifkan jika Anda sedang mengikuti kelas online via Zoom / Meet"
               >
-                📹 Sedang Kelas Zoom
+                🔒 Kembali ke Layar Penuh & Lanjutkan
               </button>
             </div>
           </div>
@@ -2215,13 +2327,34 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
       {/* HEADER */}
       <div style={styles.quizHeader}>
         <div style={styles.quizHeaderLeft}>
-          <button onClick={() => {
-            if (window.confirm('Yakin keluar? Jawaban akan hilang.')) {
-              handleBack();
-            }
-          }} style={styles.quizBackBtn}>
-            <ArrowLeft size={16} />
-          </button>
+          {isExamLocked ? (
+            <div
+              title="Mode Ujian terkunci sampai jawaban dikirim"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                padding: '6px 10px',
+                borderRadius: 8,
+                background: '#fef2f2',
+                border: '1px solid #fecaca',
+                color: '#dc2626',
+                fontSize: 11,
+                fontWeight: 800,
+                flexShrink: 0,
+              }}
+            >
+              <Lock size={13} /> UJIAN
+            </div>
+          ) : (
+            <button onClick={() => {
+              if (window.confirm('Yakin keluar? Jawaban akan hilang.')) {
+                handleBack();
+              }
+            }} style={styles.quizBackBtn}>
+              <ArrowLeft size={16} />
+            </button>
+          )}
           <div>
             <h3 style={styles.quizTitle}>{quizData?.title}</h3>
             <span style={styles.quizSubject}>{quizData?.subject}</span>
@@ -2499,6 +2632,7 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
           </div>
         );
       })()}
+    </div>
     </div>
   );
 };
