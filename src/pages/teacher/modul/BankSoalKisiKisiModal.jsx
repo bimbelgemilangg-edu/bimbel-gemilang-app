@@ -233,9 +233,11 @@ const BankSoalKisiKisiModal = ({
   ]);
   const [jumlahTarget, setJumlahTarget] = useState(10);
   const [prioritasVisual, setPrioritasVisual] = useState(true);
+  const [autoBuatSoalAI, setAutoBuatSoalAI] = useState(true);
   const [hasilSusun, setHasilSusun] = useState(null);
   const [selectedKisiIds, setSelectedKisiIds] = useState(() => new Set());
   const [curatingAI, setCuratingAI] = useState(false);
+  const [generatingGapAI, setGeneratingGapAI] = useState(false);
   const [aiStatusInfo, setAiStatusInfo] = useState(null);
 
   // State Tab 2: Jelajah Manual Bank Soal
@@ -354,9 +356,105 @@ const BankSoalKisiKisiModal = ({
     Boolean(subtesKode) &&
     !loadingFs &&
     !curatingAI &&
+    !generatingGapAI &&
     (aiMode === 'harian' ? topikHarian.trim().length > 0 : barisKisiValid.length > 0);
 
-  // Jalankan kurasi soal oleh AI Gemini
+  // Hitung indikator mana saja yang jumlah soalnya masih kurang dari target tentor
+  const hitungKekuranganIndikator = (daftarPoin, hasilList) =>
+    (daftarPoin || [])
+      .map((p) => {
+        const target = Math.max(1, Number(p.jumlah) || 1);
+        const ada = (hasilList || []).filter((h) => h.kisiNomor === p.nomor).length;
+        return { nomor: p.nomor, teks: p.teks, target, ada, kurang: Math.max(0, target - ada) };
+      })
+      .filter((x) => x.kurang > 0);
+
+  // Minta AI membuat soal baru khusus untuk indikator yang belum terpenuhi di Bank Soal
+  const jalankanBuatSoalKekurangan = async (daftarPoin, hasilSaatIni, namaMapelAktif) => {
+    const kekurangan = hitungKekuranganIndikator(daftarPoin, hasilSaatIni);
+    if (kekurangan.length === 0) return { tambahan: [], modelGen: null, genError: null };
+
+    setGeneratingGapAI(true);
+    try {
+      const respGen = await fetch('/api/smartParseQuiz', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'buatSoalKekuranganKisi',
+          jenjang,
+          mapel: namaMapelAktif,
+          kekurangan: kekurangan.map((k) => ({ nomor: k.nomor, teks: k.teks, kurang: k.kurang })),
+          ringkasanSudahAda: (hasilSaatIni || []).map((h) => h.soal?.teksSoal || h.soal?.soal || '').filter(Boolean),
+        }),
+      });
+      const dataGen = await respGen.json();
+      if (!respGen.ok || !dataGen?.success) {
+        throw new Error(dataGen?.error || `HTTP_${respGen.status}`);
+      }
+      const poinByNomor = new Map(daftarPoin.map((p) => [p.nomor, p]));
+      const tambahan = (dataGen.soalBaru || []).map((s) => {
+        const poin = poinByNomor.get(s.kisiNomor) || daftarPoin[0];
+        return {
+          soal: { ...s, subtesKode: subtesKode || s.subtesKode || 'UMUM', dibuatOlehAI: true },
+          kisiNomor: poin.nomor,
+          kisiTeks: poin.teks,
+          alasanAI: s.alasanAI || `Dibuat khusus oleh AI sesuai indikator #${poin.nomor}.`,
+          kataCocok: [],
+          sumberCocok: 'ai_generated',
+        };
+      });
+      return { tambahan, modelGen: dataGen.modelUsed || null, genError: null };
+    } catch (genErr) {
+      console.warn('Gagal membuat soal kekurangan via AI:', genErr?.message);
+      return { tambahan: [], modelGen: null, genError: genErr?.message || 'Gagal membuat soal baru' };
+    } finally {
+      setGeneratingGapAI(false);
+    }
+  };
+
+  // Tombol manual untuk melengkapi kekurangan soal indikator menggunakan AI
+  const handleLengkapiKekuranganManual = async () => {
+    if (!hasilSusun || generatingGapAI || curatingAI) return;
+    const daftarPoin = hasilSusun.poinKisi || [];
+    const namaMapelAktif =
+      daftarSubtesDiizinkan.find((s) => s.kode === subtesKode)?.nama ||
+      (subtesKode === 'SEMUA' ? 'Semua Mapel' : subtesKode);
+
+    const { tambahan, modelGen, genError } = await jalankanBuatSoalKekurangan(
+      daftarPoin,
+      hasilSusun.hasilSoal || [],
+      namaMapelAktif
+    );
+    if (tambahan.length === 0) {
+      if (genError) alert(`⚠️ AI belum berhasil membuat soal tambahan: ${genError}`);
+      return;
+    }
+
+    const gabungan = [...(hasilSusun.hasilSoal || []), ...tambahan].sort((a, b) => a.kisiNomor - b.kisiNomor);
+    const ringkasanBaru = daftarPoin.map((p) => ({
+      nomor: p.nomor,
+      teks: p.teks,
+      target: Math.max(1, Number(p.jumlah) || 1),
+      jumlahDipilih: gabungan.filter((h) => h.kisiNomor === p.nomor).length,
+    }));
+    setHasilSusun((prev) => ({
+      ...prev,
+      hasilSoal: gabungan,
+      ringkasanPerKisi: ringkasanBaru,
+    }));
+    setSelectedKisiIds((prev) => {
+      const next = new Set(prev);
+      tambahan.forEach((t) => next.add(t.soal.id));
+      return next;
+    });
+    setAiStatusInfo((prev) => ({
+      ...(prev || { mode: 'ai' }),
+      jumlahBaruDibuatAI: (prev?.jumlahBaruDibuatAI || 0) + tambahan.length,
+      modelGen: modelGen || prev?.modelGen,
+    }));
+  };
+
+  // Jalankan kurasi soal Bank Soal oleh AI Gemini + otomatis buat soal baru jika stok kurang
   const handleSusunKisiKisi = async () => {
     if (!bisaCariAI) return;
     setCuratingAI(true);
@@ -383,102 +481,117 @@ const BankSoalKisiKisiModal = ({
       existingFingerprints: existingFpList,
     });
 
-    if (kandidatPayload.length === 0) {
-      setHasilSusun({
-        poinKisi: daftarPoinInput,
-        hasilSoal: [],
-        ringkasanPerKisi: daftarPoinInput.map((p) => ({ nomor: p.nomor, teks: p.teks, jumlahDipilih: 0 })),
-        totalKandidat: 0,
-      });
-      setSelectedKisiIds(new Set());
-      setCuratingAI(false);
-      return;
-    }
-
     const namaMapelAktif =
       daftarSubtesDiizinkan.find((s) => s.kode === subtesKode)?.nama ||
       (subtesKode === 'SEMUA' ? 'Semua Mapel' : subtesKode);
 
-    try {
-      const resp = await fetch('/api/smartParseQuiz', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'kurasiKisiKisiBankSoal',
-          jenjang,
-          mapel: namaMapelAktif,
-          mode: aiMode,
-          kisiKisi: daftarPoinInput,
+    let hasilDariBank = [];
+    let statusAwal = { mode: 'ai', model: null, totalDibaca: kandidatPayload.length, catatan: [] };
+
+    if (kandidatPayload.length > 0) {
+      try {
+        const resp = await fetch('/api/smartParseQuiz', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'kurasiKisiKisiBankSoal',
+            jenjang,
+            mapel: namaMapelAktif,
+            mode: aiMode,
+            kisiKisi: daftarPoinInput,
+            jumlahTarget: targetTotalAktif,
+            prioritasVisual,
+            kandidatSoal: kandidatPayload,
+          }),
+        });
+
+        const data = await resp.json();
+        if (!resp.ok || !data?.success) {
+          throw new Error(data?.error || `HTTP_${resp.status}`);
+        }
+
+        const poinByNomor = new Map(daftarPoinInput.map((p) => [p.nomor, p]));
+        const seenResultFp = new Set(existingFpList);
+        hasilDariBank = (data.pilihan || [])
+          .map((item) => {
+            const soalAsli = kandidatMap.get(String(item.id));
+            if (!soalAsli) return null;
+            const fp = buatSidikJariSoal(soalAsli);
+            if (fp && seenResultFp.has(fp)) return null;
+            if (fp) seenResultFp.add(fp);
+            const poin = poinByNomor.get(item.kisiNomor) || daftarPoinInput[0];
+            return {
+              soal: soalAsli,
+              kisiNomor: poin.nomor,
+              kisiTeks: poin.teks,
+              alasanAI: item.alasan || '',
+              kataCocok: [],
+              sumberCocok: 'ai',
+            };
+          })
+          .filter(Boolean)
+          .sort((a, b) => a.kisiNomor - b.kisiNomor);
+
+        statusAwal = {
+          mode: 'ai',
+          model: data.modelUsed,
+          totalDibaca: kandidatPayload.length,
+          catatan: data.catatanPerKisi || [],
+        };
+      } catch (err) {
+        console.warn('AI kurator kisi-kisi fallback ke pencocok lokal:', err?.message);
+        const res = susunSoalDariKisiKisi({
+          kisiKisiTeks: teksGabungan,
+          poinKisiTerstruktur: daftarPoinInput,
+          bankSoal: bankSoalHakTentor,
+          subtesKode,
           jumlahTarget: targetTotalAktif,
           prioritasVisual,
-          kandidatSoal: kandidatPayload,
-        }),
-      });
-
-      const data = await resp.json();
-      if (!resp.ok || !data?.success) {
-        throw new Error(data?.error || `HTTP_${resp.status}`);
+          idSudahAda: existingBankSoalIds,
+          existingFingerprints: existingFpList,
+        });
+        hasilDariBank = res.hasilSoal || [];
+        statusAwal = { mode: 'fallback', reason: err?.message || 'Timeout / layanan AI sedang sibuk', totalDibaca: kandidatPayload.length };
       }
-
-      const poinByNomor = new Map(daftarPoinInput.map((p) => [p.nomor, p]));
-      const seenResultFp = new Set(existingFpList);
-      const hasilSoalAI = (data.pilihan || [])
-        .map((item) => {
-          const soalAsli = kandidatMap.get(String(item.id));
-          if (!soalAsli) return null;
-          const fp = buatSidikJariSoal(soalAsli);
-          if (fp && seenResultFp.has(fp)) return null;
-          if (fp) seenResultFp.add(fp);
-          const poin = poinByNomor.get(item.kisiNomor) || daftarPoinInput[0];
-          return {
-            soal: soalAsli,
-            kisiNomor: poin.nomor,
-            kisiTeks: poin.teks,
-            alasanAI: item.alasan || '',
-            kataCocok: [],
-            sumberCocok: 'ai',
-          };
-        })
-        .filter(Boolean)
-        .sort((a, b) => a.kisiNomor - b.kisiNomor);
-
-      const ringkasanPerKisi = daftarPoinInput.map((p) => ({
-        nomor: p.nomor,
-        teks: p.teks,
-        jumlahDipilih: hasilSoalAI.filter((h) => h.kisiNomor === p.nomor).length,
-      }));
-
-      setHasilSusun({
-        poinKisi: daftarPoinInput,
-        hasilSoal: hasilSoalAI,
-        ringkasanPerKisi,
-        totalKandidat: kandidatPayload.length,
-      });
-      setSelectedKisiIds(new Set(hasilSoalAI.map((h) => h.soal.id)));
-      setAiStatusInfo({
-        mode: 'ai',
-        model: data.modelUsed,
-        totalDibaca: kandidatPayload.length,
-        catatan: data.catatanPerKisi || [],
-      });
-    } catch (err) {
-      console.warn('AI kurator kisi-kisi fallback ke pencocok lokal:', err?.message);
-      const res = susunSoalDariKisiKisi({
-        kisiKisiTeks: teksGabungan,
-        poinKisiTerstruktur: daftarPoinInput,
-        bankSoal: bankSoalHakTentor,
-        subtesKode,
-        jumlahTarget: targetTotalAktif,
-        prioritasVisual,
-        idSudahAda: existingBankSoalIds,
-        existingFingerprints: existingFpList,
-      });
-      setHasilSusun(res);
-      setSelectedKisiIds(new Set(res.hasilSoal.map((h) => h.soal.id)));
-      setAiStatusInfo({ mode: 'fallback', reason: err?.message || 'Timeout / layanan AI sedang sibuk' });
-    } finally {
-      setCuratingAI(false);
     }
+
+    setCuratingAI(false);
+
+    // Jika toggle otomatis aktif & ada indikator yang stok Bank Soalnya kurang/kosong,
+    // langsung minta AI membuatkan soal barunya agar 100% indikator terpenuhi!
+    let tambahanAI = [];
+    let modelGen = null;
+    let genError = null;
+    const kekurangan = hitungKekuranganIndikator(daftarPoinInput, hasilDariBank);
+    if (autoBuatSoalAI && kekurangan.length > 0) {
+      const resGen = await jalankanBuatSoalKekurangan(daftarPoinInput, hasilDariBank, namaMapelAktif);
+      tambahanAI = resGen.tambahan;
+      modelGen = resGen.modelGen;
+      genError = resGen.genError;
+    }
+
+    const hasilFinal = [...hasilDariBank, ...tambahanAI].sort((a, b) => a.kisiNomor - b.kisiNomor);
+    const ringkasanPerKisi = daftarPoinInput.map((p) => ({
+      nomor: p.nomor,
+      teks: p.teks,
+      target: Math.max(1, Number(p.jumlah) || 1),
+      jumlahDipilih: hasilFinal.filter((h) => h.kisiNomor === p.nomor).length,
+    }));
+
+    setHasilSusun({
+      poinKisi: daftarPoinInput,
+      hasilSoal: hasilFinal,
+      ringkasanPerKisi,
+      totalKandidat: kandidatPayload.length,
+    });
+    setSelectedKisiIds(new Set(hasilFinal.map((h) => h.soal.id)));
+    setAiStatusInfo({
+      ...statusAwal,
+      jumlahDariBank: hasilDariBank.length,
+      jumlahBaruDibuatAI: tambahanAI.length,
+      modelGen,
+      genError,
+    });
   };
 
   const togglePilihKisi = (id) => {
@@ -579,12 +692,30 @@ const BankSoalKisiKisiModal = ({
                   {badgeKisi}
                 </span>
               )}
-              <span style={{
-                fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 999,
-                background: '#f1f5f9', color: '#334155',
-              }}>
-                {soal.subtesKode} · {LABEL_TIPE[soal.tipeSoal] || 'PG'}
-              </span>
+              {soal.dibuatOlehAI ? (
+                <span style={{
+                  fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 999,
+                  background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', color: '#fff',
+                  display: 'inline-flex', alignItems: 'center', gap: 4,
+                }}>
+                  <Sparkles size={11} /> Baru Dibuat AI
+                </span>
+              ) : (
+                <span style={{
+                  fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 999,
+                  background: '#f1f5f9', color: '#334155',
+                }}>
+                  Bank Soal · {soal.subtesKode} · {LABEL_TIPE[soal.tipeSoal] || 'PG'}
+                </span>
+              )}
+              {soal.dibuatOlehAI && (
+                <span style={{
+                  fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 999,
+                  background: '#f1f5f9', color: '#334155',
+                }}>
+                  {LABEL_TIPE[soal.tipeSoal] || 'PG'}
+                </span>
+              )}
               {punyaGambar && (
                 <span style={{
                   fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 999,
@@ -1018,6 +1149,15 @@ const BankSoalKisiKisiModal = ({
                       />
                       Prioritaskan soal bergambar / HOTS
                     </label>
+
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600, color: '#4338ca', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={autoBuatSoalAI}
+                        onChange={(e) => setAutoBuatSoalAI(e.target.checked)}
+                      />
+                      Buat soal baru dengan AI jika stok Bank Soal kurang
+                    </label>
                   </div>
 
                   <button
@@ -1032,56 +1172,90 @@ const BankSoalKisiKisiModal = ({
                       display: 'inline-flex', alignItems: 'center', gap: 7,
                     }}
                   >
-                    {(loadingFs || curatingAI) ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />}
-                    {curatingAI ? 'AI Membaca & Mencocokkan Soal...' : 'Cari & Susun dengan AI'}
+                    {(loadingFs || curatingAI || generatingGapAI) ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />}
+                    {curatingAI
+                      ? 'AI Membaca Bank Soal...'
+                      : generatingGapAI
+                        ? 'AI Membuat Soal Baru...'
+                        : 'Cari & Susun dengan AI'}
                   </button>
                 </div>
               </div>
 
-              {curatingAI && (
+              {(curatingAI || generatingGapAI) && (
                 <div style={{
                   padding: 20, borderRadius: 12, background: '#eef2ff', border: '1px solid #c7d2fe',
                   display: 'flex', alignItems: 'center', gap: 12, color: '#3730a3', fontSize: 13, fontWeight: 600,
                 }}>
                   <Loader2 size={20} className="spin" />
                   <div>
-                    <div>AI sedang membaca bacaan, pertanyaan, dan pembahasan di Bank Soal...</div>
+                    <div>
+                      {generatingGapAI
+                        ? '✨ Stok Bank Soal pada sebagian indikator kurang — AI sedang membuatkan soal baru yang tepat sasaran...'
+                        : 'AI sedang membaca bacaan, pertanyaan, dan pembahasan di Bank Soal...'}
+                    </div>
                     <div style={{ fontSize: 11.5, fontWeight: 500, color: '#4f46e5', marginTop: 2 }}>
-                      Memastikan setiap soal benar-benar sesuai materi & capaian yang diminta (biasanya 2–5 detik).
+                      {generatingGapAI
+                        ? 'Soal baru dilengkapi kunci jawaban terverifikasi & pembahasan langkah demi langkah.'
+                        : 'Memastikan setiap soal benar-benar sesuai indikator & capaian yang diminta (biasanya 2–5 detik).'}
                     </div>
                   </div>
                 </div>
               )}
 
-              {!curatingAI && hasilSusun && (
+              {!curatingAI && !generatingGapAI && hasilSusun && (() => {
+                const sisaKekurangan = hitungKekuranganIndikator(hasilSusun.poinKisi || [], hasilSusun.hasilSoal || []);
+                const totalKurang = sisaKekurangan.reduce((acc, k) => acc + k.kurang, 0);
+                return (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                   {aiStatusInfo && (
                     <div style={{
                       fontSize: 12, fontWeight: 600, padding: '9px 12px', borderRadius: 10,
-                      background: aiStatusInfo.mode === 'ai' ? '#ecfdf5' : '#fef2f2',
-                      color: aiStatusInfo.mode === 'ai' ? '#065f46' : '#991b1b',
-                      border: `1px solid ${aiStatusInfo.mode === 'ai' ? '#a7f3d0' : '#fecaca'}`,
+                      background: (aiStatusInfo.mode === 'ai' || (aiStatusInfo.jumlahBaruDibuatAI || 0) > 0) ? '#ecfdf5' : '#fef2f2',
+                      color: (aiStatusInfo.mode === 'ai' || (aiStatusInfo.jumlahBaruDibuatAI || 0) > 0) ? '#065f46' : '#991b1b',
+                      border: `1px solid ${(aiStatusInfo.mode === 'ai' || (aiStatusInfo.jumlahBaruDibuatAI || 0) > 0) ? '#a7f3d0' : '#fecaca'}`,
                       display: 'flex', flexDirection: 'column', gap: 6,
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                         <span>
                           {aiStatusInfo.mode === 'ai'
-                            ? `✨ Dikurasi AI Gemini (${aiStatusInfo.model || 'Flash'}) — membaca ${aiStatusInfo.totalDibaca} soal unik tanpa duplikat sesuai indikator.`
-                            : `⚠️ Layanan AI Gemini sedang sibuk (${aiStatusInfo.reason || 'gagal terhubung'}), sementara menggunakan pencocokan lokal ketat.`}
+                            ? `✨ Selesai (${aiStatusInfo.model || aiStatusInfo.modelGen || 'AI Gemini'}): ${aiStatusInfo.jumlahDariBank ?? hasilSusun.hasilSoal.length} soal dari Bank Soal${(aiStatusInfo.jumlahBaruDibuatAI || 0) > 0 ? ` + ${aiStatusInfo.jumlahBaruDibuatAI} soal baru dibuat AI` : ''} (0 duplikat).`
+                            : `⚠️ Layanan kurator Bank Soal sedang sibuk (${aiStatusInfo.reason || 'gagal terhubung'}), memakai pencocokan lokal ketat${(aiStatusInfo.jumlahBaruDibuatAI || 0) > 0 ? ` + ${aiStatusInfo.jumlahBaruDibuatAI} soal baru dibuat AI` : ''}.`}
                         </span>
-                        {aiStatusInfo.mode === 'fallback' && (
-                          <button
-                            type="button"
-                            onClick={handleSusunKisiKisi}
-                            style={{
-                              padding: '4px 10px', borderRadius: 7, border: '1px solid #fca5a5',
-                              background: 'white', color: '#b91c1c', fontSize: 11, fontWeight: 700, cursor: 'pointer',
-                            }}
-                          >
-                            Coba Kurasi AI Lagi
-                          </button>
-                        )}
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          {totalKurang > 0 && (
+                            <button
+                              type="button"
+                              onClick={handleLengkapiKekuranganManual}
+                              style={{
+                                padding: '5px 11px', borderRadius: 7, border: 'none',
+                                background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+                                color: 'white', fontSize: 11, fontWeight: 700, cursor: 'pointer',
+                                display: 'inline-flex', alignItems: 'center', gap: 4,
+                              }}
+                            >
+                              <Sparkles size={12} /> Buatkan {totalKurang} Soal Kekurangan dengan AI
+                            </button>
+                          )}
+                          {aiStatusInfo.mode === 'fallback' && (
+                            <button
+                              type="button"
+                              onClick={handleSusunKisiKisi}
+                              style={{
+                                padding: '4px 10px', borderRadius: 7, border: '1px solid #fca5a5',
+                                background: 'white', color: '#b91c1c', fontSize: 11, fontWeight: 700, cursor: 'pointer',
+                              }}
+                            >
+                              Coba Kurasi AI Lagi
+                            </button>
+                          )}
+                        </div>
                       </div>
+                      {aiStatusInfo.genError && (
+                        <div style={{ fontSize: 11, color: '#b91c1c', fontWeight: 600 }}>
+                          ⚠️ Pembuatan soal baru otomatis tertunda ({aiStatusInfo.genError}). Klik "Buatkan {totalKurang} Soal Kekurangan dengan AI" untuk mencoba lagi.
+                        </div>
+                      )}
                       {aiStatusInfo.mode === 'ai' && Array.isArray(aiStatusInfo.catatan) && aiStatusInfo.catatan.length > 0 && (
                         <div style={{ fontSize: 11, color: '#047857', fontWeight: 500, borderTop: '1px dashed #a7f3d0', paddingTop: 5 }}>
                           {aiStatusInfo.catatan.map((c) => (
@@ -1119,10 +1293,24 @@ const BankSoalKisiKisiModal = ({
                       border: '1px dashed #cbd5e1', color: '#64748b', fontSize: 13.5,
                     }}>
                       <AlertCircle size={22} style={{ marginBottom: 6, color: '#f59e0b' }} />
-                      <div>Belum ada soal yang benar-benar cocok untuk materi tersebut di Bank Soal mapel ini.</div>
+                      <div>Belum ada soal yang cocok di Bank Soal untuk indikator tersebut.</div>
                       <div style={{ fontSize: 12, marginTop: 4 }}>
-                        Coba gunakan istilah materi yang lebih umum atau cek tab <strong>Jelajah Bank Soal</strong>.
+                        Anda dapat meminta AI membuatkan soal baru khusus sesuai indikator ini secara langsung.
                       </div>
+                      {totalKurang > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleLengkapiKekuranganManual}
+                          style={{
+                            marginTop: 12, padding: '8px 16px', borderRadius: 9, border: 'none',
+                            background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+                            color: '#fff', fontSize: 12.5, fontWeight: 700, cursor: 'pointer',
+                            display: 'inline-flex', alignItems: 'center', gap: 6,
+                          }}
+                        >
+                          <Sparkles size={14} /> Buatkan {totalKurang} Soal Baru dengan AI
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <>
@@ -1159,7 +1347,8 @@ const BankSoalKisiKisiModal = ({
                     </>
                   )}
                 </div>
-              )}
+                );
+              })()}
             </div>
           ) : (
             /* TAB 2: JELAJAH BANK SOAL (TERKUNCI MAPEL HAK TENTOR) */

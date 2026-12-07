@@ -1,5 +1,5 @@
 import { kunciGeminiUntuk } from '../lib/kunciGemini.js';
-import handleKurasiKisiKisiBankSoal from '../lib/kurasiKisiKisiBankSoalHandler.js';
+import handleKurasiKisiKisiBankSoal, { handleBuatSoalKekuranganKisi } from '../lib/kurasiKisiKisiBankSoalHandler.js';
 // api/smartParseQuiz.js
 // ============================================================
 // SMART PARSE QUIZ -- ROMBAK TOTAL (lihat riwayat di bawah)
@@ -522,6 +522,10 @@ export default async function handler(req, res) {
 
   if (body.action === 'kurasiKisiKisiBankSoal') {
     return handleKurasiKisiKisiBankSoal(req, res);
+  }
+
+  if (body.action === 'buatSoalKekuranganKisi') {
+    return handleBuatSoalKekuranganKisi(req, res);
   }
 
   if (body.mode === 'guardCurateQuestion' || body.mode === 'curateSoal') {
