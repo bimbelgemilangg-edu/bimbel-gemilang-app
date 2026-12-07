@@ -11,7 +11,7 @@ import {
   Layers, Type, FileUp, Video, Rocket, Sparkles, Loader2,
   List, Table, Grid, Hash, AlignLeft, CheckSquare, Square,
   Edit3, FileQuestion, ArrowLeftRight, Undo2, Redo2,
-  Search, UserPlus, Download, Printer
+  Search, UserPlus, Download, Printer, Zap
 } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { uploadElearningFile } from '../../../services/uploadService';
