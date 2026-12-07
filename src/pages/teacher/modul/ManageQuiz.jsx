@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { db } from '../../../firebase';
 import jsPDF from 'jspdf';
-import { collection, addDoc, doc, getDoc, getDocs, updateDoc, deleteDoc, serverTimestamp, query, where } from "firebase/firestore";
+import { collection, addDoc, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, serverTimestamp, query, where } from "firebase/firestore";
 import { 
   Plus, Trash2, CheckCircle, ArrowLeft, Save, FileText, X, 
   Calculator, Target, BookOpen, Users, Send, Settings, 
@@ -876,8 +876,11 @@ const ManageQuiz = () => {
   // Console manual cuma buat ngizinin satu siswa ngulang kuis.
   const [showAttemptsPanel, setShowAttemptsPanel] = useState(false);
   const [attemptsLoading, setAttemptsLoading] = useState(false);
-  const [attemptsList, setAttemptsList] = useState([]); // [{ studentNim, studentName, studentClass, count, bestScore, lastSubmittedAt, docs: [ids] }]
+  const [attemptsList, setAttemptsList] = useState([]); // [{ studentNim, studentName, studentClass, count, bestScore, lastSubmittedAt, docIds, rawDocs }]
   const [resettingNim, setResettingNim] = useState(null);
+  const [regradingNim, setRegradingNim] = useState(null);
+  const [deletedBackups, setDeletedBackups] = useState([]);
+  const [restoringBackupId, setRestoringBackupId] = useState(null);
   const [attemptSearch, setAttemptSearch] = useState('');
 
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
@@ -1623,6 +1626,31 @@ const ManageQuiz = () => {
   // otomatis tiap render, karena ini butuh baca semua dokumen jawaban_kuis
   // buat kuis ini -- gak perlu dibebankan tiap kali guru buka halaman edit
   // kuis kalau dia gak lagi butuh fitur ini.
+  const buildLatestQuizDataFromEditor = () => {
+    const valid = questions.filter(q => q.q.trim() || q.qImage);
+    return valid.map(q => ({
+      id: q.id,
+      type: q.type || 'multiple',
+      question: q.q.trim(),
+      questionImage: q.qImage || '',
+      options: q.options || ['', '', '', ''],
+      optionImages: q.optionImages || ['', '', '', ''],
+      optionsAreImages: Boolean(q.optionsAreImages) || (Array.isArray(q.optionImages) && q.optionImages.some(Boolean)),
+      correctAnswer: q.type === 'multiselect' ? null : (q.correct ?? 0),
+      correctAnswers: q.type === 'multiselect' ? (q.correctAnswers || []) : [],
+      explanation: q.explanation || '',
+      statements: q.type === 'truefalse' ? (q.statements || []) : [],
+      readingText: q.type === 'reading' ? (q.readingText || '') : '',
+      subQuestions: q.type === 'reading' ? (q.subQuestions || []) : [],
+      shortAnswer: q.type === 'shortanswer' ? (q.shortAnswer || '') : '',
+      cause: q.type === 'causeeffect' ? (q.cause || '') : '',
+      effect: q.type === 'causeeffect' ? (q.effect || '') : '',
+      isCauseTrue: q.type === 'causeeffect' ? !!q.isCauseTrue : true,
+      isEffectTrue: q.type === 'causeeffect' ? !!q.isEffectTrue : true,
+      matchingPairs: q.type === 'matching' ? (q.matchingPairs || []) : [],
+    }));
+  };
+
   const loadStudentAttempts = async () => {
     if (!actualQuizId) return;
     setAttemptsLoading(true);
@@ -1648,10 +1676,12 @@ const ManageQuiz = () => {
             bestScore: null,
             lastSubmittedAt: null,
             docIds: [],
+            rawDocs: [],
           };
         }
         byNim[nim].count += 1;
         byNim[nim].docIds.push(d.id);
+        byNim[nim].rawDocs.push({ id: d.id, data });
         if (typeof data.score === 'number') {
           byNim[nim].bestScore = byNim[nim].bestScore === null
             ? data.score
@@ -1665,6 +1695,21 @@ const ManageQuiz = () => {
 
       const list = Object.values(byNim).sort((a, b) => (b.lastSubmittedAt || 0) - (a.lastSubmittedAt || 0));
       setAttemptsList(list);
+
+      // Muat juga cadangan jawaban yang pernah dihapus agar bisa dipulihkan jika salah klik
+      try {
+        const qBak = query(
+          collection(db, "jawaban_kuis_backup"),
+          where("modulId", "==", actualQuizId)
+        );
+        const snapBak = await getDocs(qBak);
+        const bakList = snapBak.docs
+          .map(d => ({ backupId: d.id, ...d.data() }))
+          .sort((a, b) => (b.deletedAtMs || 0) - (a.deletedAtMs || 0));
+        setDeletedBackups(bakList);
+      } catch (bakErr) {
+        console.warn("Gagal memuat cadangan jawaban terhapus:", bakErr);
+      }
     } catch (err) {
       console.error("Gagal memuat daftar percobaan siswa:", err);
       showToast("⚠️ Gagal memuat daftar siswa yang sudah mengerjakan.", 'error');
@@ -1679,26 +1724,148 @@ const ManageQuiz = () => {
     if (next) loadStudentAttempts();
   };
 
+  // Hitung ulang nilai SATU siswa terhadap kunci jawaban terbaru di editor
+  // TANPA menghapus jawaban siswa sama sekali.
+  const handleRegradeSingleStudent = async (student) => {
+    if (!actualQuizId || regradingNim) return;
+    const latestQuizData = buildLatestQuizDataFromEditor();
+    if (latestQuizData.length === 0) {
+      alert('❌ Belum ada soal yang valid.');
+      return;
+    }
+
+    setRegradingNim(student.studentNim);
+    try {
+      // Pastikan kunci terbaru di editor tersimpan ke dokumen kuis terlebih dahulu
+      await updateDoc(doc(db, "bimbel_modul", actualQuizId), {
+        quizData: latestQuizData,
+        totalQuestions: latestQuizData.length,
+        updatedAt: serverTimestamp(),
+      });
+
+      const teacherName = localStorage.getItem('teacherName') || localStorage.getItem('userName') || 'Tentor';
+      let lastOldScore = student.bestScore;
+      let lastNewScore = student.bestScore;
+      let anyChanged = false;
+
+      await Promise.all(
+        (student.docIds || []).map(async (id) => {
+          const docRef = doc(db, "jawaban_kuis", id);
+          const snapDoc = await getDoc(docRef);
+          if (!snapDoc.exists()) return;
+          const subData = snapDoc.data();
+          const hasil = hitungUlangSubmissionSiswa(subData, latestQuizData);
+          if (hasil.changed) anyChanged = true;
+          lastOldScore = hasil.oldScore;
+          lastNewScore = hasil.newScore;
+          await updateDoc(docRef, {
+            details: hasil.details,
+            correctAnswers: hasil.correctAnswers,
+            totalQuestions: hasil.totalQuestions,
+            score: hasil.newScore,
+            status: 'Dinilai',
+            regradedBy: teacherName,
+            regradedAt: serverTimestamp(),
+          });
+        })
+      );
+
+      await loadStudentAttempts();
+      if (anyChanged) {
+        showToast(`✅ Nilai "${student.studentName}" berhasil dihitung ulang: ${lastOldScore} → ${lastNewScore} (jawaban siswa tetap utuh).`);
+      } else {
+        showToast(`✅ Jawaban "${student.studentName}" sudah dicocokkan dengan kunci terbaru (nilai tetap ${lastNewScore}).`);
+      }
+    } catch (err) {
+      console.error("Gagal hitung ulang nilai siswa:", err);
+      showToast("❌ Gagal menghitung ulang nilai siswa. Coba lagi.", 'error');
+    } finally {
+      setRegradingNim(null);
+    }
+  };
+
   // Hapus SEMUA dokumen submission milik satu siswa untuk kuis ini --
   // jadi dia dianggap belum pernah mengerjakan (bebas dari batas
   // pengulangan yang sudah kepakai) dan bisa mulai ulang dari nol.
+  // Sebelum dihapus, cadangan otomatis disimpan ke `jawaban_kuis_backup`
+  // agar tetap bisa dipulihkan jika tentor salah klik.
   const handleResetAttempt = async (student) => {
-    const confirmMsg = `Reset percobaan "${student.studentName}" (NIM ${student.studentNim})?\n\n` +
-      `Ini akan MENGHAPUS ${student.count} jawaban tersimpan siswa ini untuk kuis "${quizTitle || 'ini'}" ` +
-      `(termasuk nilai dan riwayat pembahasan yang telah tercatat). Siswa dapat mengerjakan kuis kembali dari awal.\n\n` +
-      `Tindakan ini TIDAK BISA dibatalkan. Lanjutkan?`;
+    const confirmMsg =
+      `⚠️ HAPUS JAWABAN & IZINKAN ULANGI KUIS?\n\n` +
+      `Siswa: ${student.studentName} (NIM ${student.studentNim})\n` +
+      `Riwayat tercatat: ${student.count}x mengerjakan (Nilai tertinggi: ${student.bestScore ?? '-'})\n\n` +
+      `• Jika Anda HANYA ingin menghitung ulang nilai sesuai kunci jawaban baru, klik BATAL lalu pakai tombol "⚡ Hitung Ulang Nilai" (warna biru).\n` +
+      `• Tombol ini akan MENGHAPUS jawaban siswa dari daftar agar ia mengerjakan ulang dari awal.\n` +
+      `• Sebagai pengaman, cadangan otomatis disimpan di bawah daftar sehingga masih bisa dipulihkan jika salah klik.\n\n` +
+      `Yakin ingin menghapus jawaban "${student.studentName}" agar bisa mengulang?`;
     if (!window.confirm(confirmMsg)) return;
 
     setResettingNim(student.studentNim);
     try {
+      const backupTime = Date.now();
+      const teacherName = localStorage.getItem('teacherName') || localStorage.getItem('userName') || 'Tentor';
+      for (const id of (student.docIds || [])) {
+        try {
+          const cachedDoc = (student.rawDocs || []).find(rd => rd.id === id);
+          let docData = cachedDoc?.data;
+          if (!docData) {
+            const snapOrig = await getDoc(doc(db, "jawaban_kuis", id));
+            if (snapOrig.exists()) docData = snapOrig.data();
+          }
+          if (docData) {
+            await setDoc(doc(db, "jawaban_kuis_backup", `${id}_${backupTime}`), {
+              originalDocId: id,
+              modulId: actualQuizId,
+              quizTitle: quizTitle || '',
+              studentNim: student.studentNim,
+              studentName: student.studentName,
+              studentClass: student.studentClass || '-',
+              score: typeof docData.score === 'number' ? docData.score : null,
+              deletedAt: serverTimestamp(),
+              deletedAtMs: backupTime,
+              deletedBy: teacherName,
+              originalData: docData,
+            });
+          }
+        } catch (bakErr) {
+          console.warn("Gagal menyimpan cadangan jawaban sebelum hapus:", bakErr);
+        }
+      }
+
       await Promise.all(student.docIds.map(id => deleteDoc(doc(db, "jawaban_kuis", id))));
-      setAttemptsList(prev => prev.filter(s => s.studentNim !== student.studentNim));
-      showToast(`✅ Percobaan "${student.studentName}" berhasil di-reset. Dia bisa mengerjakan lagi.`);
+      await loadStudentAttempts();
+      showToast(`🗑️ Jawaban "${student.studentName}" dihapus agar bisa mengulang. Jika salah klik, pulihkan dari bagian Cadangan Jawaban Terhapus di bawah.`);
     } catch (err) {
-      console.error("Gagal reset percobaan siswa:", err);
-      showToast("❌ Gagal reset percobaan siswa. Coba lagi.", 'error');
+      console.error("Gagal menghapus percobaan siswa:", err);
+      showToast("❌ Gagal menghapus percobaan siswa. Coba lagi.", 'error');
     } finally {
       setResettingNim(null);
+    }
+  };
+
+  // Pulihkan jawaban siswa dari cadangan `jawaban_kuis_backup`
+  const handleRestoreBackup = async (bak) => {
+    if (!bak?.originalDocId || !bak?.originalData || restoringBackupId) return;
+    setRestoringBackupId(bak.backupId);
+    try {
+      const teacherName = localStorage.getItem('teacherName') || localStorage.getItem('userName') || 'Tentor';
+      await setDoc(
+        doc(db, "jawaban_kuis", bak.originalDocId),
+        {
+          ...bak.originalData,
+          restoredAt: serverTimestamp(),
+          restoredBy: teacherName,
+        },
+        { merge: true }
+      );
+      await deleteDoc(doc(db, "jawaban_kuis_backup", bak.backupId));
+      await loadStudentAttempts();
+      showToast(`♻️ Jawaban "${bak.studentName}" berhasil dipulihkan! Klik "⚡ Hitung Ulang Nilai" jika ingin mencocokkan dengan kunci terbaru.`);
+    } catch (err) {
+      console.error("Gagal memulihkan cadangan jawaban:", err);
+      showToast("❌ Gagal memulihkan jawaban siswa. Coba lagi.", 'error');
+    } finally {
+      setRestoringBackupId(null);
     }
   };
 
@@ -2698,34 +2865,13 @@ const ManageQuiz = () => {
 
   const handleManualRegradeAll = async () => {
     if (!actualQuizId || regradingAll) return;
-    const valid = questions.filter(q => q.q.trim() || q.qImage);
-    if (valid.length === 0) return alert('❌ Belum ada soal yang valid.');
-    if (!window.confirm('🔄 Hitung ulang nilai seluruh siswa yang sudah mengerjakan kuis ini sesuai kunci jawaban yang sedang tampil sekarang?')) {
+    const latestQuizData = buildLatestQuizDataFromEditor();
+    if (latestQuizData.length === 0) return alert('❌ Belum ada soal yang valid.');
+    if (!window.confirm('🔄 Hitung ulang nilai seluruh siswa yang sudah mengerjakan kuis ini sesuai kunci jawaban yang sedang tampil sekarang? (Jawaban siswa tidak dihapus.)')) {
       return;
     }
     setRegradingAll(true);
     try {
-      const latestQuizData = valid.map(q => ({
-        id: q.id,
-        type: q.type || 'multiple',
-        question: q.q.trim(),
-        questionImage: q.qImage || '',
-        options: q.options || ['', '', '', ''],
-        optionImages: q.optionImages || ['', '', '', ''],
-        optionsAreImages: Boolean(q.optionsAreImages) || (Array.isArray(q.optionImages) && q.optionImages.some(Boolean)),
-        correctAnswer: q.type === 'multiselect' ? null : (q.correct ?? 0),
-        correctAnswers: q.type === 'multiselect' ? (q.correctAnswers || []) : [],
-        explanation: q.explanation || '',
-        statements: q.type === 'truefalse' ? (q.statements || []) : [],
-        readingText: q.type === 'reading' ? (q.readingText || '') : '',
-        subQuestions: q.type === 'reading' ? (q.subQuestions || []) : [],
-        shortAnswer: q.type === 'shortanswer' ? (q.shortAnswer || '') : '',
-        cause: q.type === 'causeeffect' ? (q.cause || '') : '',
-        effect: q.type === 'causeeffect' ? (q.effect || '') : '',
-        isCauseTrue: q.type === 'causeeffect' ? !!q.isCauseTrue : true,
-        isEffectTrue: q.type === 'causeeffect' ? !!q.isEffectTrue : true,
-        matchingPairs: q.type === 'matching' ? (q.matchingPairs || []) : [],
-      }));
       await updateDoc(doc(db, "bimbel_modul", actualQuizId), {
         quizData: latestQuizData,
         totalQuestions: latestQuizData.length,
@@ -2736,7 +2882,7 @@ const ManageQuiz = () => {
         showToast('✅ Kunci jawaban tersimpan. Belum ada siswa yang mengumpulkan jawaban.');
       } else {
         showToast(`✅ Selesai! ${statsRegrade.total} jawaban siswa dihitung ulang (${statsRegrade.updated} nilai berubah).`);
-        if (showAttemptsPanel) loadAttempts(actualQuizId);
+        if (showAttemptsPanel) await loadStudentAttempts();
       }
     } catch (err) {
       alert('❌ Gagal menghitung ulang nilai siswa: ' + err.message);
@@ -3568,7 +3714,7 @@ const ManageQuiz = () => {
               }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>
-                Pemantauan Pengerjaan Siswa (Status Selesai, Belum Mengerjakan & Reset)
+                Pemantauan Pengerjaan Siswa (Status Selesai, Hitung Ulang Nilai & Ulangi Kuis)
               </span>
               <span style={{ fontSize: 11, color: '#475569', fontWeight: 700 }}>{showAttemptsPanel ? 'Tutup ▲' : 'Buka ▼'}</span>
             </button>
@@ -3703,38 +3849,108 @@ const ManageQuiz = () => {
                               <div
                                 key={s.studentNim}
                                 style={{
-                                  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+                                  display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8,
                                   padding: '10px 12px', borderBottom: '1px solid #f1f5f9', fontSize: 12,
                                 }}
                               >
-                                <div style={{ minWidth: 0 }}>
+                                <div style={{ minWidth: 0, flex: '1 1 200px' }}>
                                   <div style={{ fontWeight: 700, color: '#1e293b' }}>{s.studentName}</div>
                                   <div style={{ fontSize: 10, color: '#64748b', marginTop: 2 }}>
                                     NIM {s.studentNim} · {s.studentClass} · sudah {s.count}x mengerjakan
-                                    {s.bestScore !== null && <> · nilai tertinggi {s.bestScore}</>}
+                                    {s.bestScore !== null && <> · nilai tertinggi <strong style={{ color: '#3730a3' }}>{s.bestScore}</strong></>}
                                   </div>
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={() => handleResetAttempt(s)}
-                                  disabled={resettingNim === s.studentNim}
-                                  style={{
-                                    flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6,
-                                    background: resettingNim === s.studentNim ? '#f1f5f9' : '#fee2e2',
-                                    color: resettingNim === s.studentNim ? '#94a3b8' : '#dc2626',
-                                    border: 'none', borderRadius: 6, padding: '6px 12px',
-                                    fontSize: 11, fontWeight: 700, cursor: resettingNim === s.studentNim ? 'default' : 'pointer',
-                                  }}
-                                >
-                                  {resettingNim === s.studentNim
-                                    ? <><Loader2 size={12} className="spin" /> Mereset...</>
-                                    : <><Unlock size={12} /> Reset</>}
-                                </button>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, flexWrap: 'wrap' }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRegradeSingleStudent(s)}
+                                    disabled={regradingNim === s.studentNim || resettingNim === s.studentNim}
+                                    title="Hitung ulang nilai siswa ini sesuai kunci jawaban terbaru TANPA menghapus jawabannya"
+                                    style={{
+                                      display: 'inline-flex', alignItems: 'center', gap: 5,
+                                      background: regradingNim === s.studentNim ? '#f1f5f9' : '#eef2ff',
+                                      color: regradingNim === s.studentNim ? '#94a3b8' : '#3730a3',
+                                      border: '1px solid #c7d2fe', borderRadius: 6, padding: '6px 10px',
+                                      fontSize: 11, fontWeight: 700, cursor: regradingNim === s.studentNim ? 'wait' : 'pointer',
+                                    }}
+                                  >
+                                    {regradingNim === s.studentNim
+                                      ? <><Loader2 size={12} className="spin" /> Menghitung...</>
+                                      : <><Zap size={12} /> Hitung Ulang Nilai</>}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleResetAttempt(s)}
+                                    disabled={resettingNim === s.studentNim || regradingNim === s.studentNim}
+                                    title="Hapus jawaban siswa agar bisa mengerjakan ulang kuis dari awal (cadangan otomatis disimpan)"
+                                    style={{
+                                      display: 'inline-flex', alignItems: 'center', gap: 5,
+                                      background: resettingNim === s.studentNim ? '#f1f5f9' : '#fff1f2',
+                                      color: resettingNim === s.studentNim ? '#94a3b8' : '#dc2626',
+                                      border: '1px solid #fecdd3', borderRadius: 6, padding: '6px 10px',
+                                      fontSize: 11, fontWeight: 700, cursor: resettingNim === s.studentNim ? 'wait' : 'pointer',
+                                    }}
+                                  >
+                                    {resettingNim === s.studentNim
+                                      ? <><Loader2 size={12} className="spin" /> Menghapus...</>
+                                      : <><Trash2 size={12} /> Hapus & Ulangi</>}
+                                  </button>
+                                </div>
                               </div>
                             ))
                           )}
                         </div>
                       </>
+                    )}
+
+                    {/* CADANGAN JAWABAN TERHAPUS (BISA DIPULIHKAN 1 KLIK) */}
+                    {deletedBackups.length > 0 && (
+                      <div style={{
+                        marginTop: 12, padding: 12, borderRadius: 10,
+                        background: '#f8fafc', border: '1px dashed #94a3b8',
+                      }}>
+                        <div style={{ fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                          ♻️ Cadangan Jawaban Terhapus ({deletedBackups.length})
+                        </div>
+                        <div style={{ fontSize: 10.5, color: '#64748b', marginBottom: 8 }}>
+                          Jika sebelumnya tidak sengaja menekan &ldquo;Hapus &amp; Ulangi&rdquo;, Anda dapat memulihkan jawaban dan nilai siswa di bawah ini.
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          {deletedBackups.map((bak) => (
+                            <div
+                              key={bak.backupId}
+                              style={{
+                                display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8,
+                                background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 8, padding: '8px 10px',
+                              }}
+                            >
+                              <div style={{ fontSize: 11 }}>
+                                <strong style={{ color: '#0f172a' }}>{bak.studentName}</strong>
+                                <span style={{ color: '#64748b' }}>
+                                  {' '}· NIM {bak.studentNim}
+                                  {bak.score !== null && bak.score !== undefined ? ` · Nilai tersimpan: ${bak.score}` : ''}
+                                  {bak.deletedAtMs ? ` · Dihapus ${new Date(bak.deletedAtMs).toLocaleString('id-ID')}` : ''}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleRestoreBackup(bak)}
+                                disabled={restoringBackupId === bak.backupId}
+                                style={{
+                                  display: 'inline-flex', alignItems: 'center', gap: 5,
+                                  background: '#ecfdf5', color: '#047857', border: '1px solid #6ee7b7',
+                                  borderRadius: 6, padding: '5px 10px', fontSize: 11, fontWeight: 700,
+                                  cursor: restoringBackupId === bak.backupId ? 'wait' : 'pointer',
+                                }}
+                              >
+                                {restoringBackupId === bak.backupId
+                                  ? <><Loader2 size={12} className="spin" /> Memulihkan...</>
+                                  : <><Undo2 size={12} /> Pulihkan Jawaban</>}
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
                     )}
                   </>
                 )}
