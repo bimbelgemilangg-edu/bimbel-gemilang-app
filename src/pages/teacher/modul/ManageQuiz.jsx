@@ -1654,7 +1654,7 @@ const ManageQuiz = () => {
   const handleResetAttempt = async (student) => {
     const confirmMsg = `Reset percobaan "${student.studentName}" (NIM ${student.studentNim})?\n\n` +
       `Ini akan MENGHAPUS ${student.count} jawaban tersimpan siswa ini untuk kuis "${quizTitle || 'ini'}" ` +
-      `(termasuk nilai & pembahasan yang sudah tercatat). Siswa akan bisa mengerjakan lagi dari awal seolah belum pernah ngerjain.\n\n` +
+      `(termasuk nilai dan riwayat pembahasan yang telah tercatat). Siswa dapat mengerjakan kuis kembali dari awal.\n\n` +
       `Tindakan ini TIDAK BISA dibatalkan. Lanjutkan?`;
     if (!window.confirm(confirmMsg)) return;
 
@@ -3210,7 +3210,7 @@ const ManageQuiz = () => {
         </div>
         {subjects.length === 0 && (
           <p style={{ margin: '8px 0 0', fontSize: 11, color: '#b91c1c', background: '#fef2f2', padding: '8px 10px', borderRadius: 8 }}>
-            ⚠️ Kamu belum terdaftar mengajar mapel apa pun di sistem. Hubungi admin untuk didaftarkan ke mapel dulu — kuis tidak bisa disimpan tanpa mapel yang valid.
+            ⚠️ Akun Anda belum terdaftar pada mata pelajaran mana pun di sistem. Mohon hubungi Admin untuk penetapan mata pelajaran sebelum menyimpan kuis.
           </p>
         )}
         {quizSubject && !subjects.includes(quizSubject) && subjects.length > 0 && (
@@ -3305,99 +3305,131 @@ const ManageQuiz = () => {
           </button>
         </div>
 
-        {/* 🔥 Tampilkan/sembunyikan skor ke siswa — berlaku di SEMUA mode kuis */}
-        <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid #e2e8f0' }}>
+        {/* Tampilkan/sembunyikan skor ke siswa */}
+        <div style={{ marginTop: 14, padding: '12px 14px', borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
             <input
               type="checkbox"
               checked={showScoreToStudent}
               onChange={e => setShowScoreToStudent(e.target.checked)}
             />
-            <span style={{ fontSize: 12, fontWeight: 600, color: '#1e293b' }}>
-              Tampilkan nilai angka ke siswa setelah submit
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>
+              Tampilkan nilai akhir kepada siswa setelah pengiriman jawaban
             </span>
           </label>
-          <p style={{ fontSize: 10, color: '#94a3b8', marginTop: 4, marginLeft: 24 }}>
+          <p style={{ fontSize: 11, color: '#64748b', margin: '4px 0 0 24px', lineHeight: 1.55 }}>
             {showScoreToStudent
-              ? 'Siswa langsung lihat nilai (misal 58/100) begitu selesai mengerjakan.'
-              : 'Siswa cuma lihat "kuis sudah terkirim", nilainya disembunyikan dulu sampai guru infokan manual.'}
+              ? 'Siswa dapat langsung melihat nilai akhir setelah menyelesaikan kuis.'
+              : 'Nilai akhir disembunyikan sementara hingga diumumkan secara resmi oleh tentor.'}
           </p>
         </div>
 
         {/* Pengaturan Lanjutan - Mode Ujian */}
         {quizMode === 'advanced' && (
-          <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid #e2e8f0' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 10 }}>
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 600, color: '#64748b', display: 'block', marginBottom: 4 }}>⏱️ Batas Waktu (menit)</label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <input type="number" min="0" max="180" value={timeLimit} onChange={e => setTimeLimit(parseInt(e.target.value))} style={{ width: 80, padding: 8, borderRadius: 6, border: '1px solid #e2e8f0', fontSize: 12 }} />
-                  <span style={{ fontSize: 10, color: '#94a3b8' }}>(0 = tidak terbatas)</span>
-                </div>
-              </div>
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 600, color: '#64748b', display: 'block', marginBottom: 4 }}>🔄 Batas Pengulangan</label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <input type="number" min="0" max="10" value={maxAttempts} onChange={e => setMaxAttempts(parseInt(e.target.value))} style={{ width: 80, padding: 8, borderRadius: 6, border: '1px solid #e2e8f0', fontSize: 12 }} />
-                  <span style={{ fontSize: 10, color: '#94a3b8' }}>kali (0 = tak terbatas)</span>
-                </div>
-              </div>
+          <div style={{ marginTop: 14, padding: '14px 16px', borderRadius: 12, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+            <div style={{ fontSize: 12, fontWeight: 800, color: '#334155', marginBottom: 12, letterSpacing: 0.2 }}>
+              Pengaturan Lanjutan Mode Ujian
             </div>
-            <div style={{ display: 'flex', gap: 16, marginTop: 8, flexWrap: 'wrap' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, cursor: 'pointer' }}>
-                <input type="checkbox" checked={randomOrder} onChange={e => setRandomOrder(e.target.checked)} /> Acak soal
-              </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, cursor: 'pointer' }}>
-                <input type="checkbox" checked={showExplanation} onChange={e => setShowExplanation(e.target.checked)} /> Tampilkan pembahasan
-              </label>
-              <select value={difficulty} onChange={e => setDifficulty(e.target.value)} style={{ padding: 6, borderRadius: 6, border: '1px solid #e2e8f0', fontSize: 11, background: 'white' }}>
-                <option value="Mudah">🟢 Mudah</option><option value="Sedang">🟡 Sedang</option><option value="Sulit">🔴 Sulit</option>
-              </select>
+            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(3, 1fr)', gap: 12 }}>
+              <div>
+                <label style={{ fontSize: 11, fontWeight: 700, color: '#475569', display: 'block', marginBottom: 5 }}>
+                  Batas Waktu (Menit)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="180"
+                  value={timeLimit}
+                  onChange={e => setTimeLimit(parseInt(e.target.value, 10) || 0)}
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600, background: 'white', color: '#0f172a' }}
+                />
+                <span style={{ fontSize: 10, color: '#64748b', display: 'block', marginTop: 3 }}>Isi 0 untuk tanpa batas waktu</span>
+              </div>
+              <div>
+                <label style={{ fontSize: 11, fontWeight: 700, color: '#475569', display: 'block', marginBottom: 5 }}>
+                  Batas Percobaan
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="10"
+                  value={maxAttempts}
+                  onChange={e => setMaxAttempts(parseInt(e.target.value, 10) || 0)}
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600, background: 'white', color: '#0f172a' }}
+                />
+                <span style={{ fontSize: 10, color: '#64748b', display: 'block', marginTop: 3 }}>Jumlah maksimal pengerjaan (0 = tak terbatas)</span>
+              </div>
+              <div>
+                <label style={{ fontSize: 11, fontWeight: 700, color: '#475569', display: 'block', marginBottom: 5 }}>
+                  Tingkat Kesulitan
+                </label>
+                <select
+                  value={difficulty}
+                  onChange={e => setDifficulty(e.target.value)}
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600, background: 'white', color: '#0f172a' }}
+                >
+                  <option value="Mudah">Mudah</option>
+                  <option value="Sedang">Sedang</option>
+                  <option value="Sulit">Sulit</option>
+                </select>
+                <span style={{ fontSize: 10, color: '#64748b', display: 'block', marginTop: 3 }}>Label klasifikasi paket evaluasi</span>
+              </div>
             </div>
 
-            {/* 🔥 DETEKSI KECURANGAN — BARU */}
-            <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px dashed #e2e8f0' }}>
+            <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
+              <label style={{
+                display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 600, color: '#1e293b',
+                padding: '7px 12px', borderRadius: 8, background: 'white', border: '1px solid #cbd5e1', cursor: 'pointer'
+              }}>
+                <input type="checkbox" checked={randomOrder} onChange={e => setRandomOrder(e.target.checked)} />
+                Acak urutan soal
+              </label>
+              <label style={{
+                display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 600, color: '#1e293b',
+                padding: '7px 12px', borderRadius: 8, background: 'white', border: '1px solid #cbd5e1', cursor: 'pointer'
+              }}>
+                <input type="checkbox" checked={showExplanation} onChange={e => setShowExplanation(e.target.checked)} />
+                Tampilkan pembahasan setelah selesai
+              </label>
+            </div>
+
+            {/* Pengaman & Pengawasan Ujian */}
+            <div style={{ marginTop: 14, padding: '12px 14px', borderRadius: 10, background: 'white', border: '1px solid #cbd5e1' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
                 <input type="checkbox" checked={antiCheatEnabled} onChange={e => setAntiCheatEnabled(e.target.checked)} />
-                <span style={{ fontSize: 12, fontWeight: 700, color: '#1e293b' }}>🛡️ Deteksi Kecurangan (pindah tab/aplikasi)</span>
+                <span style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>
+                  Sistem Pengawas & Keamanan Ujian (Mode Layar Penuh Terkunci)
+                </span>
               </label>
-              <p style={{ fontSize: 10, color: '#94a3b8', margin: '4px 0 0 24px', lineHeight: 1.6 }}>
-                Kalau aktif: layar siswa dikunci ke mode layar-penuh, dan setiap kali siswa <b>pindah tab, buka aplikasi lain,
-                atau keluar dari layar-penuh</b> selama mengerjakan, itu tercatat otomatis dan kelihatan di hasil kuis buat kamu.
-                <br /><br />
-                <b>⚠️ Jujur soal batasnya:</b> ini nangkep kalau siswa pindah-pindah di <b>perangkat yang sama</b> yang lagi dipakai
-                ngerjain kuis. Kalau siswa nyari jawaban pakai <b>HP kedua</b> yang terpisah, itu di luar jangkauan sistem apapun
-                berbasis web — gak ada yang bisa deteksi itu.
+              <p style={{ fontSize: 11, color: '#475569', margin: '6px 0 0 24px', lineHeight: 1.6 }}>
+                Apabila diaktifkan, layar ujian siswa akan dikunci dalam mode layar penuh hingga jawaban dikirimkan. Sistem memblokir penyalinan teks dan secara otomatis mencatat setiap aktivitas keluar layar penuh, perpindahan tab, maupun perpindahan aplikasi pada perangkat siswa ke dalam laporan hasil evaluasi.
+              </p>
+              <p style={{ fontSize: 10.5, color: '#64748b', margin: '6px 0 0 24px', lineHeight: 1.55 }}>
+                Catatan teknis: Pengawasan berlaku pada perangkat yang digunakan untuk mengerjakan ujian (standar keamanan aplikasi berbasis web).
               </p>
             </div>
           </div>
         )}
 
-        {/* ============================================================ */}
-        {/* 🔥 BARU: KELOLA PERCOBAAN SISWA (RESET ATTEMPT) */}
-        {/* ============================================================ */}
-        {/* Cuma muncul kalau ini kuis yang SUDAH pernah disimpan (punya id
-            dokumen kuis asli) -- kuis yang belum pernah disimpan jelas
-            belum mungkin punya submission siswa. */}
+        {/* Monitoring Pengerjaan Siswa */}
         {isEditingExistingQuiz && actualQuizId && (
-          <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px dashed #e2e8f0' }}>
+          <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid #e2e8f0' }}>
             <button
               type="button"
               onClick={handleToggleAttemptsPanel}
               style={{
                 display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%',
-                background: showAttemptsPanel ? '#fef3c7' : '#f8fafc', border: '1px solid #e2e8f0',
-                borderRadius: 8, padding: '10px 12px', cursor: 'pointer', textAlign: 'left',
+                background: showAttemptsPanel ? '#fefce8' : '#f8fafc', border: `1px solid ${showAttemptsPanel ? '#fde047' : '#cbd5e1'}`,
+                borderRadius: 10, padding: '11px 14px', cursor: 'pointer', textAlign: 'left',
               }}
             >
-              <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 700, color: '#1e293b' }}>
-                📊 Pantau Pengerjaan Siswa (Sudah vs Belum Mengerjakan & Reset)
+              <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>
+                Pemantauan Pengerjaan Siswa (Status Selesai, Belum Mengerjakan & Reset)
               </span>
-              <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 600 }}>{showAttemptsPanel ? 'Tutup ▲' : 'Buka ▼'}</span>
+              <span style={{ fontSize: 11, color: '#475569', fontWeight: 700 }}>{showAttemptsPanel ? 'Tutup ▲' : 'Buka ▼'}</span>
             </button>
-            <p style={{ fontSize: 10, color: '#94a3b8', margin: '6px 2px 0', lineHeight: 1.6 }}>
-              Pantau siapa yang sudah selesai dan siapa yang <b>belum mengerjakan</b> (mis. siswa absen/perlu susulan),
-              salin daftar pengingat WA, atau <b>reset</b> percobaan siswa jika perlu mengulang dari awal.
+            <p style={{ fontSize: 11, color: '#64748b', margin: '6px 2px 0', lineHeight: 1.55 }}>
+              Pantau status penyelesaian kuis siswa, salin daftar pengingat WhatsApp bagi siswa yang belum mengerjakan, atau atur ulang (reset) percobaan siswa apabila diperlukan.
             </p>
 
             {showAttemptsPanel && (() => {
