@@ -541,6 +541,28 @@ const renderHtmlWithKatexForPrint = (rawText) => {
     .join('');
 };
 
+const splitTextForImagePlacement = (rawText) => {
+  const text = String(rawText || '').trim();
+  if (!text) return { before: '', after: '' };
+  const refRegex = /\n+\s*(?=(?:Berdasarkan|Dari|Perhatikan kembali|Amati kembali|Sesuai)\s+(?:informasi\s+pada\s+)?(?:gambar|grafik|diagram|tabel|ilustrasi)\s+di\s+atas\b)/i;
+  const match = refRegex.exec(text);
+  if (match && match.index > 0) {
+    return {
+      before: text.slice(0, match.index).trim(),
+      after: text.slice(match.index).trim(),
+    };
+  }
+  const belowRegex = /(?:gambar|grafik|diagram|tabel|ilustrasi)\s+(?:di\s+bawah\s+ini|berikut(?:\s+ini)?)[^.\n]*[.:!]\s*\n+/i;
+  const belowMatch = belowRegex.exec(text);
+  if (belowMatch) {
+    const splitAt = belowMatch.index + belowMatch[0].length;
+    const before = text.slice(0, splitAt).trim();
+    const after = text.slice(splitAt).trim();
+    if (before && after) return { before, after };
+  }
+  return { before: '', after: text };
+};
+
 const printQuizHtmlDocument = ({ quizTitle, quizSubject, targetRombel, questions, includeAnswerKey = false }) => {
   const validQuestions = (questions || []).filter((q) => (q.q || '').trim() || q.qImage);
   if (validQuestions.length === 0) {
@@ -558,10 +580,16 @@ const printQuizHtmlDocument = ({ quizTitle, quizSubject, targetRombel, questions
 
   const soalHtml = validQuestions
     .map((q, idx) => {
-      const qText = renderHtmlWithKatexForPrint(q.q || '');
       const imgHtml = q.qImage
         ? `<div class="q-img"><img src="${escapeHtmlPrint(q.qImage)}" alt="Gambar soal ${idx + 1}" /></div>`
         : '';
+      const { before: qBeforeRaw, after: qAfterRaw } = q.qImage
+        ? splitTextForImagePlacement(q.q || '')
+        : { before: '', after: q.q || '' };
+      const qBeforeHtml = qBeforeRaw ? `<div class="soal-text">${renderHtmlWithKatexForPrint(qBeforeRaw)}</div>` : '';
+      const qAfterHtml = qAfterRaw
+        ? `<div class="soal-text">${renderHtmlWithKatexForPrint(qAfterRaw)}</div>`
+        : (!qBeforeRaw ? `<div class="soal-text">(Perhatikan gambar berikut)</div>` : '');
 
       let bodyHtml = '';
       if (q.type === 'multiple' || q.type === 'multiselect') {
@@ -631,8 +659,9 @@ const printQuizHtmlDocument = ({ quizTitle, quizSubject, targetRombel, questions
             <span class="soal-no">${idx + 1}</span>
             <span class="soal-tipe">${escapeHtmlPrint(TYPE_LABELS_PDF_QUIZ[q.type] || q.type)}</span>
           </div>
-          <div class="soal-text">${qText || '(Perhatikan gambar berikut)'}</div>
+          ${qBeforeHtml}
           ${imgHtml}
+          ${qAfterHtml}
           ${bodyHtml}
           ${expHtml}
         </article>`;

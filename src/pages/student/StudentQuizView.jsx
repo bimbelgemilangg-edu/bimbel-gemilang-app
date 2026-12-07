@@ -76,6 +76,28 @@ const getSubmittedMillis = (ts) => {
   return Number.isNaN(parsed) ? 0 : parsed;
 };
 
+const splitTextForImagePlacement = (rawText) => {
+  const text = String(rawText || '').trim();
+  if (!text) return { before: '', after: '' };
+  const refRegex = /\n+\s*(?=(?:Berdasarkan|Dari|Perhatikan kembali|Amati kembali|Sesuai)\s+(?:informasi\s+pada\s+)?(?:gambar|grafik|diagram|tabel|ilustrasi)\s+di\s+atas\b)/i;
+  const match = refRegex.exec(text);
+  if (match && match.index > 0) {
+    return {
+      before: text.slice(0, match.index).trim(),
+      after: text.slice(match.index).trim(),
+    };
+  }
+  const belowRegex = /(?:gambar|grafik|diagram|tabel|ilustrasi)\s+(?:di\s+bawah\s+ini|berikut(?:\s+ini)?)[^.\n]*[.:!]\s*\n+/i;
+  const belowMatch = belowRegex.exec(text);
+  if (belowMatch) {
+    const splitAt = belowMatch.index + belowMatch[0].length;
+    const before = text.slice(0, splitAt).trim();
+    const after = text.slice(splitAt).trim();
+    if (before && after) return { before, after };
+  }
+  return { before: '', after: text };
+};
+
 // ============================================================
 // 🔥 CEK AKSES MAPEL (paket 1 mapel / 2 mapel / paket lengkap)
 // ============================================================
@@ -1944,25 +1966,33 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
                       </span>
                     </div>
                     
-                    {q.questionImage && (
-                      <div style={{ margin: '6px 0 10px', textAlign: 'center', background: '#f8fafc', borderRadius: 8, padding: 6 }}>
-                        <img
-                          src={q.questionImage}
-                          alt={`Gambar soal ${idx + 1}`}
-                          style={{ maxWidth: '100%', maxHeight: 240, objectFit: 'contain', borderRadius: 6 }}
-                          onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                        />
-                      </div>
-                    )}
-
-                    {q.type === 'reading' && readingTextVal && (
-                      <div style={{ ...styles.readingText, marginBottom: 10 }}>
-                        <h4 style={styles.readingTitle}>📖 Teks Bacaan</h4>
-                        <div style={styles.readingContent}>{renderMath(readingTextVal)}</div>
-                      </div>
-                    )}
-
-                    <div style={styles.answerQuestion}>{renderMath(q.question)}</div>
+                    {(() => {
+                      const { before: revBefore, after: revAfter } = q.questionImage
+                        ? splitTextForImagePlacement(q.question)
+                        : { before: '', after: q.question };
+                      return (
+                        <>
+                          {q.type === 'reading' && readingTextVal && (
+                            <div style={{ ...styles.readingText, marginBottom: 10 }}>
+                              <h4 style={styles.readingTitle}>📖 Teks Bacaan</h4>
+                              <div style={styles.readingContent}>{renderMath(readingTextVal)}</div>
+                            </div>
+                          )}
+                          {revBefore && <div style={styles.answerQuestion}>{renderMath(revBefore)}</div>}
+                          {q.questionImage && (
+                            <div style={{ margin: '6px 0 10px', textAlign: 'center', background: '#f8fafc', borderRadius: 8, padding: 6 }}>
+                              <img
+                                src={q.questionImage}
+                                alt={`Gambar soal ${idx + 1}`}
+                                style={{ maxWidth: '100%', maxHeight: 240, objectFit: 'contain', borderRadius: 6 }}
+                                onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                              />
+                            </div>
+                          )}
+                          {revAfter && <div style={styles.answerQuestion}>{renderMath(revAfter)}</div>}
+                        </>
+                      );
+                    })()}
                     
                     {(q.type === 'multiple' || q.type === 'multiselect') && (
                       <div style={styles.answerOptions}>
@@ -2642,13 +2672,6 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
           </button>
         </div>
 
-        {/* Gambar Soal */}
-        {currentQuestion.questionImage && (
-          <div style={styles.questionImage}>
-            <img src={currentQuestion.questionImage} alt="Soal" style={{ maxWidth: '100%', maxHeight: 300, objectFit: 'contain' }} />
-          </div>
-        )}
-
         {/* Teks Bacaan (untuk tipe reading) */}
         {currentQuestion.type === 'reading' && currentQuestion.readingText && (
           <div style={styles.readingText}>
@@ -2657,7 +2680,23 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
           </div>
         )}
 
-        <h3 style={styles.questionText}>{renderMath(currentQuestion.question)}</h3>
+        {/* Soal & Gambar (posisi gambar otomatis mengikuti konteks: di atas soal atau di antara pengantar & "gambar di atas") */}
+        {(() => {
+          const { before: qBefore, after: qAfter } = currentQuestion.questionImage
+            ? splitTextForImagePlacement(currentQuestion.question)
+            : { before: '', after: currentQuestion.question };
+          return (
+            <>
+              {qBefore && <h3 style={styles.questionText}>{renderMath(qBefore)}</h3>}
+              {currentQuestion.questionImage && (
+                <div style={styles.questionImage}>
+                  <img src={currentQuestion.questionImage} alt="Soal" style={{ maxWidth: '100%', maxHeight: 300, objectFit: 'contain' }} />
+                </div>
+              )}
+              {qAfter && <h3 style={styles.questionText}>{renderMath(qAfter)}</h3>}
+            </>
+          );
+        })()}
 
         {/* Opsi Jawaban */}
         {renderQuestionOptions(currentQuestion)}
