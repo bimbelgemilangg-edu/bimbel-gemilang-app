@@ -4135,6 +4135,7 @@ const ManageQuiz = () => {
           allowedSubjects={subjects}
           allowedSchedules={mySchedules}
           existingBankSoalIds={questions.map(q => q.bankSoalId).filter(Boolean)}
+          existingQuestions={questions}
           onSelectQuestions={handleBankSoalDipilih}
           onClose={() => setShowBankSoalModal(false)}
         />

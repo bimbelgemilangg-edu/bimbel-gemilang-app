@@ -203,6 +203,93 @@ export function tebakSubtesDariMapel(namaMapel = '', jenjang = 'SMP') {
   return 'SEMUA';
 }
 
+function escapeRegex(str) {
+  return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function cocokKataUtuh(haystack, needle) {
+  const h = String(haystack || '');
+  const n = String(needle || '').trim();
+  if (!h || !n) return false;
+  // Bungkus dengan batas alfanumerik agar "kali" tidak cocok "sekali" dan "akar" tidak cocok "kebakaran"
+  const rx = new RegExp(`(?:^|[^a-z0-9])${escapeRegex(n)}(?:$|[^a-z0-9])`, 'i');
+  return rx.test(h);
+}
+
+/**
+ * Membuat sidik jari konten soal (mengabaikan perbedaan ID, spasi, simbol LaTeX, dan tanda baca)
+ * agar soal yang isinya kembar dari dua paket berbeda (mis. tka26_mtk_a_01 vs tka_akbar_mtk_01
+ * atau lokal vs Firestore) TIDAK PERNAH muncul dobel.
+ */
+export function buatSidikJariSoal(soal) {
+  if (!soal) return '';
+  const teksUtama = String(soal.teksSoal || soal.soal || soal.q || soal.question || '')
+    .replace(/📖\s*Bacaan\s*:/gi, '')
+    .replace(/\\[a-z]+/gi, ' ')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+  const bacaan = String(soal.bacaan || soal.wacana || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+  // Jika teks soal terlalu pendek/generik (mis. "Perhatikan pernyataan berikut"), gabung dengan bacaan & pernyataan/opsi pertama
+  if (teksUtama.length >= 45) {
+    return teksUtama.slice(0, 120);
+  }
+  const extra = Array.isArray(soal.pernyataan) && soal.pernyataan.length > 0
+    ? soal.pernyataan.map((p) => String(p.teks || p.pernyataan || p.text || '')).join('')
+    : Array.isArray(soal.opsi) && soal.opsi.length > 0
+      ? soal.opsi.slice(0, 2).map((o) => String(o.text || o.teks || o || '')).join('')
+      : Array.isArray(soal.options) && soal.options.length > 0
+        ? soal.options.slice(0, 2).join('')
+        : '';
+  const extraClean = extra.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return `${bacaan.slice(0, 60)}_${teksUtama}_${extraClean.slice(0, 60)}`.slice(0, 140);
+}
+
+function skorKualitasButir(s) {
+  let score = 0;
+  if (Array.isArray(s.gambarUrls) && s.gambarUrls.filter(Boolean).length > 0) score += 4;
+  if (s.tipeSoal === 'benar_salah' && Array.isArray(s.pernyataan) && s.pernyataan.length > 0) score += 3;
+  if (s.tipeSoal === 'pg_kompleks') score += 2;
+  if (String(s.pembahasan || '').length > 80) score += 2;
+  if (String(s.namaBab || '').length > 3) score += 1;
+  return score;
+}
+
+/**
+ * Menghapus soal-soal duplikat berdasarkan sidik jari konten (bukan cuma ID)
+ * dan mempertahankan versi terbaik (punya gambar/pembahasan lengkap).
+ */
+export function deduplikasiBankSoal(bankSoal = [], existingFingerprints = []) {
+  const excludeFp = new Set((existingFingerprints || []).filter(Boolean));
+  const bestByFp = new Map();
+  const order = [];
+
+  for (const s of Array.isArray(bankSoal) ? bankSoal : []) {
+    if (!s || !s.id) continue;
+    const fp = buatSidikJariSoal(s);
+    if (!fp) {
+      const idKey = `__id_${s.id}`;
+      if (!bestByFp.has(idKey)) {
+        bestByFp.set(idKey, s);
+        order.push(idKey);
+      }
+      continue;
+    }
+    if (excludeFp.has(fp)) continue;
+    if (!bestByFp.has(fp)) {
+      bestByFp.set(fp, s);
+      order.push(fp);
+    } else {
+      const prev = bestByFp.get(fp);
+      if (skorKualitasButir(s) > skorKualitasButir(prev)) {
+        bestByFp.set(fp, s);
+      }
+    }
+  }
+  return order.map((k) => bestByFp.get(k));
+}
+
 function bangunKorpusSoal(soal) {
   const meta = normalisasiTeks(
     [soal.namaBab, soal.bab, soal.materi, soal.topik, soal.mataPelajaran].filter(Boolean).join(' ')
@@ -222,46 +309,57 @@ function bangunKorpusSoal(soal) {
 
 function hitungSkorKecocokan(korpus, soal, poinKisi, prioritasVisual = true) {
   let skor = 0;
+  let hitUtama = 0;
   const kataCocok = [];
 
   // 1. Kecocokan frasa utuh
   if (poinKisi.frasaNorm.length >= 4) {
-    if (korpus.meta.includes(poinKisi.frasaNorm)) skor += 22;
-    else if (korpus.isi.includes(poinKisi.frasaNorm)) skor += 15;
-    else if (korpus.bahas.includes(poinKisi.frasaNorm)) skor += 8;
+    if (cocokKataUtuh(korpus.meta, poinKisi.frasaNorm)) {
+      skor += 24;
+      hitUtama += 2;
+    } else if (cocokKataUtuh(korpus.isi, poinKisi.frasaNorm)) {
+      skor += 16;
+      hitUtama += 2;
+    } else if (cocokKataUtuh(korpus.bahas, poinKisi.frasaNorm)) {
+      skor += 9;
+      hitUtama += 1;
+    }
   }
 
-  // 2. Kecocokan kata kunci utama
+  // 2. Kecocokan kata kunci utama (wajib kata utuh, bukan substring kebetulan)
   poinKisi.kataKunci.forEach((kw) => {
     let hit = false;
-    if (korpus.meta.includes(kw)) {
-      skor += 10;
+    if (cocokKataUtuh(korpus.meta, kw)) {
+      skor += 11;
       hit = true;
     }
-    if (korpus.isi.includes(kw)) {
-      skor += 6;
+    if (cocokKataUtuh(korpus.isi, kw)) {
+      skor += 6.5;
       hit = true;
     }
-    if (korpus.bahas.includes(kw)) {
+    if (cocokKataUtuh(korpus.bahas, kw)) {
       skor += 3;
       hit = true;
     }
-    if (hit) kataCocok.push(kw);
+    if (hit) {
+      hitUtama += 1;
+      kataCocok.push(kw);
+    }
   });
 
   // 3. Kecocokan kata perluasan konsep (sinonim kurikulum)
   let hitPerluasan = 0;
   poinKisi.kataPerluasan.forEach((syn) => {
     if (hitPerluasan >= 4) return;
-    if (korpus.meta.includes(syn)) {
+    if (cocokKataUtuh(korpus.meta, syn)) {
       skor += 4.5;
       hitPerluasan += 1;
       kataCocok.push(syn);
-    } else if (korpus.isi.includes(syn)) {
+    } else if (cocokKataUtuh(korpus.isi, syn)) {
       skor += 3;
       hitPerluasan += 1;
       kataCocok.push(syn);
-    } else if (korpus.bahas.includes(syn)) {
+    } else if (cocokKataUtuh(korpus.bahas, syn)) {
       skor += 1.5;
       hitPerluasan += 1;
     }
@@ -271,35 +369,51 @@ function hitungSkorKecocokan(korpus, soal, poinKisi, prioritasVisual = true) {
   if (skor > 0) {
     const punyaGambar = Array.isArray(soal.gambarUrls) && soal.gambarUrls.length > 0;
     const punyaTabel = Boolean(soal.tabelSoal || soal.tabel);
-    if (prioritasVisual && punyaGambar) skor += 3.5;
-    if (punyaTabel) skor += 2;
+    if (prioritasVisual && punyaGambar) skor += 3;
+    if (punyaTabel) skor += 1.5;
     if ((soal.pembahasan || '').length > 50) skor += 1;
     if (soal.tipeSoal === 'benar_salah' || soal.tipeSoal === 'pg_kompleks') skor += 1;
   }
 
-  return { skor, kataCocok: [...new Set(kataCocok)].slice(0, 4) };
+  return { skor, hitUtama, kataCocok: [...new Set(kataCocok)].slice(0, 4) };
 }
 
 /**
- * Menyusun paket soal dari Bank Soal secara proporsional mengikuti setiap poin kisi-kisi.
+ * Menyusun paket soal dari Bank Soal secara proporsional mengikuti setiap poin kisi-kisi
+ * (fallback lokal jika layanan AI sedang tidak dapat dijangkau).
  */
 export function susunSoalDariKisiKisi({
   kisiKisiTeks = '',
+  poinKisiTerstruktur = null,
   bankSoal = [],
   subtesKode = 'SEMUA',
   jumlahTarget = 10,
   prioritasVisual = true,
   idSudahAda = [],
+  existingFingerprints = [],
 }) {
-  const poinList = parseKisiKisi(kisiKisiTeks);
-  const excludeSet = new Set(idSudahAda.map(String));
+  const poinList = Array.isArray(poinKisiTerstruktur) && poinKisiTerstruktur.length > 0
+    ? poinKisiTerstruktur.map((p, idx) => {
+        const parsed = parseKisiKisi(String(p.teks || ''))[0];
+        return {
+          nomor: p.nomor || idx + 1,
+          teks: String(p.teks || '').trim(),
+          jumlah: Math.max(1, Number(p.jumlah) || 2),
+          frasaNorm: parsed?.frasaNorm || normalisasiTeks(p.teks || ''),
+          kataKunci: parsed?.kataKunci || [],
+          kataPerluasan: parsed?.kataPerluasan || [],
+        };
+      })
+    : parseKisiKisi(kisiKisiTeks);
 
-  const kandidat = (Array.isArray(bankSoal) ? bankSoal : []).filter((s) => {
+  const excludeSet = new Set(idSudahAda.map(String));
+  const kandidatMentah = (Array.isArray(bankSoal) ? bankSoal : []).filter((s) => {
     if (!s || !s.id) return false;
     if (excludeSet.has(String(s.id))) return false;
     if (subtesKode && subtesKode !== 'SEMUA' && s.subtesKode !== subtesKode) return false;
     return true;
   });
+  const kandidat = deduplikasiBankSoal(kandidatMentah, existingFingerprints);
 
   if (kandidat.length === 0 || poinList.length === 0) {
     return {
@@ -320,12 +434,13 @@ export function susunSoalDariKisiKisi({
     korpusMap.set(s.id, bangunKorpusSoal(s));
   });
 
-  // Hitung ranking soal per poin kisi-kisi
+  // Hitung ranking soal per poin kisi-kisi (ambang ketat: minimal 1 kata kunci utama cocok atau skor >= 9)
   const rankingPerPoin = poinList.map((poin) => {
     const daftarCocok = [];
     kandidat.forEach((soal) => {
-      const { skor, kataCocok } = hitungSkorKecocokan(korpusMap.get(soal.id), soal, poin, prioritasVisual);
-      if (skor >= 4.5) {
+      const { skor, hitUtama, kataCocok } = hitungSkorKecocokan(korpusMap.get(soal.id), soal, poin, prioritasVisual);
+      const lolosKetat = (hitUtama >= 1 && skor >= 7.5) || skor >= 11;
+      if (lolosKetat) {
         daftarCocok.push({ soal, skor, kataCocok, poin });
       }
     });
@@ -333,9 +448,10 @@ export function susunSoalDariKisiKisi({
     return { poin, daftarCocok };
   });
 
-  // Distribusi merata (round-robin) agar setiap poin kisi-kisi terwakili
+  // Distribusi merata (round-robin) menghormati kuota per baris kisi-kisi
   const targetFix = Math.max(1, Math.min(Number(jumlahTarget) || 10, kandidat.length));
   const terpilihIds = new Set();
+  const terpilihFps = new Set();
   const hasilSoal = [];
   const jumlahDipilihPerPoin = new Map();
   poinList.forEach((p) => jumlahDipilihPerPoin.set(p.nomor, 0));
@@ -345,9 +461,18 @@ export function susunSoalDariKisiKisi({
     adaProgres = false;
     for (const bucket of rankingPerPoin) {
       if (hasilSoal.length >= targetFix) break;
-      const next = bucket.daftarCocok.find((item) => !terpilihIds.has(item.soal.id));
+      const sudahUntukPoin = jumlahDipilihPerPoin.get(bucket.poin.nomor) || 0;
+      const kuotaPoin = Number(bucket.poin.jumlah) > 0 ? Number(bucket.poin.jumlah) : targetFix;
+      if (sudahUntukPoin >= kuotaPoin) continue;
+
+      const next = bucket.daftarCocok.find((item) => {
+        const fp = buatSidikJariSoal(item.soal);
+        return !terpilihIds.has(item.soal.id) && (!fp || !terpilihFps.has(fp));
+      });
       if (next) {
         terpilihIds.add(next.soal.id);
+        const fp = buatSidikJariSoal(next.soal);
+        if (fp) terpilihFps.add(fp);
         hasilSoal.push({
           soal: next.soal,
           kisiNomor: bucket.poin.nomor,
@@ -356,13 +481,12 @@ export function susunSoalDariKisiKisi({
           kataCocok: next.kataCocok,
           sumberCocok: 'kisi',
         });
-        jumlahDipilihPerPoin.set(bucket.poin.nomor, (jumlahDipilihPerPoin.get(bucket.poin.nomor) || 0) + 1);
+        jumlahDipilihPerPoin.set(bucket.poin.nomor, sudahUntukPoin + 1);
         adaProgres = true;
       }
     }
   }
 
-  // Urutkan hasil sesuai urutan nomor kisi-kisi agar rapi untuk kuis siswa
   hasilSoal.sort((a, b) => a.kisiNomor - b.kisiNomor || b.skorCocok - a.skorCocok);
 
   const ringkasanPerKisi = rankingPerPoin.map((bucket) => ({
@@ -381,42 +505,71 @@ export function susunSoalDariKisiKisi({
 }
 
 /**
- * Menyiapkan daftar kandidat ringkas untuk dikirim ke AI Kurator (/api/kurasiKisiKisiBankSoal).
- * - Jika jumlah soal pada mapel <= maxKandidat (mis. BIG 122, IPA 122), SELURUH soal dikirim
- *   agar AI membaca 100% isi bank soal tanpa ada yang terlewat.
- * - Jika > maxKandidat (mis. MTK 249, BIN 250), diurutkan terlebih dahulu dari yang paling relevan
- *   agar AI selalu menerima kandidat terbaik.
+ * Menyiapkan daftar kandidat ringkas, UNIK (bebas duplikat konten), dan SEIMBANG
+ * untuk setiap baris kisi-kisi sebelum dikirim ke AI Kurator Gemini.
+ * - Membagi kuota kandidat secara round-robin per baris indikator agar indikator
+ *   terakhir tidak pernah kehabisan slot.
  */
 export function pilihKandidatUntukAI({
   kisiKisiTeks = '',
   bankSoal = [],
   subtesKode = 'SEMUA',
-  maxKandidat = 160,
+  maxKandidat = 100,
   idSudahAda = [],
+  existingFingerprints = [],
 }) {
   const poinList = parseKisiKisi(kisiKisiTeks);
   const excludeSet = new Set(idSudahAda.map(String));
 
-  const kandidat = (Array.isArray(bankSoal) ? bankSoal : []).filter((s) => {
+  const kandidatMentah = (Array.isArray(bankSoal) ? bankSoal : []).filter((s) => {
     if (!s || !s.id) return false;
     if (excludeSet.has(String(s.id))) return false;
     if (subtesKode && subtesKode !== 'SEMUA' && s.subtesKode !== subtesKode) return false;
     return true;
   });
 
-  let terpilih = kandidat;
-  if (kandidat.length > maxKandidat) {
-    const denganSkor = kandidat.map((soal) => {
-      const korpus = bangunKorpusSoal(soal);
-      let maxSkor = 0;
-      poinList.forEach((poin) => {
-        const { skor } = hitungSkorKecocokan(korpus, soal, poin, true);
-        if (skor > maxSkor) maxSkor = skor;
-      });
-      return { soal, maxSkor };
+  // Deduplikasi konten soal SEBELUM dikirim ke AI agar 0 soal kembar
+  const kandidatUnik = deduplikasiBankSoal(kandidatMentah, existingFingerprints);
+
+  let terpilih = kandidatUnik;
+  if (kandidatUnik.length > maxKandidat) {
+    const korpusMap = new Map();
+    kandidatUnik.forEach((s) => korpusMap.set(s.id, bangunKorpusSoal(s)));
+
+    // Urutkan kandidat terbaik PER POIN KISI-KISI, lalu ambil secara round-robin
+    // supaya SETIAP indikator mendapat jatah kandidat yang adil di prompt AI!
+    const buckets = poinList.map((poin) => {
+      const scored = kandidatUnik
+        .map((soal) => {
+          const { skor, hitUtama } = hitungSkorKecocokan(korpusMap.get(soal.id), soal, poin, true);
+          return { soal, skor: skor + (hitUtama > 0 ? 4 : 0) };
+        })
+        .sort((a, b) => b.skor - a.skor);
+      return scored;
     });
-    denganSkor.sort((a, b) => b.maxSkor - a.maxSkor);
-    terpilih = denganSkor.slice(0, maxKandidat).map((x) => x.soal);
+
+    const picked = [];
+    const pickedIds = new Set();
+    let ptr = 0;
+    while (picked.length < maxKandidat && buckets.length > 0) {
+      let addedThisRound = false;
+      for (const list of buckets) {
+        if (picked.length >= maxKandidat) break;
+        while (ptr < list.length && pickedIds.has(list[ptr].soal.id)) {
+          // cari indeks berikutnya yang belum terpilih untuk bucket ini
+          break;
+        }
+        const cand = list.find((item) => !pickedIds.has(item.soal.id));
+        if (cand) {
+          pickedIds.add(cand.soal.id);
+          picked.push(cand.soal);
+          addedThisRound = true;
+        }
+      }
+      ptr += 1;
+      if (!addedThisRound) break;
+    }
+    terpilih = picked;
   }
 
   return {
@@ -424,12 +577,13 @@ export function pilihKandidatUntukAI({
     kandidatMap: new Map(terpilih.map((s) => [String(s.id), s])),
     kandidatPayload: terpilih.map((s) => ({
       id: String(s.id),
-      bab: s.namaBab || s.materi || '',
+      bab: s.namaBab || s.bab || '',
+      materi: s.materi || s.topik || '',
       tipe: s.tipeSoal || 'pg_sederhana',
       punyaGambar: Array.isArray(s.gambarUrls) && s.gambarUrls.length > 0,
-      bacaan: s.bacaan || s.wacana || '',
-      soal: s.teksSoal || s.soal || '',
-      pembahasan: s.pembahasan || '',
+      bacaan: String(s.bacaan || s.wacana || '').replace(/\s+/g, ' ').trim().slice(0, 220),
+      soal: String(s.teksSoal || s.soal || '').replace(/\s+/g, ' ').trim().slice(0, 220),
+      pembahasan: String(s.pembahasan || '').replace(/\s+/g, ' ').trim().slice(0, 120),
     })),
   };
 }

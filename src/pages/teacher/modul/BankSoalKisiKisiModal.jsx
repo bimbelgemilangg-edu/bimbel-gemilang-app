@@ -40,6 +40,8 @@ import {
   pilihKandidatUntukAI,
   konversiBankSoalKeItemKuis,
   tebakSubtesDariMapel,
+  deduplikasiBankSoal,
+  buatSidikJariSoal,
 } from '../../../utils/pencocokKisiKisiBankSoal';
 
 // Cache Firestore bank_soal per sesi browser agar hemat kuota & cepat dibuka ulang
@@ -137,6 +139,7 @@ const BankSoalKisiKisiModal = ({
   allowedSubjects = [],
   allowedSchedules = [],
   existingBankSoalIds = [],
+  existingQuestions = [],
   onSelectQuestions,
   onClose,
 }) => {
@@ -277,7 +280,7 @@ const BankSoalKisiKisiModal = ({
     setSelectedKisiIds(new Set());
   };
 
-  // 🔒 Bank soal HANYA untuk jenjang & mapel yang menjadi hak tentor
+  // 🔒 Bank soal HANYA untuk jenjang & mapel yang menjadi hak tentor + DEDUPLIKASI KONTEN (0 soal kembar)
   const bankSoalHakTentor = useMemo(() => {
     const semuaJenjang =
       jenjang === 'SD'
@@ -286,12 +289,19 @@ const BankSoalKisiKisiModal = ({
           ? susunBankSoalLatihanUtbk(firestoreSoal)
           : susunBankSoalLatihanSmp(firestoreSoal);
 
-    if (isAdminUser) return semuaJenjang;
-    const allowedCodeSet = new Set(daftarSubtesDiizinkan.map((s) => s.kode));
-    return semuaJenjang.filter((s) => allowedCodeSet.has(s.subtesKode));
+    const tersaring = isAdminUser
+      ? semuaJenjang
+      : semuaJenjang.filter((s) => new Set(daftarSubtesDiizinkan.map((d) => d.kode)).has(s.subtesKode));
+
+    return deduplikasiBankSoal(tersaring);
   }, [jenjang, firestoreSoal, isAdminUser, daftarSubtesDiizinkan]);
 
   const existingIdSet = useMemo(() => new Set(existingBankSoalIds.map(String)), [existingBankSoalIds]);
+  const existingFpList = useMemo(
+    () => (existingQuestions || []).map((q) => buatSidikJariSoal(q)).filter(Boolean),
+    [existingQuestions]
+  );
+  const existingFpSet = useMemo(() => new Set(existingFpList), [existingFpList]);
 
   // Daftar Bab unik untuk Tab Jelajah (khusus mapel aktif)
   const daftarBab = useMemo(() => {
@@ -368,8 +378,9 @@ const BankSoalKisiKisiModal = ({
       kisiKisiTeks: teksGabungan,
       bankSoal: bankSoalHakTentor,
       subtesKode,
-      maxKandidat: 160,
+      maxKandidat: 100,
       idSudahAda: existingBankSoalIds,
+      existingFingerprints: existingFpList,
     });
 
     if (kandidatPayload.length === 0) {
@@ -410,10 +421,14 @@ const BankSoalKisiKisiModal = ({
       }
 
       const poinByNomor = new Map(daftarPoinInput.map((p) => [p.nomor, p]));
+      const seenResultFp = new Set(existingFpList);
       const hasilSoalAI = (data.pilihan || [])
         .map((item) => {
           const soalAsli = kandidatMap.get(String(item.id));
           if (!soalAsli) return null;
+          const fp = buatSidikJariSoal(soalAsli);
+          if (fp && seenResultFp.has(fp)) return null;
+          if (fp) seenResultFp.add(fp);
           const poin = poinByNomor.get(item.kisiNomor) || daftarPoinInput[0];
           return {
             soal: soalAsli,
@@ -450,15 +465,17 @@ const BankSoalKisiKisiModal = ({
       console.warn('AI kurator kisi-kisi fallback ke pencocok lokal:', err?.message);
       const res = susunSoalDariKisiKisi({
         kisiKisiTeks: teksGabungan,
+        poinKisiTerstruktur: daftarPoinInput,
         bankSoal: bankSoalHakTentor,
         subtesKode,
         jumlahTarget: targetTotalAktif,
         prioritasVisual,
         idSudahAda: existingBankSoalIds,
+        existingFingerprints: existingFpList,
       });
       setHasilSusun(res);
       setSelectedKisiIds(new Set(res.hasilSoal.map((h) => h.soal.id)));
-      setAiStatusInfo({ mode: 'fallback' });
+      setAiStatusInfo({ mode: 'fallback', reason: err?.message || 'Timeout / layanan AI sedang sibuk' });
     } finally {
       setCuratingAI(false);
     }
@@ -486,13 +503,26 @@ const BankSoalKisiKisiModal = ({
 
   const handleMasukkanKeKuis = () => {
     let itemsKonversi = [];
+    const seenFp = new Set(existingFpList);
     if (activeTab === 'kisi' && hasilSusun) {
-      const dipilih = hasilSusun.hasilSoal.filter((h) => selectedKisiIds.has(h.soal.id));
+      const dipilih = hasilSusun.hasilSoal.filter((h) => {
+        if (!selectedKisiIds.has(h.soal.id)) return false;
+        const fp = buatSidikJariSoal(h.soal);
+        if (fp && seenFp.has(fp)) return false;
+        if (fp) seenFp.add(fp);
+        return true;
+      });
       itemsKonversi = dipilih.map((h, idx) =>
         konversiBankSoalKeItemKuis(h.soal, idx, aiMode === 'kisi_tabel' ? `Kisi #${h.kisiNomor}: ${h.kisiTeks}` : h.kisiTeks)
       );
     } else {
-      const dipilih = bankSoalHakTentor.filter((s) => selectedJelajahIds.has(s.id));
+      const dipilih = bankSoalHakTentor.filter((s) => {
+        if (!selectedJelajahIds.has(s.id)) return false;
+        const fp = buatSidikJariSoal(s);
+        if (fp && seenFp.has(fp)) return false;
+        if (fp) seenFp.add(fp);
+        return true;
+      });
       itemsKonversi = dipilih.map((s, idx) => konversiBankSoalKeItemKuis(s, idx));
     }
     if (itemsKonversi.length === 0) return;
@@ -500,7 +530,8 @@ const BankSoalKisiKisiModal = ({
   };
 
   const renderKartuSoal = (soal, { checked, onToggle, badgeKisi = null, kataCocok = [], alasanAI = '' }) => {
-    const sudahDiKuis = existingIdSet.has(String(soal.id));
+    const soalFp = buatSidikJariSoal(soal);
+    const sudahDiKuis = existingIdSet.has(String(soal.id)) || (soalFp && existingFpSet.has(soalFp));
     const punyaGambar = Array.isArray(soal.gambarUrls) && soal.gambarUrls.length > 0;
     const isExpanded = expandedId === soal.id;
 
@@ -1026,14 +1057,38 @@ const BankSoalKisiKisiModal = ({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                   {aiStatusInfo && (
                     <div style={{
-                      fontSize: 12, fontWeight: 600, padding: '7px 12px', borderRadius: 10,
-                      background: aiStatusInfo.mode === 'ai' ? '#ecfdf5' : '#fffbeb',
-                      color: aiStatusInfo.mode === 'ai' ? '#065f46' : '#92400e',
-                      border: `1px solid ${aiStatusInfo.mode === 'ai' ? '#a7f3d0' : '#fde68a'}`,
+                      fontSize: 12, fontWeight: 600, padding: '9px 12px', borderRadius: 10,
+                      background: aiStatusInfo.mode === 'ai' ? '#ecfdf5' : '#fef2f2',
+                      color: aiStatusInfo.mode === 'ai' ? '#065f46' : '#991b1b',
+                      border: `1px solid ${aiStatusInfo.mode === 'ai' ? '#a7f3d0' : '#fecaca'}`,
+                      display: 'flex', flexDirection: 'column', gap: 6,
                     }}>
-                      {aiStatusInfo.mode === 'ai'
-                        ? `✨ Dikurasi akurat oleh AI (membaca ${aiStatusInfo.totalDibaca} soal di Bank Soal sesuai materi yang diminta).`
-                        : '⚡ Mode pencocokan cepat (server AI sedang sibuk). Silakan cek kesesuaian soal sebelum memasukkan ke kuis.'}
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                        <span>
+                          {aiStatusInfo.mode === 'ai'
+                            ? `✨ Dikurasi AI Gemini (${aiStatusInfo.model || 'Flash'}) — membaca ${aiStatusInfo.totalDibaca} soal unik tanpa duplikat sesuai indikator.`
+                            : `⚠️ Layanan AI Gemini sedang sibuk (${aiStatusInfo.reason || 'gagal terhubung'}), sementara menggunakan pencocokan lokal ketat.`}
+                        </span>
+                        {aiStatusInfo.mode === 'fallback' && (
+                          <button
+                            type="button"
+                            onClick={handleSusunKisiKisi}
+                            style={{
+                              padding: '4px 10px', borderRadius: 7, border: '1px solid #fca5a5',
+                              background: 'white', color: '#b91c1c', fontSize: 11, fontWeight: 700, cursor: 'pointer',
+                            }}
+                          >
+                            Coba Kurasi AI Lagi
+                          </button>
+                        )}
+                      </div>
+                      {aiStatusInfo.mode === 'ai' && Array.isArray(aiStatusInfo.catatan) && aiStatusInfo.catatan.length > 0 && (
+                        <div style={{ fontSize: 11, color: '#047857', fontWeight: 500, borderTop: '1px dashed #a7f3d0', paddingTop: 5 }}>
+                          {aiStatusInfo.catatan.map((c) => (
+                            <div key={c.nomor}>• Indikator #{c.nomor}: {c.catatan}</div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
 
