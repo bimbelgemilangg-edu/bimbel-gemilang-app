@@ -556,6 +556,7 @@ const CekTugasSiswa = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [editingScore, setEditingScore] = useState(null);
   const [newScore, setNewScore] = useState('');
+  const [overridingQuestionKey, setOverridingQuestionKey] = useState(null);
   const [filterStatus, setFilterStatus] = useState('Semua');
   const [_showFilters, _setShowFilters] = useState(false);
   
@@ -790,6 +791,66 @@ const CekTugasSiswa = () => {
       setNewScore("");
       fetchData();
     } catch (e) { alert("Gagal: " + e.message); }
+  };
+
+  // ===== KOREKSI MANUAL PER BUTIR SOAL (TANDAI BENAR / SALAH) =====
+  const handleToggleManualCorrect = async (targetQ, nextCorrect) => {
+    if (!viewingDetail?.id || !Array.isArray(viewingDetail.details)) return;
+    const key = String(targetQ.id ?? targetQ.question ?? '');
+    if (overridingQuestionKey) return;
+    setOverridingQuestionKey(key);
+
+    try {
+      let matchedOnce = false;
+      const updatedDetails = viewingDetail.details.map((d) => {
+        const isSame = !matchedOnce && (
+          (targetQ.id !== undefined && d.id === targetQ.id) ||
+          (targetQ.id === undefined && d.question === targetQ.question)
+        );
+        if (!isSame) return d;
+        matchedOnce = true;
+        return {
+          ...d,
+          isCorrect: nextCorrect,
+          partialFraction: nextCorrect ? 1 : 0,
+          manualOverride: true,
+          manualOverriddenBy: guruName || 'Tentor',
+          manualOverriddenAt: new Date().toISOString(),
+        };
+      });
+
+      const totalQ = updatedDetails.length || viewingDetail.totalQuestions || 0;
+      const newCorrectCount = updatedDetails.filter((d) => d.isCorrect).length;
+      const pointsEarned = updatedDetails.reduce((acc, d) => {
+        if (d.partialFraction !== undefined && d.partialFraction !== null) {
+          return acc + Number(d.partialFraction);
+        }
+        return acc + (d.isCorrect ? 1 : 0);
+      }, 0);
+      const newScoreVal = totalQ > 0 ? Math.round((pointsEarned / totalQ) * 100) : 0;
+
+      await updateDoc(doc(db, 'jawaban_kuis', viewingDetail.id), {
+        details: updatedDetails,
+        correctAnswers: newCorrectCount,
+        score: newScoreVal,
+        status: 'Dinilai',
+        manuallyGradedBy: guruName || 'Tentor',
+        manuallyGradedAt: serverTimestamp(),
+      });
+
+      const updatedSubmission = {
+        ...viewingDetail,
+        details: updatedDetails,
+        correctAnswers: newCorrectCount,
+        score: newScoreVal,
+      };
+      setViewingDetail(updatedSubmission);
+      setQuizzes((prev) => prev.map((qItem) => (qItem.id === viewingDetail.id ? { ...qItem, ...updatedSubmission } : qItem)));
+    } catch (e) {
+      alert('❌ Gagal menyimpan koreksi manual: ' + e.message);
+    } finally {
+      setOverridingQuestionKey(null);
+    }
   };
 
   // ===== DELETE =====
@@ -1362,15 +1423,55 @@ const CekTugasSiswa = () => {
               </div>
             </div>
             <div style={s.modalBody}>
+              {orderedDetailQuestions.length > 0 && (
+                <div style={{
+                  padding: '9px 12px', borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0',
+                  fontSize: 11.5, color: '#475569', lineHeight: 1.5
+                }}>
+                  💡 Apabila kunci sistem berbeda dengan jawaban yang benar, klik <b>Tandai Benar</b> atau <b>Tandai Salah</b> pada butir soal — nilai akhir siswa otomatis dihitung ulang dan langsung tersimpan.
+                </div>
+              )}
               {orderedDetailQuestions.map((q, idx) => {
                 const partial = q.partsTotal ? (q.isCorrect ? null : (q.partsCorrect > 0 ? `🟡 ${q.partsCorrect}/${q.partsTotal} benar` : null)) : null;
+                const qKey = String(q.id ?? q.question ?? idx);
+                const isSavingThis = overridingQuestionKey === qKey;
                 return (
                   <div key={q.id || idx} style={s.qCard(q.isCorrect)}>
-                    <div style={s.qHeader}>
-                      <span style={s.qNum}>Soal {idx + 1}</span>
-                      <span style={s.qStatus(q.isCorrect)}>
-                        {q.isCorrect ? '✅ Benar' : partial || '❌ Salah'}
-                      </span>
+                    <div style={{ ...s.qHeader, alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span style={s.qNum}>Soal {idx + 1}</span>
+                        <span style={s.qStatus(q.isCorrect)}>
+                          {q.isCorrect ? '✅ Benar' : partial || '❌ Salah'}
+                        </span>
+                        {q.manualOverride && (
+                          <span style={{
+                            fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 999,
+                            background: '#ede9fe', color: '#5b21b6'
+                          }}>
+                            Dikoreksi Tentor
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={Boolean(overridingQuestionKey)}
+                        onClick={() => handleToggleManualCorrect(q, !q.isCorrect)}
+                        style={{
+                          padding: '5px 10px',
+                          borderRadius: 7,
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: overridingQuestionKey ? 'wait' : 'pointer',
+                          opacity: isSavingThis ? 0.65 : 1,
+                          border: q.isCorrect ? '1px solid #fca5a5' : '1px solid #10b981',
+                          background: q.isCorrect ? 'white' : '#10b981',
+                          color: q.isCorrect ? '#dc2626' : 'white',
+                        }}
+                      >
+                        {isSavingThis
+                          ? 'Menyimpan...'
+                          : (q.isCorrect ? '✕ Tandai Salah' : '✓ Tandai Benar')}
+                      </button>
                     </div>
                     <div style={s.qText}>{renderMath(q.question)}</div>
                     {/* 🔥 BARU: gambar soal SEBELUMNYA TIDAK PERNAH ditampilkan
