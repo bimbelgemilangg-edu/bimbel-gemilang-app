@@ -17,6 +17,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { uploadElearningFile } from '../../../services/uploadService';
 import BankSoalKisiKisiModal from './BankSoalKisiKisiModal';
 import 'katex/dist/katex.min.css';
+import katex from 'katex';
 import { InlineMath, BlockMath } from 'react-katex';
 
 // ============================================================
@@ -510,23 +511,54 @@ const escapeHtmlPrint = (str = '') =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
+const renderHtmlWithKatexForPrint = (rawText) => {
+  if (!rawText) return '';
+  const cleaned = String(rawText)
+    .replace(/📖\s*Bacaan\s*:/gi, 'Bacaan:')
+    .replace(/[\u{1F300}-\u{1FAFF}]/gu, '')
+    .trim();
+  const parts = cleaned.split(/(\$\$[\s\S]*?\$\$|\$[^$\n]+?\$)/g);
+  return parts
+    .map((part) => {
+      if (part.startsWith('$$') && part.endsWith('$$') && part.length > 4) {
+        try {
+          return katex.renderToString(part.slice(2, -2), { displayMode: true, throwOnError: false });
+        } catch (_e) {
+          return escapeHtmlPrint(part);
+        }
+      }
+      if (part.startsWith('$') && part.endsWith('$') && part.length > 2) {
+        try {
+          return katex.renderToString(part.slice(1, -1), { displayMode: false, throwOnError: false });
+        } catch (_e) {
+          return escapeHtmlPrint(part);
+        }
+      }
+      return escapeHtmlPrint(part)
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\n/g, '<br/>');
+    })
+    .join('');
+};
+
 const printQuizHtmlDocument = ({ quizTitle, quizSubject, targetRombel, questions, includeAnswerKey = false }) => {
   const validQuestions = (questions || []).filter((q) => (q.q || '').trim() || q.qImage);
   if (validQuestions.length === 0) {
     alert('❌ Belum ada soal untuk dicetak.');
     return;
   }
-  const win = window.open('', '_blank', 'width=960,height=760');
+  const win = window.open('', '_blank', 'width=1060,height=820');
   if (!win) {
-    alert('⚠️ Izinkan pop-up browser agar jendela Print Soal bisa terbuka.');
+    alert('⚠️ Izinkan pop-up browser agar jendela Naskah Cetak / PDF Bimbel Gemilang bisa terbuka.');
     return;
   }
   const logoUrl = `${window.location.origin}/pwa-192x192.png`;
   const tanggal = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+  const katexCssHref = 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css';
 
   const soalHtml = validQuestions
     .map((q, idx) => {
-      const qText = escapeHtmlPrint(latexToPlainTextForPdf(q.q || '')).replace(/\n/g, '<br/>');
+      const qText = renderHtmlWithKatexForPrint(q.q || '');
       const imgHtml = q.qImage
         ? `<div class="q-img"><img src="${escapeHtmlPrint(q.qImage)}" alt="Gambar soal ${idx + 1}" /></div>`
         : '';
@@ -541,7 +573,8 @@ const printQuizHtmlDocument = ({ quizTitle, quizSubject, targetRombel, questions
             const optImg = q.optionImages?.[oi]
               ? `<br/><img src="${escapeHtmlPrint(q.optionImages[oi])}" class="opt-img" />`
               : '';
-            return `<div class="opt ${isCorrect ? 'opt-correct' : ''}"><strong>${letter}.</strong> ${escapeHtmlPrint(latexToPlainTextForPdf(opt || '-'))}${optImg}${isCorrect ? ' <span class="badge-kunci">✓ KUNCI</span>' : ''}</div>`;
+            const optTextHtml = renderHtmlWithKatexForPrint(opt || '') || (optImg ? '' : '-');
+            return `<div class="opt ${isCorrect ? 'opt-correct' : ''}"><span class="opt-key">${letter}.</span><div class="opt-val">${optTextHtml}${optImg}${isCorrect ? ' <span class="badge-kunci">✓ KUNCI</span>' : ''}</div></div>`;
           })
           .join('');
         bodyHtml = `<div class="opts">${items}</div>`;
@@ -550,99 +583,233 @@ const printQuizHtmlDocument = ({ quizTitle, quizSubject, targetRombel, questions
           .map((st, si) => {
             const statusHtml = includeAnswerKey
               ? `<td class="tf-ans ${st.isTrue ? 'k-benar' : 'k-salah'}">${st.isTrue ? 'BENAR' : 'SALAH'}</td>`
-              : `<td class="tf-box">☐ Benar &nbsp;&nbsp; ☐ Salah</td>`;
-            return `<tr><td style="text-align:center;width:28px;">${si + 1}</td><td>${escapeHtmlPrint(latexToPlainTextForPdf(st.text || '-'))}</td>${statusHtml}</tr>`;
+              : `<td class="tf-box">☐ B &nbsp; ☐ S</td>`;
+            return `<tr><td style="text-align:center;width:24px;">${si + 1}</td><td>${renderHtmlWithKatexForPrint(st.text || '-')}</td>${statusHtml}</tr>`;
           })
           .join('');
-        bodyHtml = `<table class="tf-tbl"><thead><tr><th>No</th><th>Pernyataan</th><th style="width:130px;text-align:center;">${includeAnswerKey ? 'Kunci' : 'Pilihan'}</th></tr></thead><tbody>${rows}</tbody></table>`;
+        bodyHtml = `<table class="tf-tbl"><thead><tr><th>No</th><th>Pernyataan</th><th style="width:86px;text-align:center;">${includeAnswerKey ? 'Kunci' : 'B / S'}</th></tr></thead><tbody>${rows}</tbody></table>`;
       } else if (q.type === 'shortanswer') {
         bodyHtml = includeAnswerKey
-          ? `<div class="short-kunci"><strong>Kunci Jawaban:</strong> ${escapeHtmlPrint(latexToPlainTextForPdf(q.shortAnswer || '-'))}</div>`
-          : `<div class="short-line">Jawaban: ____________________________________________________</div>`;
+          ? `<div class="short-kunci"><strong>Kunci Jawaban:</strong> ${renderHtmlWithKatexForPrint(q.shortAnswer || '-')}</div>`
+          : `<div class="short-line">Jawaban: __________________________________________</div>`;
+      } else if (q.type === 'causeeffect') {
+        bodyHtml = `
+          <div class="ce-box">
+            <div><strong>SEBAB:</strong> ${renderHtmlWithKatexForPrint(q.cause || '-')} ${includeAnswerKey ? `<span class="badge-kunci">${q.isCauseTrue ? 'BENAR' : 'SALAH'}</span>` : ''}</div>
+            <div style="margin-top:4px;"><strong>AKIBAT:</strong> ${renderHtmlWithKatexForPrint(q.effect || '-')} ${includeAnswerKey ? `<span class="badge-kunci">${q.isEffectTrue ? 'BENAR' : 'SALAH'}</span>` : ''}</div>
+          </div>`;
       } else if (q.type === 'matching') {
         const rows = (q.matchingPairs || [])
-          .map((p, pi) => `<div>${pi + 1}. ${escapeHtmlPrint(latexToPlainTextForPdf(p.left || '-'))} &rarr; ${includeAnswerKey ? `<strong>${escapeHtmlPrint(latexToPlainTextForPdf(p.right || '-'))}</strong>` : '_____________________'}</div>`)
+          .map((p, pi) => `<tr><td style="width:24px;text-align:center;">${pi + 1}</td><td>${renderHtmlWithKatexForPrint(p.left || '-')}</td><td>${includeAnswerKey ? `<strong>${renderHtmlWithKatexForPrint(p.right || '-')}</strong>` : '____________________'}</td></tr>`)
           .join('');
-        bodyHtml = `<div class="opts">${rows}</div>`;
+        bodyHtml = `<table class="tf-tbl"><thead><tr><th>No</th><th>Pernyataan</th><th>${includeAnswerKey ? 'Pasangan Benar' : 'Pasangan'}</th></tr></thead><tbody>${rows}</tbody></table>`;
+      } else if (q.type === 'reading') {
+        const bacaanBox = q.readingText
+          ? `<div class="reading-box"><strong>Teks Bacaan:</strong><br/>${renderHtmlWithKatexForPrint(q.readingText)}</div>`
+          : '';
+        const subs = (q.subQuestions || [])
+          .map((sq, si) => {
+            const subOpts = (sq.options || [])
+              .map((o, oi) => {
+                const isC = includeAnswerKey && sq.correct === oi;
+                return `<div class="opt ${isC ? 'opt-correct' : ''}"><span class="opt-key">${String.fromCharCode(65 + oi)}.</span><div class="opt-val">${renderHtmlWithKatexForPrint(o || '-')}${isC ? ' <span class="badge-kunci">✓</span>' : ''}</div></div>`;
+              })
+              .join('');
+            return `<div style="margin-top:6px;"><strong>${si + 1}) ${renderHtmlWithKatexForPrint(sq.q || '-')}</strong><div class="opts">${subOpts}</div></div>`;
+          })
+          .join('');
+        bodyHtml = `${bacaanBox}${subs}`;
       }
 
       const expHtml = includeAnswerKey && q.explanation
-        ? `<div class="exp"><strong>Pembahasan:</strong> ${escapeHtmlPrint(latexToPlainTextForPdf(q.explanation)).replace(/\n/g, '<br/>')}</div>`
+        ? `<div class="exp"><strong>Pembahasan:</strong><br/>${renderHtmlWithKatexForPrint(q.explanation)}</div>`
         : '';
 
       return `
-        <div class="soal-item">
+        <article class="soal-item">
           <div class="soal-head">
-            <span class="soal-no">Soal ${idx + 1}</span>
+            <span class="soal-no">${idx + 1}</span>
             <span class="soal-tipe">${escapeHtmlPrint(TYPE_LABELS_PDF_QUIZ[q.type] || q.type)}</span>
           </div>
           <div class="soal-text">${qText || '(Perhatikan gambar berikut)'}</div>
           ${imgHtml}
           ${bodyHtml}
           ${expHtml}
-        </div>`;
+        </article>`;
     })
     .join('');
 
   win.document.write(`<!DOCTYPE html>
-<html>
+<html lang="id">
 <head>
   <meta charset="utf-8" />
-  <title>${includeAnswerKey ? 'Kunci & Pembahasan' : 'Naskah Soal'} - ${escapeHtmlPrint(quizTitle || 'Kuis')}</title>
+  <title>${includeAnswerKey ? 'Kunci & Pembahasan' : 'Naskah Soal'} - ${escapeHtmlPrint(quizTitle || 'Kuis')} | Bimbel Gemilang</title>
+  <link rel="stylesheet" href="${katexCssHref}" />
+  <style id="page-size-style">@page { size: A4 portrait; margin: 11mm 12mm; }</style>
   <style>
-    @page { size: A4 portrait; margin: 12mm 14mm; }
     * { box-sizing: border-box; }
-    body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; margin: 0; font-size: 11.5pt; line-height: 1.5; }
-    .kop { display: flex; align-items: center; gap: 12px; border-bottom: 2.5px double #1e293b; padding-bottom: 8px; margin-bottom: 12px; }
-    .kop img { width: 46px; height: 46px; border-radius: 50%; object-fit: cover; border: 1.5px solid #334155; }
-    .kop-title { font-size: 14pt; font-weight: 900; color: #0f172a; margin: 0; }
-    .kop-sub { font-size: 9.5pt; color: #475569; margin: 2px 0 0; }
-    .badge-doc { margin-left: auto; padding: 4px 10px; border-radius: 6px; font-size: 9pt; font-weight: 800; background: ${includeAnswerKey ? '#ede9fe' : '#f1f5f9'}; color: ${includeAnswerKey ? '#5b21b6' : '#0f172a'}; border: 1px solid ${includeAnswerKey ? '#c4b5fd' : '#cbd5e1'}; }
-    .meta { display: flex; flex-wrap: wrap; gap: 14px; font-size: 10pt; color: #334155; margin-bottom: 10px; }
-    .identitas { border: 1px solid #94a3b8; border-radius: 6px; padding: 8px 12px; margin-bottom: 14px; font-size: 10pt; display: flex; justify-content: space-between; gap: 12px; }
-    .soal-item { page-break-inside: avoid; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid #e2e8f0; }
-    .soal-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
-    .soal-no { background: #1e293b; color: #fff; font-size: 9pt; font-weight: 800; padding: 2px 8px; border-radius: 4px; }
-    .soal-tipe { font-size: 8.5pt; color: #64748b; font-weight: 600; }
-    .soal-text { font-weight: 600; margin-bottom: 6px; }
-    .q-img { margin: 6px 0 8px; }
-    .q-img img { max-width: 75%; max-height: 220px; object-fit: contain; border: 1px solid #e2e8f0; border-radius: 6px; }
-    .opts { display: flex; flex-direction: column; gap: 4px; padding-left: 8px; }
-    .opt { font-size: 10.5pt; }
-    .opt-correct { color: #065f46; font-weight: 700; background: #ecfdf5; padding: 2px 6px; border-radius: 4px; }
-    .opt-img { max-height: 90px; margin-top: 4px; }
-    .badge-kunci { font-size: 8.5pt; background: #10b981; color: #fff; padding: 1px 6px; border-radius: 4px; margin-left: 6px; }
-    .tf-tbl { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 10pt; }
-    .tf-tbl th, .tf-tbl td { border: 1px solid #cbd5e1; padding: 5px 8px; }
-    .tf-tbl th { background: #f8fafc; }
-    .tf-box { text-align: center; white-space: nowrap; }
+    body {
+      font-family: 'Segoe UI', Arial, Helvetica, sans-serif;
+      color: #0f172a;
+      margin: 0;
+      background: #e2e8f0;
+      font-size: 10pt;
+      line-height: 1.48;
+    }
+    .toolbar {
+      position: sticky; top: 0; z-index: 999;
+      background: #0f172a; color: #fff;
+      padding: 10px 18px;
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.25);
+    }
+    .tb-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .tb-label { font-size: 11px; color: #94a3b8; font-weight: 700; }
+    .tb-btn {
+      background: #1e293b; color: #e2e8f0; border: 1px solid #334155;
+      padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .tb-btn.active { background: #4f46e5; border-color: #818cf8; color: #fff; }
+    .tb-print {
+      background: linear-gradient(135deg, #10b981, #059669); color: #fff; border: none;
+      padding: 8px 18px; border-radius: 8px; font-size: 12.5px; font-weight: 800; cursor: pointer;
+      box-shadow: 0 4px 12px rgba(16,185,129,0.35);
+    }
+    .sheet {
+      max-width: 210mm;
+      min-height: 297mm;
+      margin: 16px auto;
+      background: #fff;
+      padding: 12mm 13mm;
+      box-shadow: 0 8px 30px rgba(15,23,42,0.16);
+      position: relative;
+    }
+    .kop {
+      display: flex; align-items: center; gap: 12px;
+      border-bottom: 3px double #1e293b;
+      padding-bottom: 9px; margin-bottom: 10px;
+    }
+    .kop img { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; border: 2px solid #4f46e5; }
+    .kop-brand { font-size: 9pt; font-weight: 800; letter-spacing: 1px; color: #4f46e5; text-transform: uppercase; }
+    .kop-title { font-size: 13.5pt; font-weight: 900; color: #0f172a; margin: 1px 0 0; }
+    .kop-sub { font-size: 8.5pt; color: #475569; margin: 2px 0 0; }
+    .badge-doc {
+      margin-left: auto; padding: 5px 11px; border-radius: 6px;
+      font-size: 8.5pt; font-weight: 800; letter-spacing: 0.4px;
+      background: ${includeAnswerKey ? '#ede9fe' : '#f1f5f9'};
+      color: ${includeAnswerKey ? '#5b21b6' : '#0f172a'};
+      border: 1.5px solid ${includeAnswerKey ? '#c4b5fd' : '#94a3b8'};
+      white-space: nowrap;
+    }
+    .meta {
+      display: flex; flex-wrap: wrap; gap: 12px; font-size: 9pt; color: #334155;
+      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;
+      padding: 6px 10px; margin-bottom: 10px;
+    }
+    .identitas {
+      border: 1.5px solid #475569; border-radius: 6px;
+      padding: 7px 12px; margin-bottom: 12px;
+      font-size: 9.5pt; font-weight: 600;
+      display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .soal-grid.cols-1 { column-count: 1; }
+    .soal-grid.cols-2 { column-count: 2; column-gap: 7mm; column-rule: 0.75px solid #cbd5e1; }
+    .soal-item {
+      break-inside: avoid; page-break-inside: avoid;
+      margin-bottom: 11px; padding-bottom: 9px;
+      border-bottom: 1px dashed #e2e8f0;
+    }
+    .soal-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+    .soal-no {
+      background: #1e293b; color: #fff; font-size: 8.5pt; font-weight: 800;
+      min-width: 22px; height: 20px; padding: 0 6px; border-radius: 4px;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .soal-tipe { font-size: 8pt; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; }
+    .soal-text { font-weight: 500; margin-bottom: 6px; color: #0f172a; overflow-wrap: anywhere; }
+    .q-img { margin: 5px 0 7px; text-align: center; }
+    .q-img img { max-width: 100%; max-height: 175px; object-fit: contain; border: 1px solid #e2e8f0; border-radius: 6px; }
+    .opts { display: flex; flex-direction: column; gap: 3px; padding-left: 2px; }
+    .opt { display: flex; align-items: flex-start; gap: 6px; font-size: 9.5pt; padding: 2px 4px; border-radius: 4px; }
+    .opt-key { font-weight: 800; color: #334155; flex-shrink: 0; }
+    .opt-val { flex: 1; overflow-wrap: anywhere; }
+    .opt-correct { color: #065f46; font-weight: 700; background: #ecfdf5; border: 1px solid #a7f3d0; }
+    .opt-img { max-height: 80px; max-width: 100%; margin-top: 3px; border-radius: 4px; border: 1px solid #e2e8f0; }
+    .badge-kunci { font-size: 7.5pt; background: #10b981; color: #fff; padding: 1px 5px; border-radius: 3px; margin-left: 4px; font-weight: 800; }
+    .tf-tbl { width: 100%; border-collapse: collapse; margin-top: 5px; font-size: 9pt; }
+    .tf-tbl th, .tf-tbl td { border: 1px solid #94a3b8; padding: 4px 6px; vertical-align: top; }
+    .tf-tbl th { background: #f1f5f9; font-weight: 800; }
+    .tf-box { text-align: center; white-space: nowrap; font-weight: 600; }
     .tf-ans { text-align: center; font-weight: 800; }
     .k-benar { color: #059669; }
     .k-salah { color: #dc2626; }
-    .short-line { margin-top: 8px; font-size: 10.5pt; }
-    .short-kunci { margin-top: 6px; padding: 6px 10px; background: #ecfdf5; color: #065f46; border-radius: 6px; font-size: 10pt; }
-    .exp { margin-top: 8px; padding: 7px 10px; background: #eef2ff; border-left: 3px solid #4f46e5; border-radius: 4px; font-size: 9.5pt; color: #312e81; }
-    @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+    .ce-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 8px; font-size: 9pt; }
+    .reading-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 8px; font-size: 9pt; margin-bottom: 6px; }
+    .short-line { margin-top: 6px; font-size: 9.5pt; }
+    .short-kunci { margin-top: 5px; padding: 5px 8px; background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; border-radius: 5px; font-size: 9pt; }
+    .exp { margin-top: 6px; padding: 6px 8px; background: #eef2ff; border-left: 3px solid #4f46e5; border-radius: 4px; font-size: 8.8pt; color: #312e81; overflow-wrap: anywhere; }
+    .katex { font-size: 1em; }
+    .footer-note { margin-top: 12px; padding-top: 6px; border-top: 1px solid #e2e8f0; text-align: center; font-size: 8pt; color: #64748b; }
+    @media print {
+      body { background: #fff; }
+      .toolbar { display: none !important; }
+      .sheet { max-width: none; min-height: auto; margin: 0; padding: 0; box-shadow: none; }
+      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    }
   </style>
 </head>
 <body>
-  <div class="kop">
-    <img src="${logoUrl}" alt="Logo" onerror="this.style.display='none'" />
-    <div>
-      <div class="kop-title">BIMBEL GEMILANG — ${escapeHtmlPrint(quizTitle || 'LATIHAN SOAL')}</div>
-      <div class="kop-sub">${includeAnswerKey ? 'Dokumen Pegangan Tentor (Kunci Jawaban & Pembahasan)' : 'Naskah Soal Latihan / Evaluasi Siswa'}</div>
+  <div class="toolbar">
+    <div class="tb-group">
+      <span class="tb-label">Tata Letak:</span>
+      <button id="btn-col-2" class="tb-btn active" onclick="setCols(2)">📰 2 Kolom (Hemat Kertas)</button>
+      <button id="btn-col-1" class="tb-btn" onclick="setCols(1)">📄 1 Kolom (Lega)</button>
+      <span class="tb-label" style="margin-left:8px;">Kertas:</span>
+      <button id="btn-a4" class="tb-btn active" onclick="setPaper('A4')">A4</button>
+      <button id="btn-f4" class="tb-btn" onclick="setPaper('F4')">F4 / Folio</button>
     </div>
-    <div class="badge-doc">${includeAnswerKey ? 'KUNCI TENTOR' : 'NASKAH SISWA'}</div>
+    <button class="tb-print" onclick="window.print()">🖨️ Cetak / Simpan PDF</button>
   </div>
-  <div class="meta">
-    <span><strong>Mapel:</strong> ${escapeHtmlPrint(quizSubject || '-')}</span>
-    ${targetRombel ? `<span><strong>Kelas/Rombel:</strong> ${escapeHtmlPrint(targetRombel)}</span>` : ''}
-    <span><strong>Jumlah Soal:</strong> ${validQuestions.length}</span>
-    <span><strong>Tanggal:</strong> ${tanggal}</span>
+
+  <div class="sheet" id="sheet">
+    <div class="kop">
+      <img src="${logoUrl}" alt="Logo Bimbel Gemilang" onerror="this.style.display='none'" />
+      <div>
+        <div class="kop-brand">Bimbingan Belajar Gemilang · Dokumen Resmi Kelas</div>
+        <div class="kop-title">${escapeHtmlPrint(quizTitle || 'LATIHAN & EVALUASI SOAL')}</div>
+        <div class="kop-sub">${includeAnswerKey ? 'Pegangan Tentor — Dilengkapi Kunci Jawaban & Pembahasan' : 'Naskah Soal Latihan / Evaluasi Siswa'}</div>
+      </div>
+      <div class="badge-doc">${includeAnswerKey ? 'KUNCI TENTOR' : 'NASKAH SISWA'}</div>
+    </div>
+    <div class="meta">
+      <span><strong>Mata Pelajaran:</strong> ${escapeHtmlPrint(quizSubject || '-')}</span>
+      ${targetRombel ? `<span><strong>Kelas / Rombel:</strong> ${escapeHtmlPrint(targetRombel)}</span>` : ''}
+      <span><strong>Jumlah Soal:</strong> ${validQuestions.length} butir</span>
+      <span><strong>Tanggal:</strong> ${tanggal}</span>
+    </div>
+    ${!includeAnswerKey ? `<div class="identitas"><span>Nama Siswa: _____________________________</span><span>Kelas: ____________</span><span>Nilai: ________</span></div>` : ''}
+    <div id="soal-grid" class="soal-grid cols-2">
+      ${soalHtml}
+    </div>
+    <div class="footer-note">Aset Bimbel Gemilang — Dokumen Resmi Pembelajaran Kelas</div>
   </div>
-  ${!includeAnswerKey ? `<div class="identitas"><span>Nama: _______________________________</span><span>Kelas: ____________</span><span>Nilai: ________</span></div>` : ''}
-  ${soalHtml}
-  <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 350); };</script>
+
+  <script>
+    function setCols(n) {
+      var grid = document.getElementById('soal-grid');
+      grid.className = 'soal-grid cols-' + n;
+      document.getElementById('btn-col-1').className = 'tb-btn' + (n === 1 ? ' active' : '');
+      document.getElementById('btn-col-2').className = 'tb-btn' + (n === 2 ? ' active' : '');
+    }
+    function setPaper(code) {
+      var st = document.getElementById('page-size-style');
+      st.textContent = code === 'F4'
+        ? '@page { size: 215mm 330mm; margin: 11mm 12mm; }'
+        : '@page { size: A4 portrait; margin: 11mm 12mm; }';
+      document.getElementById('btn-a4').className = 'tb-btn' + (code === 'A4' ? ' active' : '');
+      document.getElementById('btn-f4').className = 'tb-btn' + (code === 'F4' ? ' active' : '');
+    }
+  </script>
 </body>
 </html>`);
   win.document.close();
@@ -2936,44 +3103,30 @@ const ManageQuiz = () => {
             <Sparkles size={14} /> Kisi-Kisi & Bank Soal
           </button>
           <button
-            onClick={async () => {
-              if (!quizTitle) return alert("❌ Isi dulu judul kuisnya sebelum download.");
+            type="button"
+            onClick={() => {
               const hasContent = questions.some(q => q.q.trim() || q.qImage);
-              if (!hasContent) return alert("❌ Belum ada soal untuk didownload.");
-              setPdfDownloading(true);
-              try {
-                await generateQuizAnswerKeyPDF(quizTitle, quizSubject, questions, quizMode, difficulty, false);
-              } catch (err) {
-                alert("❌ Gagal membuat PDF: " + err.message);
-              }
-              setPdfDownloading(false);
+              if (!hasContent) return alert("❌ Belum ada soal untuk dicetak.");
+              printQuizHtmlDocument({ quizTitle, quizSubject, targetRombel, questions, includeAnswerKey: false });
             }}
-            disabled={pdfDownloading}
-            title="Unduh naskah soal bersih (TANPA kunci jawaban) siap cetak untuk dibagikan ke siswa"
-            style={{ background: '#334155', color: 'white', border: 'none', padding: '8px 12px', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: pdfDownloading ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: 4, opacity: pdfDownloading ? 0.7 : 1 }}
+            title="Buka Naskah Soal Resmi Bimbel Gemilang (Kop + Pilihan 1/2 Kolom + A4/F4) siap Cetak / Simpan PDF"
+            style={{ background: '#334155', color: 'white', border: 'none', padding: '8px 12px', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}
           >
-            {pdfDownloading ? <Loader2 size={14} className="spin" /> : <FileText size={14}/>}
+            <FileText size={14}/>
             Cetak Naskah (Siswa)
           </button>
           <button
-            onClick={async () => {
-              if (!quizTitle) return alert("❌ Isi dulu judul kuisnya sebelum download.");
+            type="button"
+            onClick={() => {
               const hasContent = questions.some(q => q.q.trim() || q.qImage);
-              if (!hasContent) return alert("❌ Belum ada soal untuk didownload.");
-              setPdfDownloading(true);
-              try {
-                await generateQuizAnswerKeyPDF(quizTitle, quizSubject, questions, quizMode, difficulty, true);
-              } catch (err) {
-                alert("❌ Gagal membuat PDF: " + err.message);
-              }
-              setPdfDownloading(false);
+              if (!hasContent) return alert("❌ Belum ada soal untuk dicetak.");
+              printQuizHtmlDocument({ quizTitle, quizSubject, targetRombel, questions, includeAnswerKey: true });
             }}
-            disabled={pdfDownloading}
-            title="Unduh semua soal + kunci jawaban lengkap sebagai PDF — untuk pegangan tentor"
-            style={{ background: '#0d9488', color: 'white', border: 'none', padding: '8px 12px', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: pdfDownloading ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: 4, opacity: pdfDownloading ? 0.7 : 1 }}
+            title="Buka Naskah Resmi Bimbel Gemilang lengkap dengan Kunci & Pembahasan (Pilihan 1/2 Kolom + A4/F4)"
+            style={{ background: '#0d9488', color: 'white', border: 'none', padding: '8px 12px', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}
           >
-            {pdfDownloading ? <Loader2 size={14} className="spin" /> : <Download size={14}/>}
-            {pdfDownloading ? 'Menyiapkan...' : 'Soal + Kunci (PDF)'}
+            <Download size={14}/>
+            Soal + Kunci (PDF)
           </button>
           <button onClick={handlePreviewQuiz} style={{ background: '#8b5cf6', color: 'white', border: 'none', padding: '8px 14px', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}>
             <Eye size={14}/> Preview
