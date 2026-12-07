@@ -917,9 +917,9 @@ const ManageQuiz = () => {
   
   const [questions, setQuestions] = useState([emptyQuestion(0)]);
   
-  // Fitur Lanjutan
+  // Fitur Lanjutan (satu alur langsung — Acak Soal aktif default sesuai kebutuhan mayoritas tentor)
   const [timeLimit, setTimeLimit] = useState(0);
-  const [randomOrder, setRandomOrder] = useState(false);
+  const [randomOrder, setRandomOrder] = useState(true);
   const [maxAttempts, setMaxAttempts] = useState(1);
   const [showExplanation, setShowExplanation] = useState(true);
   const [showScoreToStudent, setShowScoreToStudent] = useState(true);
@@ -2825,18 +2825,14 @@ const ManageQuiz = () => {
         showScoreToStudent: showScoreToStudent,
       };
 
-      if (quizMode === 'advanced') {
-        quizPayload.quizMode = 'advanced';
-        quizPayload.timeLimit = timeLimit;
-        quizPayload.randomOrder = randomOrder;
-        quizPayload.maxAttempts = maxAttempts;
-        quizPayload.showExplanation = showExplanation;
-        quizPayload.difficulty = difficulty;
-        quizPayload.antiCheatEnabled = antiCheatEnabled;
-      } else {
-        quizPayload.quizMode = 'simple';
-        quizPayload.antiCheatEnabled = false;
-      }
+      // Selalu simpan seluruh pengaturan kuis dari satu alur terbuka
+      quizPayload.quizMode = (antiCheatEnabled || timeLimit > 0) ? 'advanced' : 'simple';
+      quizPayload.timeLimit = Number(timeLimit) > 0 ? Number(timeLimit) : 0;
+      quizPayload.randomOrder = Boolean(randomOrder);
+      quizPayload.maxAttempts = Number(maxAttempts) >= 0 ? Number(maxAttempts) : 1;
+      quizPayload.showExplanation = Boolean(showExplanation);
+      quizPayload.difficulty = difficulty || 'Sedang';
+      quizPayload.antiCheatEnabled = Boolean(antiCheatEnabled);
 
       // 🔥 FIX BUG PALING PENTING (baru ditemukan): kalau ini KUIS YANG SUDAH
       // ADA lagi diedit (bukan bikin baru), langsung UPDATE dokumen itu
@@ -3286,159 +3282,189 @@ const ManageQuiz = () => {
       </div>
 
       {/* ========================================================== */}
-      {/* 3️⃣ MODE KUIS */}
+      {/* 3️⃣ PENGATURAN KUIS & UJIAN (SATU ALUR TERBUKA) */}
       {/* ========================================================== */}
       <div style={{ background: 'white', padding: isMobile ? 14 : 20, borderRadius: 14, border: '1px solid #e2e8f0', marginBottom: 16 }}>
-        <h4 style={{ margin: '0 0 12px', fontSize: 13, fontWeight: 700, color: '#1e293b', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Settings size={18} /> 3. Mode Kuis
-        </h4>
-        
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 10 }}>
-          <button 
-            onClick={() => setQuizMode('simple')} 
-            style={{
-              padding: '14px',
-              borderRadius: 10,
-              border: quizMode === 'simple' ? '3px solid #3b82f6' : '2px solid #e2e8f0',
-              background: quizMode === 'simple' ? '#eef2ff' : 'white',
-              cursor: 'pointer',
-              textAlign: 'center',
-              transition: '0.2s'
-            }}
-          >
-            <div style={{ fontSize: 24, marginBottom: 4 }}>📝</div>
-            <div style={{ fontWeight: 700, fontSize: 14, color: quizMode === 'simple' ? '#1e293b' : '#64748b' }}>Mode Sederhana</div>
-            <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 2 }}>Kuis biasa tanpa pengaturan lanjutan</div>
-            {quizMode === 'simple' && <div style={{ marginTop: 6, fontSize: 10, color: '#3b82f6', fontWeight: 700 }}>✅ Aktif</div>}
-          </button>
-
-          <button 
-            onClick={() => {
-              setQuizMode('advanced');
-              setAntiCheatEnabled(true);
-            }} 
-            style={{
-              padding: '14px',
-              borderRadius: 10,
-              border: quizMode === 'advanced' ? '3px solid #673ab7' : '2px solid #e2e8f0',
-              background: quizMode === 'advanced' ? '#f3e8ff' : 'white',
-              cursor: 'pointer',
-              textAlign: 'center',
-              transition: '0.2s'
-            }}
-          >
-            <div style={{ fontSize: 24, marginBottom: 4 }}>🔒</div>
-            <div style={{ fontWeight: 700, fontSize: 14, color: quizMode === 'advanced' ? '#1e293b' : '#64748b' }}>Mode Ujian</div>
-            <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 2 }}>+Layar Penuh Terkunci, Anti-Curang, Timer & Acak Soal</div>
-            {quizMode === 'advanced' && <div style={{ marginTop: 6, fontSize: 10, color: '#673ab7', fontWeight: 700 }}>✅ Aktif</div>}
-          </button>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+          <div>
+            <h4 style={{ margin: 0, fontSize: 13.5, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Settings size={18} /> 3. Pengaturan Kuis & Ujian
+            </h4>
+            <p style={{ margin: '3px 0 0', fontSize: 11, color: '#64748b' }}>
+              Atur langsung kebutuhan kuis Anda di bawah ini — semua pengaturan langsung aktif saat disimpan.
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => {
+                setQuizMode('simple');
+                setTimeLimit(0);
+                setRandomOrder(true);
+                setShowScoreToStudent(true);
+                setShowExplanation(true);
+                setAntiCheatEnabled(false);
+              }}
+              style={{
+                padding: '6px 11px', borderRadius: 8, fontSize: 11, fontWeight: 700, cursor: 'pointer',
+                border: !antiCheatEnabled && timeLimit === 0 ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                background: !antiCheatEnabled && timeLimit === 0 ? '#eff6ff' : 'white',
+                color: !antiCheatEnabled && timeLimit === 0 ? '#1d4ed8' : '#475569'
+              }}
+            >
+              Preset: Latihan Harian
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setQuizMode('advanced');
+                if (timeLimit === 0) setTimeLimit(45);
+                setRandomOrder(true);
+                setMaxAttempts(1);
+                setAntiCheatEnabled(true);
+              }}
+              style={{
+                padding: '6px 11px', borderRadius: 8, fontSize: 11, fontWeight: 700, cursor: 'pointer',
+                border: antiCheatEnabled ? '1.5px solid #6d28d9' : '1px solid #cbd5e1',
+                background: antiCheatEnabled ? '#f5f3ff' : 'white',
+                color: antiCheatEnabled ? '#5b21b6' : '#475569'
+              }}
+            >
+              Preset: Mode Ujian Ketat
+            </button>
+          </div>
         </div>
 
-        {/* Tampilkan/sembunyikan skor ke siswa */}
-        <div style={{ marginTop: 14, padding: '12px 14px', borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={showScoreToStudent}
-              onChange={e => setShowScoreToStudent(e.target.checked)}
-            />
-            <span style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>
-              Tampilkan nilai akhir kepada siswa setelah pengiriman jawaban
-            </span>
-          </label>
-          <p style={{ fontSize: 11, color: '#64748b', margin: '4px 0 0 24px', lineHeight: 1.55 }}>
-            {showScoreToStudent
-              ? 'Siswa dapat langsung melihat nilai akhir setelah menyelesaikan kuis.'
-              : 'Nilai akhir disembunyikan sementara hingga diumumkan secara resmi oleh tentor.'}
-          </p>
-        </div>
-
-        {/* Pengaturan Lanjutan - Mode Ujian */}
-        {quizMode === 'advanced' && (
-          <div style={{ marginTop: 14, padding: '14px 16px', borderRadius: 12, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-            <div style={{ fontSize: 12, fontWeight: 800, color: '#334155', marginBottom: 12, letterSpacing: 0.2 }}>
-              Pengaturan Lanjutan Mode Ujian
+        {/* Baris 1: Timer, Batas Percobaan, Tingkat Kesulitan */}
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(3, 1fr)', gap: 12, padding: '14px', borderRadius: 12, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+              <label style={{ fontSize: 11.5, fontWeight: 700, color: '#334155' }}>Timer Pengerjaan</label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, fontWeight: 700, color: timeLimit > 0 ? '#4f46e5' : '#64748b', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={timeLimit > 0}
+                  onChange={(e) => {
+                    const aktif = e.target.checked;
+                    setTimeLimit(aktif ? 30 : 0);
+                    setQuizMode(aktif || antiCheatEnabled ? 'advanced' : 'simple');
+                  }}
+                />
+                {timeLimit > 0 ? 'Aktif' : 'Nonaktif'}
+              </label>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(3, 1fr)', gap: 12 }}>
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 700, color: '#475569', display: 'block', marginBottom: 5 }}>
-                  Batas Waktu (Menit)
-                </label>
+            {timeLimit > 0 ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <input
                   type="number"
-                  min="0"
+                  min="1"
                   max="180"
                   value={timeLimit}
-                  onChange={e => setTimeLimit(parseInt(e.target.value, 10) || 0)}
-                  style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600, background: 'white', color: '#0f172a' }}
+                  onChange={e => setTimeLimit(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8, border: '1px solid #818cf8', fontSize: 13, fontWeight: 700, background: 'white', color: '#0f172a' }}
                 />
-                <span style={{ fontSize: 10, color: '#64748b', display: 'block', marginTop: 3 }}>Isi 0 untuk tanpa batas waktu</span>
+                <span style={{ fontSize: 11, fontWeight: 600, color: '#475569', whiteSpace: 'nowrap' }}>menit</span>
               </div>
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 700, color: '#475569', display: 'block', marginBottom: 5 }}>
-                  Batas Percobaan
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  max="10"
-                  value={maxAttempts}
-                  onChange={e => setMaxAttempts(parseInt(e.target.value, 10) || 0)}
-                  style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600, background: 'white', color: '#0f172a' }}
-                />
-                <span style={{ fontSize: 10, color: '#64748b', display: 'block', marginTop: 3 }}>Jumlah maksimal pengerjaan (0 = tak terbatas)</span>
+            ) : (
+              <div style={{ padding: '8px 10px', borderRadius: 8, border: '1px dashed #cbd5e1', background: '#f1f5f9', fontSize: 12, color: '#64748b', fontWeight: 600 }}>
+                Tanpa batas waktu
               </div>
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 700, color: '#475569', display: 'block', marginBottom: 5 }}>
-                  Tingkat Kesulitan
-                </label>
-                <select
-                  value={difficulty}
-                  onChange={e => setDifficulty(e.target.value)}
-                  style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600, background: 'white', color: '#0f172a' }}
-                >
-                  <option value="Mudah">Mudah</option>
-                  <option value="Sedang">Sedang</option>
-                  <option value="Sulit">Sulit</option>
-                </select>
-                <span style={{ fontSize: 10, color: '#64748b', display: 'block', marginTop: 3 }}>Label klasifikasi paket evaluasi</span>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
-              <label style={{
-                display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 600, color: '#1e293b',
-                padding: '7px 12px', borderRadius: 8, background: 'white', border: '1px solid #cbd5e1', cursor: 'pointer'
-              }}>
-                <input type="checkbox" checked={randomOrder} onChange={e => setRandomOrder(e.target.checked)} />
-                Acak urutan soal
-              </label>
-              <label style={{
-                display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 600, color: '#1e293b',
-                padding: '7px 12px', borderRadius: 8, background: 'white', border: '1px solid #cbd5e1', cursor: 'pointer'
-              }}>
-                <input type="checkbox" checked={showExplanation} onChange={e => setShowExplanation(e.target.checked)} />
-                Tampilkan pembahasan setelah selesai
-              </label>
-            </div>
-
-            {/* Pengaman & Pengawasan Ujian */}
-            <div style={{ marginTop: 14, padding: '12px 14px', borderRadius: 10, background: 'white', border: '1px solid #cbd5e1' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-                <input type="checkbox" checked={antiCheatEnabled} onChange={e => setAntiCheatEnabled(e.target.checked)} />
-                <span style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>
-                  Sistem Pengawas & Keamanan Ujian (Mode Layar Penuh Terkunci)
-                </span>
-              </label>
-              <p style={{ fontSize: 11, color: '#475569', margin: '6px 0 0 24px', lineHeight: 1.6 }}>
-                Apabila diaktifkan, layar ujian siswa akan dikunci dalam mode layar penuh hingga jawaban dikirimkan. Sistem memblokir penyalinan teks dan secara otomatis mencatat setiap aktivitas keluar layar penuh, perpindahan tab, maupun perpindahan aplikasi pada perangkat siswa ke dalam laporan hasil evaluasi.
-              </p>
-              <p style={{ fontSize: 10.5, color: '#64748b', margin: '6px 0 0 24px', lineHeight: 1.55 }}>
-                Catatan teknis: Pengawasan berlaku pada perangkat yang digunakan untuk mengerjakan ujian (standar keamanan aplikasi berbasis web).
-              </p>
-            </div>
+            )}
           </div>
-        )}
+
+          <div>
+            <label style={{ fontSize: 11.5, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 6 }}>
+              Batas Percobaan
+            </label>
+            <input
+              type="number"
+              min="0"
+              max="10"
+              value={maxAttempts}
+              onChange={e => setMaxAttempts(Math.max(0, parseInt(e.target.value, 10) || 0))}
+              style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600, background: 'white', color: '#0f172a' }}
+            />
+            <span style={{ fontSize: 10, color: '#64748b', display: 'block', marginTop: 3 }}>Maksimal pengerjaan (0 = tak terbatas)</span>
+          </div>
+
+          <div>
+            <label style={{ fontSize: 11.5, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 6 }}>
+              Tingkat Kesulitan
+            </label>
+            <select
+              value={difficulty}
+              onChange={e => setDifficulty(e.target.value)}
+              style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600, background: 'white', color: '#0f172a' }}
+            >
+              <option value="Mudah">Mudah</option>
+              <option value="Sedang">Sedang</option>
+              <option value="Sulit">Sulit</option>
+            </select>
+            <span style={{ fontSize: 10, color: '#64748b', display: 'block', marginTop: 3 }}>Label klasifikasi paket evaluasi</span>
+          </div>
+        </div>
+
+        {/* Baris 2: Pilihan Perilaku Kuis (langsung terlihat & bisa dicentang bebas) */}
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 10, marginTop: 12 }}>
+          <label style={{
+            display: 'flex', alignItems: 'flex-start', gap: 10, padding: '11px 13px', borderRadius: 10, cursor: 'pointer',
+            background: randomOrder ? '#f5f3ff' : '#f8fafc', border: `1px solid ${randomOrder ? '#c4b5fd' : '#e2e8f0'}`
+          }}>
+            <input type="checkbox" checked={randomOrder} onChange={e => setRandomOrder(e.target.checked)} style={{ marginTop: 2 }} />
+            <div>
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>Acak urutan soal</div>
+              <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 2 }}>Urutan nomor soal diacak otomatis untuk setiap siswa.</div>
+            </div>
+          </label>
+
+          <label style={{
+            display: 'flex', alignItems: 'flex-start', gap: 10, padding: '11px 13px', borderRadius: 10, cursor: 'pointer',
+            background: showScoreToStudent ? '#f0fdf4' : '#f8fafc', border: `1px solid ${showScoreToStudent ? '#bbf7d0' : '#e2e8f0'}`
+          }}>
+            <input type="checkbox" checked={showScoreToStudent} onChange={e => setShowScoreToStudent(e.target.checked)} style={{ marginTop: 2 }} />
+            <div>
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>Tampilkan nilai akhir ke siswa</div>
+              <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 2 }}>
+                {showScoreToStudent ? 'Nilai langsung tampil setelah siswa mengirim jawaban.' : 'Nilai disembunyikan hingga diumumkan oleh tentor.'}
+              </div>
+            </div>
+          </label>
+
+          <label style={{
+            display: 'flex', alignItems: 'flex-start', gap: 10, padding: '11px 13px', borderRadius: 10, cursor: 'pointer',
+            background: showExplanation ? '#eff6ff' : '#f8fafc', border: `1px solid ${showExplanation ? '#bfdbfe' : '#e2e8f0'}`
+          }}>
+            <input type="checkbox" checked={showExplanation} onChange={e => setShowExplanation(e.target.checked)} style={{ marginTop: 2 }} />
+            <div>
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>Tampilkan pembahasan setelah selesai</div>
+              <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 2 }}>Siswa dapat membuka kunci & pembahasan untuk belajar mandiri.</div>
+            </div>
+          </label>
+
+          <label style={{
+            display: 'flex', alignItems: 'flex-start', gap: 10, padding: '11px 13px', borderRadius: 10, cursor: 'pointer',
+            background: antiCheatEnabled ? '#fef2f2' : '#f8fafc', border: `1px solid ${antiCheatEnabled ? '#fecaca' : '#e2e8f0'}`
+          }}>
+            <input
+              type="checkbox"
+              checked={antiCheatEnabled}
+              onChange={(e) => {
+                const aktif = e.target.checked;
+                setAntiCheatEnabled(aktif);
+                setQuizMode(aktif || timeLimit > 0 ? 'advanced' : 'simple');
+              }}
+              style={{ marginTop: 2 }}
+            />
+            <div>
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: antiCheatEnabled ? '#991b1b' : '#0f172a' }}>
+                Mode Ujian Terkunci (Layar Penuh & Anti-Curang)
+              </div>
+              <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 2, lineHeight: 1.45 }}>
+                Mengunci layar penuh, memblokir penyalinan & tombol keluar, serta mencatat perpindahan tab/aplikasi pada perangkat siswa.
+              </div>
+            </div>
+          </label>
+        </div>
 
         {/* Monitoring Pengerjaan Siswa */}
         {isEditingExistingQuiz && actualQuizId && (
