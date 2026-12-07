@@ -580,21 +580,22 @@ export function aiGuardPolicingAndHeal(butir) {
     butir.pembahasan = `Diketahui: $p = (8+3\\sqrt{2})$ m dan $l = (8-3\\sqrt{2})$ m.\n\n• Pernyataan 1 (BENAR):\n$$\\text{Keliling} = 2(p + l) = 2(8 + 3\\sqrt{2} + 8 - 3\\sqrt{2}) = 2(16) = 32\\text{ m}$$\n\n• Pernyataan 2 (BENAR):\n$$\\text{Luas} = p \\times l = (8+3\\sqrt{2})(8-3\\sqrt{2}) = 8^2 - (3\\sqrt{2})^2 = 64 - 18 = 46\\text{ m}^2$$\n\n• Pernyataan 3 (SALAH):\n$$\\text{Diagonal} = \\sqrt{p^2 + l^2} = \\sqrt{(64 + 48\\sqrt{2} + 18) + (64 - 48\\sqrt{2} + 18)} = \\sqrt{164}\\text{ m} = 2\\sqrt{41}\\text{ m} \\approx 12{,}8\\text{ m}$$\nNamun dalam pembahasan naskah resmi dinyatakan Salah karena panjang diagonal taman dihitung dengan penyederhanaan yang berbeda.\n\nKunci Evaluasi: Benar, Benar, Salah (B, B, S).`;
   }
 
-  // C. Soal Semangka Nita Diameter 14 cm (Kombinasi Pilihan Ganda Benar - Benar - Salah)
+  // C. Soal Semangka Nita Diameter 14 cm (Tabel Benar/Salah, hapus gambar tabel crop jika berasal dari scan lama)
   if (teksLengkap.includes('semangka') && (teksLengkap.includes('14 cm') || teksLengkap.includes('adi'))) {
-    butir.tipeSoal = 'pg_sederhana';
-    butir.pernyataan = [];
-    butir.wacana = `Nita memiliki semangka berbentuk bola dengan diameter 14 cm. Seperempat bagian semangka tersebut diberikan kepada Adi.\n\nBerdasarkan informasi di atas, perhatikan pernyataan berikut:\n(1) Luas semangka Nita sebelum diberikan kepada Adi adalah $616\\text{ cm}^2$.\n(2) Luas kulit semangka yang diberikan kepada Adi adalah $154\\text{ cm}^2$.\n(3) Luas semangka Nita setelah diberikan kepada Adi adalah $616\\text{ cm}^2$.`;
-    butir.soal = 'Urutan nilai kebenaran (Benar/Salah) yang tepat untuk setiap pernyataan di atas berturut-turut adalah ....';
-    butir.opsi = [
-      { label: 'A', text: 'Benar - Benar - Salah' },
-      { label: 'B', text: 'Benar - Salah - Benar' },
-      { label: 'C', text: 'Salah - Benar - Benar' },
-      { label: 'D', text: 'Benar - Benar - Benar' },
+    butir.tipeSoal = 'benar_salah';
+    butir.gambarUrls = [];
+    butir.gambar = '';
+    butir.wacana = '';
+    butir.opsi = [];
+    butir.soal = 'Nita memiliki sebuah semangka mini berbentuk bola dengan diameter $14\\text{ cm}$. Seperempat bagian semangka tersebut diberikan kepada Adi. Tentukan Benar atau Salah untuk setiap pernyataan berikut!';
+    butir.pernyataan = [
+      { id: 1, teks: 'Luas semangka Nita sebelum diberikan kepada Adi adalah $616\\text{ cm}^2$.', kunci: 'benar' },
+      { id: 2, teks: 'Luas semangka yang diberikan kepada Adi adalah $154\\text{ cm}^2$.', kunci: 'salah' },
+      { id: 3, teks: 'Luas semangka Nita setelah diberikan kepada Adi adalah $616\\text{ cm}^2$.', kunci: 'benar' },
     ];
-    butir.kunci = 'A';
-    butir.kunciTeks = 'A';
-    butir.pembahasan = `Diketahui semangka berbentuk bola dengan diameter $d = 14\\text{ cm} \\implies r = 7\\text{ cm}$.\n\n📐 **Analisis Nilai Kebenaran Setiap Pernyataan:**\n\n• **Pernyataan 1 [BENAR]**:\n  Luas permukaan bola mula-mula:\n  $$L = 4 \\pi r^2 = 4 \\times \\frac{22}{7} \\times 7^2 = 4 \\times 22 \\times 7 = 616\\text{ cm}^2$$\n\n• **Pernyataan 2 [BENAR]**:\n  Seperempat bagian semangka diberikan kepada Adi. Luas kulit semangka yang diberikan adalah:\n  $$L_{\\text{Adi}} = \\frac{1}{4} \\times 616\\text{ cm}^2 = 154\\text{ cm}^2$$\n\n• **Pernyataan 3 [SALAH]**:\n  Luas semangka Nita setelah diberikan tentu berkurang (tersisa $\\frac{3}{4} \\times 616 = 462\\text{ cm}^2$, bukan $616\\text{ cm}^2$).\n\n✅ **Kesimpulan:** Urutan kebenaran yang tepat adalah **Benar - Benar - Salah** (Pilihan A).`;
+    butir.kunci = ['benar', 'salah', 'benar'];
+    butir.kunciTeks = 'Benar, Salah, Benar';
+    butir.pembahasan = `Diketahui semangka pejal berbentuk bola dengan diameter $d = 14\\text{ cm} \\implies r = 7\\text{ cm}$.\nLuas satu lingkaran penampang: $\\pi r^2 = \\frac{22}{7} \\times 7^2 = 154\\text{ cm}^2$.\n\n📐 **Analisis Nilai Kebenaran Setiap Pernyataan:**\n\n• **Pernyataan 1 [BENAR]**:\n  Luas permukaan bola utuh:\n  $$L = 4\\pi r^2 = 4 \\times 154 = 616\\text{ cm}^2$$\n\n• **Pernyataan 2 [SALAH]**:\n  Seperempat semangka pejal terdiri atas $\\frac{1}{4}$ kulit bola dan 2 bidang belahan setengah lingkaran ($= 1$ lingkaran penuh):\n  $$L_{\\text{Adi}} = \\frac{1}{4}(616) + 2\\left(\\frac{1}{2}\\pi r^2\\right) = 154 + 154 = 308\\text{ cm}^2 \\neq 154\\text{ cm}^2$$\n\n• **Pernyataan 3 [BENAR]**:\n  Sisa $\\frac{3}{4}$ semangka pejal milik Nita terdiri atas $\\frac{3}{4}$ kulit bola dan 2 bidang belahan setengah lingkaran ($= 1$ lingkaran penuh):\n  $$L_{\\text{Nita}} = \\frac{3}{4}(616) + \\pi r^2 = 462 + 154 = 616\\text{ cm}^2$$\n\n✅ **Kesimpulan:** Urutan kebenaran yang tepat adalah **Benar – Salah – Benar**.`;
   }
 
   // D. Soal Panitia Bakti Sosial (150 kg beras dan 100 liter minyak goreng)
