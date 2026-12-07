@@ -1841,8 +1841,15 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
     const scoreHidden = quizData?.showScoreToStudent === false;
 
     return (
-      <div style={styles.container}>
-        <div style={styles.resultCard}>
+      <div className="quiz-math-scope" style={{ ...styles.container, padding: _isMobile ? '10px 8px 110px' : '16px 16px 110px', boxSizing: 'border-box', overflowX: 'hidden' }}>
+        <style>{`
+          .quiz-math-scope, .quiz-math-scope * { box-sizing: border-box; }
+          .quiz-math-scope .katex-display { overflow-x: auto; overflow-y: hidden; max-width: 100%; padding: 4px 0; margin: 6px 0; }
+          .quiz-math-scope .katex { font-size: 1em; max-width: 100%; }
+          .quiz-math-scope .katex-html { white-space: normal; }
+          .quiz-math-scope img { max-width: 100%; height: auto; }
+        `}</style>
+        <div style={{ ...styles.resultCard, padding: _isMobile ? '18px 14px' : '28px' }}>
           <div style={styles.resultHeader}>
             <div style={scoreHidden ? styles.resultIcon(true) : styles.resultIcon(isPassed)}>
               {scoreHidden ? <CheckCircle size={48} color="white" /> : (isPassed ? <Award size={48} color="white" /> : <AlertCircle size={48} color="white" />)}
@@ -1919,12 +1926,15 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
             <div style={styles.allAnswersSection}>
               <h4 style={styles.answersTitle}>📋 Daftar Jawaban & Pembahasan</h4>
               {details.map((q, idx) => {
+                const liveQ = questions.find((lq) => lq.id === q.id);
+                const explanationText = liveQ?.explanation || q.explanation || '';
+                const readingTextVal = q.readingText || liveQ?.readingText || '';
                 const isCorrect = q.isCorrect;
                 const hasPartial = q.partsTotal !== null && q.partsTotal !== undefined && q.partsTotal > 0;
                 return (
-                  <div key={q.id} style={styles.answerItem(isCorrect)}>
+                  <div key={q.id ?? idx} style={styles.answerItem(isCorrect)}>
                     <div style={styles.answerHeader}>
-                      <span style={styles.answerNumber}>Soal {idx + 1}</span>
+                      <span style={styles.answerNumber}>Soal {idx + 1} dari {details.length}</span>
                       <span style={styles.answerStatus(isCorrect)}>
                         {isCorrect
                           ? '✅ Benar'
@@ -1934,26 +1944,26 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
                       </span>
                     </div>
                     
-                    <div style={styles.answerQuestion}>{renderMath(q.question)}</div>
                     {q.questionImage && (
-                      <div style={{ margin: '8px 0 10px' }}>
+                      <div style={{ margin: '6px 0 10px', textAlign: 'center', background: '#f8fafc', borderRadius: 8, padding: 6 }}>
                         <img
                           src={q.questionImage}
                           alt={`Gambar soal ${idx + 1}`}
-                          style={{ maxWidth: '100%', maxHeight: 240, objectFit: 'contain', borderRadius: 8, border: '1px solid #e2e8f0' }}
+                          style={{ maxWidth: '100%', maxHeight: 240, objectFit: 'contain', borderRadius: 6 }}
                           onError={(e) => { e.currentTarget.style.display = 'none'; }}
                         />
                       </div>
                     )}
+
+                    {q.type === 'reading' && readingTextVal && (
+                      <div style={{ ...styles.readingText, marginBottom: 10 }}>
+                        <h4 style={styles.readingTitle}>📖 Teks Bacaan</h4>
+                        <div style={styles.readingContent}>{renderMath(readingTextVal)}</div>
+                      </div>
+                    )}
+
+                    <div style={styles.answerQuestion}>{renderMath(q.question)}</div>
                     
-                    {/* 🔥 FIX BUG BESAR: sebelumnya bagian ini SELALU nampilin
-                        daftar opsi A/B/C/D generik apa pun tipe soalnya. Buat
-                        tipe yang gak punya data "opsi" beneran (Isian Singkat,
-                        Sebab-Akibat, Menjodohkan, Membaca Teks) itu bikin
-                        siswa lihat placeholder kosong "Opsi A", "Opsi B", dst
-                        -- kelihatan kayak pilihan ganda padahal bukan, bikin
-                        bingung persis kayak dilaporkan. Sekarang tiap tipe
-                        soal punya tampilan pembahasan sendiri yang sesuai. */}
                     {(q.type === 'multiple' || q.type === 'multiselect') && (
                       <div style={styles.answerOptions}>
                         {(q.options || []).map((opt, oIdx) => {
@@ -1962,40 +1972,52 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
                           
                           if (q.type === 'multiselect') {
                             isCorrectAnswer = (q.correctAnswers || []).includes(oIdx);
-                            isUserAnswer = q.userAnswer?.includes(oIdx) || false;
+                            isUserAnswer = Array.isArray(q.userAnswer) && q.userAnswer.includes(oIdx);
                           } else {
                             isCorrectAnswer = oIdx === q.correctAnswer;
                             isUserAnswer = q.userAnswer === oIdx;
                           }
                           
-                          let bgColor = 'transparent';
+                          let bgColor = '#f8fafc';
+                          let borderColor = '#e2e8f0';
                           let textColor = '#1e293b';
                           
                           if (isCorrectAnswer) {
                             bgColor = '#dcfce7';
+                            borderColor = '#86efac';
                             textColor = '#166534';
                           }
                           if (isUserAnswer && !isCorrectAnswer) {
                             bgColor = '#fee2e2';
+                            borderColor = '#fca5a5';
                             textColor = '#dc2626';
                           }
                           
                           return (
-                            <div key={oIdx} style={{...styles.optionRow, background: bgColor, color: textColor}}>
-                              <span style={styles.optionLabel}>{String.fromCharCode(65 + oIdx)}.</span>
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1 }}>
+                            <div key={oIdx} style={{ ...styles.optionRow, background: bgColor, border: `1px solid ${borderColor}`, color: textColor }}>
+                              <span style={{
+                                ...styles.optionLabel,
+                                width: 24, height: 24, borderRadius: '50%', flexShrink: 0,
+                                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                background: isCorrectAnswer ? '#10b981' : (isUserAnswer ? '#ef4444' : '#e2e8f0'),
+                                color: (isCorrectAnswer || isUserAnswer) ? 'white' : '#475569',
+                                fontSize: 11
+                              }}>
+                                {String.fromCharCode(65 + oIdx)}
+                              </span>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1, minWidth: 0, overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                                 <span>{renderMath(opt) || (q.optionImages?.[oIdx] ? `Gambar ${String.fromCharCode(65 + oIdx)}` : `Opsi ${String.fromCharCode(65 + oIdx)}`)}</span>
                                 {q.optionImages?.[oIdx] && (
                                   <img
                                     src={q.optionImages[oIdx]}
                                     alt={`Opsi ${String.fromCharCode(65 + oIdx)}`}
-                                    style={{ maxWidth: 180, maxHeight: 140, objectFit: 'contain', borderRadius: 6, border: '1px solid #e2e8f0', background: 'white' }}
+                                    style={{ maxWidth: '100%', maxHeight: 150, objectFit: 'contain', borderRadius: 6, border: '1px solid #e2e8f0', background: 'white' }}
                                     onError={(e) => { e.currentTarget.style.display = 'none'; }}
                                   />
                                 )}
                               </div>
-                              {isCorrectAnswer && <CheckCircle size={14} color="#10b981" style={{marginLeft: 'auto', flexShrink: 0}} />}
-                              {isUserAnswer && !isCorrectAnswer && <XCircle size={14} color="#dc2626" style={{marginLeft: 'auto', flexShrink: 0}} />}
+                              {isCorrectAnswer && <CheckCircle size={15} color="#10b981" style={{ marginLeft: 4, flexShrink: 0, marginTop: 2 }} />}
+                              {isUserAnswer && !isCorrectAnswer && <XCircle size={15} color="#dc2626" style={{ marginLeft: 4, flexShrink: 0, marginTop: 2 }} />}
                             </div>
                           );
                         })}
@@ -2003,13 +2025,13 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
                     )}
 
                     {q.type === 'shortanswer' && (
-                      <div style={{ marginTop: 4, padding: 10, background: '#f0fdf4', borderRadius: 8, fontSize: 12, border: '1px solid #bbf7d0' }}>
+                      <div style={{ marginTop: 6, padding: 10, background: '#f0fdf4', borderRadius: 8, fontSize: 13, border: '1px solid #bbf7d0', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                         🔑 Kunci Jawaban: <b style={{ color: '#166534' }}>{renderMath(q.shortAnswer) || '-'}</b>
                       </div>
                     )}
 
                     {q.type === 'truefalse' && (
-                      <div style={{ marginTop: 4 }}>
+                      <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 6 }}>
                         {(q.statements || []).map((stmt, sIdx) => {
                           const userVal = q.userAnswer?.[sIdx];
                           const correctVal = stmt.isTrue;
@@ -2017,14 +2039,22 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
                           const rowCorrect = answered && userVal === correctVal;
                           return (
                             <div key={sIdx} style={{
-                              display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8,
-                              padding: '8px 10px', borderRadius: 6, marginBottom: 4,
-                              background: rowCorrect ? '#dcfce7' : (answered ? '#fee2e2' : '#f8fafc'),
+                              display: 'flex', flexDirection: 'column', gap: 6,
+                              padding: '10px 12px', borderRadius: 8,
+                              background: rowCorrect ? '#f0fdf4' : (answered ? '#fef2f2' : '#f8fafc'),
+                              border: `1px solid ${rowCorrect ? '#bbf7d0' : (answered ? '#fecaca' : '#e2e8f0')}`,
                             }}>
-                              <span style={{ fontSize: 12, color: '#1e293b', flex: 1 }}>{renderMath(stmt.text)}</span>
-                              <span style={{ fontSize: 10, fontWeight: 700, color: rowCorrect ? '#166534' : '#dc2626', whiteSpace: 'nowrap' }}>
-                                Jawabmu: {answered ? (userVal ? 'Benar' : 'Salah') : '-'} · Kunci: {correctVal ? 'Benar' : 'Salah'}
+                              <span style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.5, overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                                {sIdx + 1}. {renderMath(stmt.text)}
                               </span>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, fontSize: 11, fontWeight: 700 }}>
+                                <span style={{ color: rowCorrect ? '#166534' : '#dc2626' }}>
+                                  Jawabmu: {answered ? (userVal ? 'Benar' : 'Salah') : 'Tidak dijawab'}
+                                </span>
+                                <span style={{ color: '#166534' }}>
+                                  • Kunci: {correctVal ? 'Benar' : 'Salah'}
+                                </span>
+                              </div>
                             </div>
                           );
                         })}
@@ -2032,7 +2062,7 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
                     )}
 
                     {q.type === 'causeeffect' && (
-                      <div style={{ marginTop: 4, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                      <div style={{ marginTop: 6, display: 'grid', gridTemplateColumns: _isMobile ? '1fr' : '1fr 1fr', gap: 8 }}>
                         {[
                           { label: 'SEBAB', text: q.cause, userVal: q.userAnswer?.cause, correctVal: q.isCauseTrue },
                           { label: 'AKIBAT', text: q.effect, userVal: q.userAnswer?.effect, correctVal: q.isEffectTrue },
@@ -2040,11 +2070,12 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
                           const answered = part.userVal !== undefined;
                           const rowCorrect = answered && part.userVal === part.correctVal;
                           return (
-                            <div key={pIdx} style={{ padding: 10, borderRadius: 8, background: rowCorrect ? '#dcfce7' : '#fee2e2' }}>
-                              <div style={{ fontSize: 9, fontWeight: 700, color: '#64748b' }}>{part.label}</div>
-                              <div style={{ fontSize: 12, color: '#1e293b', margin: '2px 0 6px' }}>{renderMath(part.text) || '-'}</div>
-                              <div style={{ fontSize: 10, fontWeight: 700, color: rowCorrect ? '#166534' : '#dc2626' }}>
-                                Jawabmu: {answered ? (part.userVal ? 'Benar' : 'Salah') : '-'} · Kunci: {part.correctVal ? 'Benar' : 'Salah'}
+                            <div key={pIdx} style={{ padding: 10, borderRadius: 8, background: rowCorrect ? '#f0fdf4' : '#fef2f2', border: `1px solid ${rowCorrect ? '#bbf7d0' : '#fecaca'}`, minWidth: 0 }}>
+                              <div style={{ fontSize: 10, fontWeight: 800, color: '#64748b' }}>{part.label}</div>
+                              <div style={{ fontSize: 13, color: '#1e293b', margin: '4px 0 8px', lineHeight: 1.5, overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{renderMath(part.text) || '-'}</div>
+                              <div style={{ fontSize: 11, fontWeight: 700, color: rowCorrect ? '#166534' : '#dc2626', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                <span>Jawabmu: {answered ? (part.userVal ? 'Benar' : 'Salah') : '-'}</span>
+                                <span style={{ color: '#166534' }}>• Kunci: {part.correctVal ? 'Benar' : 'Salah'}</span>
                               </div>
                             </div>
                           );
@@ -2053,7 +2084,7 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
                     )}
 
                     {q.type === 'matching' && (
-                      <div style={{ marginTop: 4 }}>
+                      <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 6 }}>
                         {(q.matchingPairs || []).map((p, pIdx) => {
                           const userIdx = q.userAnswer?.[pIdx];
                           const answered = userIdx !== undefined;
@@ -2061,15 +2092,23 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
                           const userText = answered ? q.matchingPairs?.[userIdx]?.right : null;
                           return (
                             <div key={pIdx} style={{
-                              display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8,
-                              padding: '8px 10px', borderRadius: 6, marginBottom: 4, fontSize: 12,
-                              background: rowCorrect ? '#dcfce7' : '#fee2e2',
+                              display: 'flex', flexDirection: 'column', gap: 4,
+                              padding: '10px 12px', borderRadius: 8, fontSize: 13,
+                              background: rowCorrect ? '#f0fdf4' : '#fef2f2',
+                              border: `1px solid ${rowCorrect ? '#bbf7d0' : '#fecaca'}`,
+                              overflowWrap: 'anywhere', wordBreak: 'break-word',
                             }}>
-                              <span style={{ color: '#1e293b' }}>{renderMath(p.left)}</span>
-                              <span style={{ fontWeight: 700, color: rowCorrect ? '#166534' : '#dc2626', textAlign: 'right' }}>
-                                {userText ? renderMath(userText) : 'Tidak dijawab'}
-                                {!rowCorrect && <span style={{ display: 'block', fontSize: 10, color: '#166534', fontWeight: 600 }}>Kunci: {renderMath(p.right)}</span>}
-                              </span>
+                              <div style={{ color: '#1e293b', fontWeight: 700, lineHeight: 1.45 }}>
+                                {pIdx + 1}. {renderMath(p.left)}
+                              </div>
+                              <div style={{ fontSize: 12, fontWeight: 600, color: rowCorrect ? '#166534' : '#dc2626', lineHeight: 1.45 }}>
+                                Jawabmu: {userText ? renderMath(userText) : 'Tidak dijawab'}
+                              </div>
+                              {!rowCorrect && (
+                                <div style={{ fontSize: 12, fontWeight: 600, color: '#166534', lineHeight: 1.45 }}>
+                                  Kunci: {renderMath(p.right)}
+                                </div>
+                              )}
                             </div>
                           );
                         })}
@@ -2077,7 +2116,7 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
                     )}
 
                     {q.type === 'reading' && (
-                      <div style={{ marginTop: 4 }}>
+                      <div style={{ marginTop: 6 }}>
                         {(q.subQuestions || []).map((sq, sIdx) => {
                           const userIdx = q.userAnswer?.[sIdx];
                           const answered = userIdx !== undefined;
@@ -2087,13 +2126,14 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
                               padding: 10, borderRadius: 8, marginBottom: 6,
                               background: rowCorrect ? '#f0fdf4' : '#fef2f2',
                               border: `1px solid ${rowCorrect ? '#bbf7d0' : '#fecaca'}`,
+                              overflowWrap: 'anywhere', wordBreak: 'break-word',
                             }}>
-                              <div style={{ fontSize: 12, fontWeight: 600, color: '#1e293b', marginBottom: 4 }}>{sIdx + 1}. {renderMath(sq.q)}</div>
-                              <div style={{ fontSize: 11, color: rowCorrect ? '#166534' : '#dc2626' }}>
+                              <div style={{ fontSize: 13, fontWeight: 600, color: '#1e293b', marginBottom: 4, lineHeight: 1.5 }}>{sIdx + 1}. {renderMath(sq.q)}</div>
+                              <div style={{ fontSize: 12, color: rowCorrect ? '#166534' : '#dc2626', lineHeight: 1.45 }}>
                                 Jawabmu: {answered ? renderMath(sq.options?.[userIdx]) || '-' : 'Tidak dijawab'}
                               </div>
                               {!rowCorrect && (
-                                <div style={{ fontSize: 11, color: '#166534', marginTop: 2 }}>Kunci: {renderMath(sq.options?.[sq.correct])}</div>
+                                <div style={{ fontSize: 12, color: '#166534', marginTop: 3, lineHeight: 1.45 }}>Kunci: {renderMath(sq.options?.[sq.correct])}</div>
                               )}
                             </div>
                           );
@@ -2112,26 +2152,19 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
                                   ? (q.userAnswer || []).map((i, idx2) => (
                                       <React.Fragment key={i}>
                                         {idx2 > 0 && ', '}
-                                        {renderMath(q.options[i])}
+                                        {renderMath(q.options?.[i]) || `Opsi ${String.fromCharCode(65 + i)}`}
                                       </React.Fragment>
                                     ))
                                   : 'Tidak dijawab')
-                              : (q.userAnswer !== undefined && q.options[q.userAnswer] ? renderMath(q.options[q.userAnswer]) : 'Tidak dijawab')}
+                              : (q.userAnswer !== undefined && q.options?.[q.userAnswer] ? renderMath(q.options[q.userAnswer]) : (q.optionImages?.[q.userAnswer] ? `Gambar ${String.fromCharCode(65 + q.userAnswer)}` : 'Tidak dijawab'))}
                         </span>
                       </div>
                     )}
                     
-                    {/* 🔥 FIX BUG: sebelumnya pembahasan SELALU tampil kalau
-                        `q.explanation` ada isinya, TANPA PEDULI toggle
-                        "Tampilkan pembahasan" yang guru atur di Mode Ujian.
-                        Kalau guru sengaja matiin toggle itu (misal karena
-                        mau bahas manual di kelas dulu sebelum siswa baca
-                        sendiri), pembahasan tetap kebaca -- toggle-nya gak
-                        beneran ngefek. Sekarang dicek dulu `quizData.
-                        showExplanation` sebelum nampilin. */}
-                    {q.explanation && quizData?.showExplanation !== false && (
+                    {explanationText && quizData?.showExplanation !== false && (
                       <div style={styles.answerExplanation}>
-                        💡 <span style={{ fontWeight: 600 }}>Pembahasan:</span> {renderMath(q.explanation)}
+                        <div style={{ fontWeight: 700, marginBottom: 4, color: '#3730a3' }}>💡 Pembahasan:</div>
+                        <div>{renderMath(explanationText)}</div>
                       </div>
                     )}
                   </div>
@@ -2179,7 +2212,14 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
     }
 
     return (
-      <div style={styles.container}>
+      <div className="quiz-math-scope" style={{ ...styles.container, padding: _isMobile ? '10px 8px 120px' : '16px 16px 120px', boxSizing: 'border-box', overflowX: 'hidden' }}>
+      <style>{`
+        .quiz-math-scope, .quiz-math-scope * { box-sizing: border-box; }
+        .quiz-math-scope .katex-display { overflow-x: auto; overflow-y: hidden; max-width: 100%; padding: 4px 0; margin: 6px 0; }
+        .quiz-math-scope .katex { font-size: 1em; max-width: 100%; }
+        .quiz-math-scope .katex-html { white-space: normal; }
+        .quiz-math-scope img { max-width: 100%; height: auto; }
+      `}</style>
         <div style={styles.startCard}>
           <div style={styles.startHeader}>
             <div style={styles.startIcon}>❓</div>
@@ -2330,7 +2370,14 @@ const StudentQuizView = ({ modulId, studentData, onBack }) => {
         WebkitTouchCallout: 'none',
       } : undefined}
     >
-    <div style={styles.container}>
+    <div className="quiz-math-scope" style={{ ...styles.container, padding: _isMobile ? '10px 8px 120px' : '16px 16px 120px', boxSizing: 'border-box', overflowX: 'hidden' }}>
+      <style>{`
+        .quiz-math-scope, .quiz-math-scope * { box-sizing: border-box; }
+        .quiz-math-scope .katex-display { overflow-x: auto; overflow-y: hidden; max-width: 100%; padding: 4px 0; margin: 6px 0; }
+        .quiz-math-scope .katex { font-size: 1em; max-width: 100%; }
+        .quiz-math-scope .katex-html { white-space: normal; }
+        .quiz-math-scope img { max-width: 100%; height: auto; }
+      `}</style>
 
       {/* 🔥 MODAL PERINGATAN KECURANGAN */}
       {showCheatWarning && (() => {
@@ -2974,7 +3021,10 @@ const styles = {
     fontWeight: 700,
     color: '#1e293b',
     margin: '0 0 16px',
-    lineHeight: 1.6
+    lineHeight: 1.6,
+    overflowWrap: 'anywhere',
+    wordBreak: 'break-word',
+    maxWidth: '100%'
   },
 
   // READING TEXT
@@ -3195,10 +3245,14 @@ const styles = {
   
   answerItem: (isCorrect) => ({
     padding: '16px',
-    marginBottom: 12,
-    borderRadius: 12,
-    border: `2px solid ${isCorrect ? '#10b981' : '#ef4444'}`,
-    background: isCorrect ? '#f0fdf4' : '#fef2f2',
+    marginBottom: 14,
+    borderRadius: 14,
+    border: '1px solid #e2e8f0',
+    borderLeft: `4px solid ${isCorrect ? '#10b981' : '#ef4444'}`,
+    background: 'white',
+    boxShadow: '0 2px 8px rgba(15,23,42,0.04)',
+    maxWidth: '100%',
+    overflow: 'hidden',
     transition: '0.2s'
   }),
   
@@ -3206,7 +3260,11 @@ const styles = {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 10,
+    paddingBottom: 8,
+    borderBottom: '1px solid #f1f5f9'
   },
   answerNumber: { fontSize: 12, fontWeight: 700, color: '#64748b' },
   answerStatus: (isCorrect) => ({
@@ -3217,42 +3275,55 @@ const styles = {
   
   answerQuestion: {
     fontSize: 15,
-    fontWeight: 600,
+    fontWeight: 700,
     color: '#1e293b',
-    marginBottom: 10
+    marginBottom: 12,
+    lineHeight: 1.6,
+    overflowWrap: 'anywhere',
+    wordBreak: 'break-word',
+    maxWidth: '100%'
   },
   
   answerOptions: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 4,
-    marginBottom: 8
+    gap: 6,
+    marginBottom: 10
   },
   
   optionRow: {
     display: 'flex',
-    alignItems: 'center',
-    gap: 8,
-    padding: '6px 12px',
-    borderRadius: 6,
-    fontSize: 13
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: '10px 12px',
+    borderRadius: 8,
+    fontSize: 13,
+    lineHeight: 1.5,
+    maxWidth: '100%'
   },
   optionLabel: { fontWeight: 700, color: '#64748b' },
   
   answerUser: {
     fontSize: 12,
-    color: '#64748b',
-    marginTop: 4
+    color: '#475569',
+    marginTop: 6,
+    lineHeight: 1.5,
+    overflowWrap: 'anywhere',
+    wordBreak: 'break-word'
   },
   
   answerExplanation: {
-    marginTop: 8,
-    padding: '8px 12px',
+    marginTop: 10,
+    padding: '12px 14px',
     background: '#eef2ff',
-    borderRadius: 6,
-    fontSize: 12,
-    color: '#4338ca',
-    lineHeight: 1.6
+    border: '1px solid #c7d2fe',
+    borderRadius: 10,
+    fontSize: 13,
+    color: '#312e81',
+    lineHeight: 1.65,
+    overflowWrap: 'anywhere',
+    wordBreak: 'break-word',
+    maxWidth: '100%'
   },
 
   resultFooter: {
