@@ -172,35 +172,286 @@ export function parseKisiKisi(teksKisiKisi = '') {
 }
 
 /**
- * Menebak kode subtes Bank Soal dari nama mata pelajaran di kuis guru.
+ * Katalog mapel Kurikulum Merdeka (+ UTBK untuk SMA) yang ditampilkan pada
+ * Modal Cari Soal AI & Bank Soal Gemilang agar tentor IPS, IPA, IPAS,
+ * Fisika, Kimia, Biologi, Ekonomi, Geografi, Sosiologi, Sejarah, PPKn, dll.
+ * selalu dikenali tepat dan tidak pernah salah terdeteksi menjadi mapel lain.
+ */
+export const KATALOG_MAPEL_MODAL_PER_JENJANG = {
+  SD: [
+    { kode: 'MTK', nama: 'Matematika (SD)' },
+    { kode: 'BIN', nama: 'Bahasa Indonesia (SD)' },
+    { kode: 'IPAS', nama: 'IPAS — Ilmu Pengetahuan Alam & Sosial (SD)' },
+    { kode: 'IPA', nama: 'Ilmu Pengetahuan Alam / IPA (SD)' },
+    { kode: 'IPS', nama: 'Ilmu Pengetahuan Sosial / IPS (SD)' },
+    { kode: 'BIG', nama: 'Bahasa Inggris (SD)' },
+    { kode: 'PPKN', nama: 'Pendidikan Pancasila / PPKn (SD)' },
+    { kode: 'PAI', nama: 'Pendidikan Agama (SD)' },
+  ],
+  SMP: [
+    { kode: 'MTK', nama: 'Matematika (SMP)' },
+    { kode: 'BIN', nama: 'Bahasa Indonesia (SMP)' },
+    { kode: 'IPA', nama: 'Ilmu Pengetahuan Alam / IPA (SMP)' },
+    { kode: 'IPS', nama: 'Ilmu Pengetahuan Sosial / IPS (SMP)' },
+    { kode: 'BIG', nama: 'Bahasa Inggris (SMP)' },
+    { kode: 'PPKN', nama: 'Pendidikan Pancasila / PPKn (SMP)' },
+    { kode: 'TIK', nama: 'Informatika / TIK (SMP)' },
+    { kode: 'PAI', nama: 'Pendidikan Agama (SMP)' },
+  ],
+  SMA: [
+    { kode: 'MTK', nama: 'Matematika Wajib (SMA)' },
+    { kode: 'MTK_TL', nama: 'Matematika Tingkat Lanjut (SMA)' },
+    { kode: 'BIN', nama: 'Bahasa Indonesia (SMA)' },
+    { kode: 'BIG', nama: 'Bahasa Inggris (SMA)' },
+    { kode: 'FIS', nama: 'Fisika (SMA)' },
+    { kode: 'KIM', nama: 'Kimia (SMA)' },
+    { kode: 'BIO', nama: 'Biologi (SMA)' },
+    { kode: 'IPA', nama: 'IPA Terpadu (SMA)' },
+    { kode: 'EKO', nama: 'Ekonomi (SMA)' },
+    { kode: 'GEO', nama: 'Geografi (SMA)' },
+    { kode: 'SOS', nama: 'Sosiologi (SMA)' },
+    { kode: 'SEJ', nama: 'Sejarah (SMA)' },
+    { kode: 'IPS', nama: 'IPS Terpadu (SMA)' },
+    { kode: 'PPKN', nama: 'Pendidikan Pancasila / PPKn (SMA)' },
+    { kode: 'TIK', nama: 'Informatika (SMA)' },
+    { kode: 'PU', nama: 'UTBK · Penalaran Umum (PU)' },
+    { kode: 'PPU', nama: 'UTBK · Pengetahuan & Pemahaman Umum (PPU)' },
+    { kode: 'PBM', nama: 'UTBK · Pemahaman Bacaan & Menulis (PBM)' },
+    { kode: 'PK', nama: 'UTBK · Pengetahuan Kuantitatif (PK)' },
+    { kode: 'LBIN', nama: 'UTBK · Literasi Bahasa Indonesia' },
+    { kode: 'LBING', nama: 'UTBK · Literasi Bahasa Inggris' },
+    { kode: 'PM', nama: 'UTBK · Penalaran Matematika (PM)' },
+  ],
+};
+
+/**
+ * Mengenali kode mapel baku secara ketat (word-boundary) agar kata umum
+ * seperti "persiapan" tidak salah cocok ke "ipa" atau "ambigu" ke "big".
+ * Mengembalikan '' bila kosong/umum, atau kode baku ('MTK','IPA','IPS','IPAS',
+ * 'FIS','KIM','BIO','EKO','GEO','SOS','SEJ','BIN','BIG','PPKN','TIK','PAI',
+ * kode UTBK, atau 'CUSTOM_<slug>' untuk mapel khusus).
+ */
+export function kenaliKodeMapelBaku(namaMapel = '', jenjang = 'SMP') {
+  const raw = String(namaMapel || '').trim();
+  const m = normalisasiTeks(raw);
+  if (!m || m === 'umum' || m === 'semua' || m === 'belum diatur') return '';
+
+  // 1. Subtes UTBK eksplisit
+  if (m.includes('penalaran matematika') || /\b(utbk_pm|pm)\b/.test(m)) return 'PM';
+  if (m.includes('pengetahuan kuantitatif') || /\b(utbk_pk|pk)\b/.test(m)) return 'PK';
+  if (m.includes('literasi bahasa inggris') || /\b(utbk_lbe|lbing|lbe)\b/.test(m)) return 'LBING';
+  if (m.includes('literasi bahasa indonesia') || /\b(utbk_lbi|lbin|lbi)\b/.test(m)) return 'LBIN';
+  if (m.includes('pemahaman bacaan') || /\b(utbk_pbm|pbm)\b/.test(m)) return 'PBM';
+  if (m.includes('pemahaman umum') || /\b(utbk_ppu|ppu)\b/.test(m)) return 'PPU';
+  if (m.includes('penalaran umum') || /\b(utbk_pu|pu)\b/.test(m)) return 'PU';
+
+  // 2. IPAS (cek SEBELUM IPA & IPS!)
+  if (/\bipas\b/.test(m) || m.includes('ilmu pengetahuan alam dan sosial')) return 'IPAS';
+
+  // 3. IPS (cek sebelum kata pendek lain)
+  if (/\bips\b/.test(m) || m.includes('ilmu pengetahuan sosial')) return 'IPS';
+
+  // 4. IPA (kata utuh \bipa\b agar "persiapan" TIDAK pernah cocok!)
+  if (/\bipa\b/.test(m) || m.includes('ilmu pengetahuan alam') || /\bsains\b/.test(m) || /\bscience\b/.test(m)) {
+    return 'IPA';
+  }
+
+  // 5. Rumpun IPA & IPS SMA / spesifik
+  if (/\bfisika\b/.test(m) || /\bphysics\b/.test(m) || /\bfis\b/.test(m)) return 'FIS';
+  if (/\bkimia\b/.test(m) || /\bchemistry\b/.test(m) || /\bkim\b/.test(m)) return 'KIM';
+  if (/\bbiologi\b/.test(m) || /\bbiology\b/.test(m) || /\bbio\b/.test(m)) return 'BIO';
+  if (/\bekonomi\b/.test(m) || /\bakuntansi\b/.test(m) || /\beko\b/.test(m)) return 'EKO';
+  if (/\bgeografi\b/.test(m) || /\bgeo\b/.test(m)) return 'GEO';
+  if (/\bsosiologi\b/.test(m) || /\bsosio\b/.test(m) || /\bsos\b/.test(m)) return 'SOS';
+  if (/\bsejarah\b/.test(m) || /\bhistory\b/.test(m) || /\bsej\b/.test(m)) return 'SEJ';
+
+  // 6. Matematika
+  if (
+    m.includes('matematika tingkat lanjut') ||
+    m.includes('matematika lanjut') ||
+    m.includes('matematika minat') ||
+    m.includes('matematika peminatan') ||
+    m.includes('mtk minat') ||
+    m.includes('mtk_tl') ||
+    m.includes('mtk tl')
+  ) {
+    return 'MTK_TL';
+  }
+  if (/\bmatematika\b/.test(m) || /\bmtk\b/.test(m) || /\bmath\b/.test(m) || /\bnumerasi\b/.test(m)) {
+    return 'MTK';
+  }
+
+  // 7. Bahasa Inggris (cek sebelum Bahasa Indonesia)
+  if (
+    m.includes('bahasa inggris') ||
+    m.includes('b inggris') ||
+    /\bbinggris\b/.test(m) ||
+    /\benglish\b/.test(m) ||
+    /\bbig\b/.test(m) ||
+    /\bbing\b/.test(m)
+  ) {
+    return 'BIG';
+  }
+
+  // 8. Bahasa Indonesia
+  if (
+    m.includes('bahasa indonesia') ||
+    m.includes('b indonesia') ||
+    /\bbindo\b/.test(m) ||
+    /\bbin\b/.test(m) ||
+    /\bbind\b/.test(m) ||
+    (/\bliterasi\b/.test(m) && !/\b(numerasi|sains|matematika|inggris)\b/.test(m))
+  ) {
+    return 'BIN';
+  }
+
+  // 9. PPKn, Informatika, Agama
+  if (/\bppkn\b/.test(m) || /\bpkn\b/.test(m) || m.includes('pancasila') || m.includes('kewarganegaraan')) {
+    return 'PPKN';
+  }
+  if (/\binformatika\b/.test(m) || /\btik\b/.test(m) || /\bkomputer\b/.test(m)) {
+    return 'TIK';
+  }
+  if (/\bpai\b/.test(m) || /\bagama\b/.test(m)) {
+    return 'PAI';
+  }
+
+  // 10. Mapel kustom (Seni Budaya, PJOK, Bahasa Jawa, Antropologi, dll.) — JANGAN pernah dibuang!
+  const slug = m.replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').toUpperCase().slice(0, 24);
+  return slug ? `CUSTOM_${slug}` : '';
+}
+
+/**
+ * Menebak kode subtes/mapel Bank Soal dari nama mata pelajaran di kuis guru.
  */
 export function tebakSubtesDariMapel(namaMapel = '', jenjang = 'SMP') {
-  const m = normalisasiTeks(namaMapel);
-  if (!m) return jenjang === 'SMA' ? 'SEMUA' : 'MTK';
-
+  const kode = kenaliKodeMapelBaku(namaMapel, jenjang);
+  if (!kode) return '';
   if (jenjang === 'SMA') {
-    if (m.includes('matematika') || m.includes('mtk')) return 'PM';
-    if (m.includes('kuantitatif')) return 'PK';
-    if (m.includes('inggris') || m.includes('english')) return 'LBING';
-    if (m.includes('indonesia') || m.includes('literasi')) return 'LBIN';
-    if (m.includes('bacaan') || m.includes('menulis')) return 'PBM';
-    if (m.includes('penalaran')) return 'PU';
-    return 'SEMUA';
+    if (kode === 'MTK' && normalisasiTeks(namaMapel).includes('utbk')) return 'PM';
+  }
+  return kode;
+}
+
+/**
+ * Menyusun daftar pilihan mapel untuk Modal Cari Soal AI & Bank Soal Gemilang:
+ * - `hakTentor`: mapel yang terdaftar di akun tentor (atau mapel kuis aktif).
+ *   Mendapat akses penuh ke Bank Soal Gemilang + AI.
+ * - `lainAIOnly`: mapel Kurikulum Merdeka lain di jenjang aktif yang belum
+ *   terdaftar di akun tentor. Akses Bank Soal TETAP TERKUNCI (0 soal bank),
+ *   tetapi AI Generator Kisi-Kisi tetap bisa dipakai agar tentor tidak pernah
+ *   terblokir atau terpaksa memakai mapel lain.
+ */
+export function bangunDaftarMapelModal({
+  allowedSubjects = [],
+  subject = '',
+  allowedSchedules = [],
+  jenjang = 'SMP',
+  isAdminUser = false,
+} = {}) {
+  const katalog = KATALOG_MAPEL_MODAL_PER_JENJANG[jenjang] || KATALOG_MAPEL_MODAL_PER_JENJANG.SMP;
+  const namaByKode = new Map(katalog.map((k) => [k.kode, k.nama]));
+
+  const semuaNamaKanonik = new Map();
+  Object.values(KATALOG_MAPEL_MODAL_PER_JENJANG).forEach((arr) => {
+    arr.forEach((k) => {
+      if (!semuaNamaKanonik.has(k.kode)) semuaNamaKanonik.set(k.kode, k.nama);
+    });
+  });
+
+  if (isAdminUser) {
+    return {
+      hakTentor: katalog.map((k) => ({ ...k, punyaAksesBankSoal: true })),
+      lainAIOnly: [],
+      semuaOpsi: katalog.map((k) => ({ ...k, punyaAksesBankSoal: true })),
+      kodeHakSet: new Set(katalog.map((k) => k.kode)),
+    };
   }
 
-  if (m.includes('matematika') || m.includes('mtk') || m.includes('numerasi')) return 'MTK';
-  if (
-    m.includes('ipa') || m.includes('biologi') || m.includes('fisika') ||
-    m.includes('kimia') || m.includes('sains') || m.includes('ipas')
-  ) {
-    return jenjang === 'SD' ? 'SEMUA' : 'IPA';
-  }
-  if (m.includes('inggris') || m.includes('english') || m.includes('big')) {
-    return jenjang === 'SD' ? 'SEMUA' : 'BIG';
-  }
-  if (m.includes('indonesia') || m.includes('bindo') || m.includes('literasi')) return 'BIN';
+  // Sumber otoritatif hak mapel tentor: daftar mapel akun tentor + mapel kuis aktif.
+  // JANGAN ambil s.title dari jadwal karena teks bebas jadwal (mis. "Persiapan TKA")
+  // sering memicu deteksi mapel palsu! Hanya fallback ke s.mapelName bila kosong total.
+  const daftarUtama = [
+    ...(subject ? [subject] : []),
+    ...(Array.isArray(allowedSubjects) ? allowedSubjects : []),
+  ].filter((x) => String(x || '').trim() && String(x || '').trim().toLowerCase() !== 'umum');
 
-  return 'SEMUA';
+  const sumberOtoritatif =
+    daftarUtama.length > 0
+      ? daftarUtama
+      : (Array.isArray(allowedSchedules) ? allowedSchedules.map((s) => s?.mapelName).filter(Boolean) : []);
+
+  const hakMap = new Map();
+  const tambahHak = (kode, labelAsli) => {
+    if (!kode) return;
+    if (!hakMap.has(kode)) {
+      const label =
+        namaByKode.get(kode) ||
+        (labelAsli && String(labelAsli).trim()) ||
+        semuaNamaKanonik.get(kode) ||
+        kode;
+      hakMap.set(kode, { kode, nama: label, punyaAksesBankSoal: true });
+    }
+  };
+
+  sumberOtoritatif.forEach((raw) => {
+    const kode = kenaliKodeMapelBaku(raw, jenjang);
+    if (!kode) return;
+    tambahHak(kode, raw);
+
+    // Ekspansi rumpun sah pada jenjang terkait (tetap khusus rumpun tentor sendiri!)
+    if (jenjang === 'SD' && (kode === 'IPA' || kode === 'IPS')) {
+      tambahHak('IPAS', 'IPAS — Ilmu Pengetahuan Alam & Sosial (SD)');
+    }
+    if (jenjang === 'SD' && kode === 'IPAS') {
+      tambahHak('IPA', 'Ilmu Pengetahuan Alam / IPA (SD)');
+      tambahHak('IPS', 'Ilmu Pengetahuan Sosial / IPS (SD)');
+    }
+    if (jenjang === 'SMP' && (kode === 'FIS' || kode === 'BIO' || kode === 'KIM' || kode === 'IPAS')) {
+      tambahHak('IPA', namaByKode.get('IPA'));
+    }
+    if (jenjang === 'SMP' && (kode === 'EKO' || kode === 'GEO' || kode === 'SOS' || kode === 'SEJ' || kode === 'IPAS')) {
+      tambahHak('IPS', namaByKode.get('IPS'));
+    }
+    if (jenjang === 'SMA') {
+      if (kode === 'MTK' || kode === 'MTK_TL') {
+        tambahHak('PM', namaByKode.get('PM'));
+        tambahHak('PK', namaByKode.get('PK'));
+      }
+      if (kode === 'BIN') {
+        tambahHak('LBIN', namaByKode.get('LBIN'));
+        tambahHak('PBM', namaByKode.get('PBM'));
+        tambahHak('PPU', namaByKode.get('PPU'));
+      }
+      if (kode === 'BIG') {
+        tambahHak('LBING', namaByKode.get('LBING'));
+      }
+      if (kode === 'IPA') {
+        tambahHak('FIS', namaByKode.get('FIS'));
+        tambahHak('KIM', namaByKode.get('KIM'));
+        tambahHak('BIO', namaByKode.get('BIO'));
+      }
+      if (kode === 'IPS') {
+        tambahHak('EKO', namaByKode.get('EKO'));
+        tambahHak('GEO', namaByKode.get('GEO'));
+        tambahHak('SOS', namaByKode.get('SOS'));
+        tambahHak('SEJ', namaByKode.get('SEJ'));
+      }
+    }
+  });
+
+  const hakTentor = [...hakMap.values()];
+  const kodeHakSet = new Set(hakTentor.map((h) => h.kode));
+  const lainAIOnly = katalog
+    .filter((k) => !kodeHakSet.has(k.kode))
+    .map((k) => ({ ...k, punyaAksesBankSoal: false }));
+
+  return {
+    hakTentor,
+    lainAIOnly,
+    semuaOpsi: [...hakTentor, ...lainAIOnly],
+    kodeHakSet,
+  };
 }
 
 function escapeRegex(str) {

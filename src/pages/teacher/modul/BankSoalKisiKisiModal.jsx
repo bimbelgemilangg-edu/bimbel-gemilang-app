@@ -28,18 +28,19 @@ import {
 } from 'lucide-react';
 import { db } from '../../../firebase';
 import {
-  DAFTAR_SUBTES_LATIHAN,
-  DAFTAR_SUBTES_LATIHAN_SMP,
-  DAFTAR_SUBTES_LATIHAN_SD,
   susunBankSoalLatihanSmp,
   susunBankSoalLatihanSd,
   susunBankSoalLatihanUtbk,
+  normalisasiButir,
+  isButirLayakTampil,
 } from '../../../data/ambisLatihanBankSoal';
 import {
   susunSoalDariKisiKisi,
   pilihKandidatUntukAI,
   konversiBankSoalKeItemKuis,
   tebakSubtesDariMapel,
+  kenaliKodeMapelBaku,
+  bangunDaftarMapelModal,
   deduplikasiBankSoal,
   buatSidikJariSoal,
 } from '../../../utils/pencocokKisiKisiBankSoal';
@@ -49,9 +50,21 @@ let _cacheFirestoreBankSoal = null;
 
 const CONTOH_HARIAN = {
   MTK: 'Teorema Pythagoras dan bangun ruang sisi datar',
+  MTK_TL: 'Polinomial, teorema sisa, dan matriks transformasi',
   IPA: 'Sistem pernapasan dan pencernaan manusia',
+  IPAS: 'Siklus air, fotosintesis, dan kegiatan ekonomi masyarakat',
+  IPS: 'Interaksi sosial, lembaga sosial, dan mobilitas sosial',
   BIN: 'Teks berita, ide pokok paragraf, dan kalimat efektif',
   BIG: 'Narrative text (fable / imaginative story) dan moral value',
+  FIS: 'Hukum Newton tentang gerak, usaha, dan energi mekanik',
+  KIM: 'Stoikiometri reaksi, konsep mol, dan ikatan kimia',
+  BIO: 'Pembelahan sel (mitosis & meiosis) serta pewarisan sifat Mendel',
+  EKO: 'Permintaan, penawaran, elastisitas, dan keseimbangan pasar',
+  GEO: 'Dinamika litosfer, atmosfer, dan mitigasi bencana alam',
+  SOS: 'Struktur sosial, stratifikasi, dan konflik sosial di masyarakat',
+  SEJ: 'Pergerakan nasional Indonesia dan proklamasi kemerdekaan',
+  PPKN: 'Kedudukan Pancasila, UUD 1945, dan norma dalam kehidupan bermasyarakat',
+  TIK: 'Berpikir komputasional, algoritma dasar, dan keamanan digital',
 };
 
 const CONTOH_TABEL_KISI = {
@@ -67,6 +80,17 @@ const CONTOH_TABEL_KISI = {
     { teks: 'Sistem pencernaan & pernapasan manusia', jumlah: 3 },
     { teks: 'Rangkaian listrik & hukum Ohm', jumlah: 2 },
   ],
+  IPAS: [
+    { teks: 'Bagian tubuh tumbuhan, fotosintesis & rantai makanan', jumlah: 3 },
+    { teks: 'Perubahan wujud zat, gaya & energi di sekitar kita', jumlah: 3 },
+    { teks: 'Keragaman budaya, bentang alam & kegiatan ekonomi Indonesia', jumlah: 4 },
+  ],
+  IPS: [
+    { teks: 'Kondisi geografis Indonesia, peta & keragaman alam', jumlah: 3 },
+    { teks: 'Interaksi sosial, sosialisasi & lembaga sosial', jumlah: 3 },
+    { teks: 'Kegiatan ekonomi (produksi, distribusi, konsumsi) & permintaan-penawaran', jumlah: 2 },
+    { teks: 'Pergerakan nasional & dinamika perubahan sosial budaya', jumlah: 2 },
+  ],
   BIN: [
     { teks: 'Ide pokok & simpulan paragraf', jumlah: 3 },
     { teks: 'Struktur teks berita & prosedur', jumlah: 3 },
@@ -77,6 +101,41 @@ const CONTOH_TABEL_KISI = {
     { teks: 'Simple past tense', jumlah: 3 },
     { teks: 'Teks recount (pengalaman lampau)', jumlah: 3 },
     { teks: 'Teks imajinatif / narrative (fabel / cerita)', jumlah: 4 },
+  ],
+  FIS: [
+    { teks: 'Besaran, satuan & pengukuran (jangka sorong/mikrometer)', jumlah: 3 },
+    { teks: 'Kinematika gerak lurus (GLB & GLBB) dan grafik v-t', jumlah: 3 },
+    { teks: 'Hukum Newton, gaya gesek, usaha & energi', jumlah: 4 },
+  ],
+  KIM: [
+    { teks: 'Struktur atom, konfigurasi elektron & sistem periodik unsur', jumlah: 3 },
+    { teks: 'Ikatan kimia (ion, kovalen) & bentuk molekul', jumlah: 3 },
+    { teks: 'Tata nama senyawa & stoikiometri (konsep mol)', jumlah: 4 },
+  ],
+  BIO: [
+    { teks: 'Struktur & fungsi organel sel serta transpor membran', jumlah: 3 },
+    { teks: 'Metabolisme (enzim, respirasi seluler & fotosintesis)', jumlah: 3 },
+    { teks: 'Genetika, hukum Mendel & pola pewarisan sifat', jumlah: 4 },
+  ],
+  EKO: [
+    { teks: 'Konsep dasar ilmu ekonomi, kelangkaan & biaya peluang', jumlah: 3 },
+    { teks: 'Permintaan, penawaran & keseimbangan harga pasar', jumlah: 3 },
+    { teks: 'Pendapatan nasional, inflasi & kebijakan moneter/fiskal', jumlah: 4 },
+  ],
+  GEO: [
+    { teks: 'Konsep dasar geografi, peta & penginderaan jauh', jumlah: 3 },
+    { teks: 'Dinamika litosfer, atmosfer & hidrosfer', jumlah: 3 },
+    { teks: 'Persebaran flora-fauna & mitigasi bencana alam', jumlah: 4 },
+  ],
+  SOS: [
+    { teks: 'Interaksi sosial, nilai, norma & lembaga sosial', jumlah: 3 },
+    { teks: 'Stratifikasi, diferensiasi & mobilitas sosial', jumlah: 3 },
+    { teks: 'Konflik sosial, integrasi & perubahan sosial', jumlah: 4 },
+  ],
+  SEJ: [
+    { teks: 'Konsep berpikir sejarah & masa praaksara Indonesia', jumlah: 3 },
+    { teks: 'Kerajaan Hindu-Buddha, Islam & kolonialisme di Nusantara', jumlah: 3 },
+    { teks: 'Pergerakan nasional, proklamasi & demokrasi Indonesia', jumlah: 4 },
   ],
 };
 
@@ -97,40 +156,43 @@ function ekstrakJenjangDariTeks(teks = '') {
   return res;
 }
 
-function ekstrakKodeSubtesDiizinkan(daftarNamaMapel = [], jenjang = 'SMP') {
-  const allowed = new Set();
-  daftarNamaMapel.forEach((raw) => {
-    const u = String(raw || '').toLowerCase();
-    if (!u) return;
-    if (jenjang === 'SMA') {
-      const k = tebakSubtesDariMapel(raw, 'SMA');
-      if (k && k !== 'SEMUA') allowed.add(k);
-      if (u.includes('matematika') || u.includes('mtk')) {
-        allowed.add('PM');
-        allowed.add('PK');
-      }
-      if (u.includes('indonesia')) {
-        allowed.add('LBIN');
-        allowed.add('PBM');
-        allowed.add('PPU');
-      }
-      if (u.includes('inggris') || u.includes('english')) allowed.add('LBING');
-      return;
-    }
+function deteksiJenjangDokumenBank(doc = {}) {
+  const sj = String(doc.jenjang || '').toUpperCase();
+  if (sj.includes('SMA') || sj.includes('SMK') || sj.includes('UTBK') || sj.includes('SNBT')) return 'SMA';
+  if (sj.includes('SMP') || sj.includes('MTS')) return 'SMP';
+  if (sj.includes('SD') || sj.includes('MI')) return 'SD';
+  const sk = String(doc.kelas || doc.kelasSekolah || doc.tingkatKelas || '').trim();
+  const num = Number((sk.match(/\d+/) || [])[0]);
+  if (num >= 10 && num <= 12) return 'SMA';
+  if (num >= 7 && num <= 9) return 'SMP';
+  if (num >= 1 && num <= 6) return 'SD';
+  return '';
+}
 
-    if (u.includes('matematika') || u.includes('mtk') || u.includes('numerasi')) allowed.add('MTK');
-    if (u.includes('indonesia') || u.includes('bindo') || /\bbin\b/.test(u) || u.includes('literasi')) allowed.add('BIN');
-    if (
-      jenjang === 'SMP' &&
-      (u.includes('ipa') || u.includes('ipas') || u.includes('biologi') || u.includes('fisika') || u.includes('kimia') || u.includes('sains'))
-    ) {
-      allowed.add('IPA');
+function ambilBankSoalFirestoreUntukMapel(firestoreSoal = [], jenjang = 'SMP', kodeHakSet = new Set(), isAdminUser = false) {
+  if (!Array.isArray(firestoreSoal) || firestoreSoal.length === 0) return [];
+  const hasil = [];
+  let idx = 1;
+  for (const s of firestoreSoal) {
+    if (!s || String(s.id || '').toUpperCase().includes('SD-JALU')) continue;
+    const jDoc = deteksiJenjangDokumenBank(s);
+    if (jDoc && jDoc !== jenjang) continue;
+    const rawMapel = s.mataPelajaran || s.mapel || s.subtes || s.subtesKode || '';
+    const kode = kenaliKodeMapelBaku(rawMapel, jenjang);
+    if (!kode) continue;
+    if (!isAdminUser && !kodeHakSet.has(kode)) continue;
+    const butir = normalisasiButir(
+      { ...s, subtesKode: kode, jenjang: jDoc || jenjang },
+      kode,
+      s.namaBab || s.bab || s.materi || rawMapel || kode,
+      idx++
+    );
+    if (butir && isButirLayakTampil(butir)) {
+      butir.subtesKode = kode;
+      hasil.push(butir);
     }
-    if (jenjang === 'SMP' && (u.includes('inggris') || u.includes('english') || /\bbig\b/.test(u))) {
-      allowed.add('BIG');
-    }
-  });
-  return allowed;
+  }
+  return hasil;
 }
 
 const BankSoalKisiKisiModal = ({
@@ -147,77 +209,93 @@ const BankSoalKisiKisiModal = ({
     localStorage.getItem('isLoggedIn') === 'true' ||
     localStorage.getItem('isOwnerLoggedIn') === 'true';
 
-  // 🔒 HAK JENJANG TENTOR (hanya jenjang yang benar-benar diampu tentor dari mapel & jadwal admin)
-  const allowedJenjangList = useMemo(() => {
-    if (isAdminUser) return ['SMP', 'SD', 'SMA'];
-    const setJ = new Set();
-    const sumber = [
-      subject,
-      targetJenjang,
-      ...(Array.isArray(allowedSubjects) ? allowedSubjects : []),
-      ...(Array.isArray(allowedSchedules)
-        ? allowedSchedules.flatMap((s) => [s.level, s.title, s.mapelName])
-        : []),
-    ];
-    sumber.forEach((t) => {
-      ekstrakJenjangDariTeks(t).forEach((j) => setJ.add(j));
-    });
-    const list = ['SMP', 'SD', 'SMA'].filter((j) => setJ.has(j));
-    return list.length > 0 ? list : ['SMP'];
-  }, [isAdminUser, subject, targetJenjang, allowedSubjects, allowedSchedules]);
+  // Daftar jenjang yang bisa dipilih: semua jenjang tersedia agar tentor SD/SMP/SMA
+  // tidak pernah terkunci di jenjang yang salah saat menyusun kisi-kisi dengan AI.
+  const allowedJenjangList = ['SD', 'SMP', 'SMA'];
 
   const jenjangAwal = useMemo(() => {
-    const dariTarget = ekstrakJenjangDariTeks(`${subject} ${targetJenjang}`)[0];
-    if (dariTarget && allowedJenjangList.includes(dariTarget)) return dariTarget;
-    return allowedJenjangList[0] || 'SMP';
-  }, [subject, targetJenjang, allowedJenjangList]);
+    // 1. Cek jenjang eksplisit dari target kelas atau nama mapel kuis saat ini
+    const dariTarget = ekstrakJenjangDariTeks(`${targetJenjang} ${subject}`)[0];
+    if (dariTarget) return dariTarget;
+
+    // 2. Tebak jenjang baku Kurikulum Merdeka dari kode mapel aktif
+    const kodeAktif = kenaliKodeMapelBaku(subject || allowedSubjects[0] || '', 'SMP');
+    if (kodeAktif === 'IPAS') return 'SD';
+    if (['FIS', 'KIM', 'BIO', 'EKO', 'GEO', 'SOS', 'SEJ', 'MTK_TL', 'PU', 'PPU', 'PBM', 'PK', 'LBIN', 'LBING', 'PM'].includes(kodeAktif)) {
+      return 'SMA';
+    }
+
+    // 3. Cek dari jadwal mengajar guru (kolom level/kelas)
+    if (Array.isArray(allowedSchedules)) {
+      for (const sc of allowedSchedules) {
+        const j = ekstrakJenjangDariTeks(`${sc?.level || ''} ${sc?.kelas || ''}`)[0];
+        if (j) return j;
+      }
+    }
+    return 'SMP';
+  }, [subject, targetJenjang, allowedSubjects, allowedSchedules]);
 
   const [activeTab, setActiveTab] = useState('kisi'); // 'kisi' | 'jelajah'
   const [jenjang, setJenjang] = useState(jenjangAwal);
 
-  // 🔒 HAK MAPEL TENTOR PADA JENJANG AKTIF
-  const daftarSubtesDiizinkan = useMemo(() => {
-    const masterSubtes =
-      jenjang === 'SD'
-        ? DAFTAR_SUBTES_LATIHAN_SD
-        : jenjang === 'SMA'
-          ? DAFTAR_SUBTES_LATIHAN
-          : DAFTAR_SUBTES_LATIHAN_SMP;
-
-    if (isAdminUser) return masterSubtes;
-
-    const sumberMapel = [
-      ...(Array.isArray(allowedSubjects) ? allowedSubjects : []),
-      ...(subject ? [subject] : []),
-      ...(Array.isArray(allowedSchedules)
-        ? allowedSchedules.flatMap((s) => [s.mapelName, s.title])
-        : []),
-    ];
-    const allowedCodes = ekstrakKodeSubtesDiizinkan(sumberMapel, jenjang);
-    return masterSubtes.filter((st) => allowedCodes.has(st.kode));
-  }, [isAdminUser, jenjang, allowedSubjects, allowedSchedules, subject]);
+  // Susun pilihan mapel yang akurat:
+  // - hakTentor: mapel terdaftar di akun tentor / mapel kuis aktif (akses Bank Soal + AI)
+  // - lainAIOnly: mapel Kurikulum Merdeka lain di jenjang ini (Bank Soal terkunci, AI Generator tetap terbuka)
+  const {
+    hakTentor: daftarMapelHakTentor,
+    lainAIOnly: daftarMapelLainAI,
+    semuaOpsi: semuaOpsiMapel,
+    kodeHakSet,
+  } = useMemo(
+    () =>
+      bangunDaftarMapelModal({
+        allowedSubjects,
+        subject,
+        allowedSchedules,
+        jenjang,
+        isAdminUser,
+      }),
+    [allowedSubjects, subject, allowedSchedules, jenjang, isAdminUser]
+  );
 
   const [subtesKode, setSubtesKode] = useState(() => {
     const tebak = tebakSubtesDariMapel(subject, jenjangAwal);
-    return tebak && tebak !== 'SEMUA' ? tebak : '';
+    if (tebak) return tebak;
+    const awal = bangunDaftarMapelModal({
+      allowedSubjects,
+      subject,
+      allowedSchedules,
+      jenjang: jenjangAwal,
+      isAdminUser,
+    });
+    return awal.hakTentor[0]?.kode || awal.semuaOpsi[0]?.kode || 'MTK';
   });
 
-  // Pastikan subtesKode selalu valid & terkunci di dalam daftarSubtesDiizinkan
+  // Pastikan subtesKode selalu valid di dalam semuaOpsiMapel saat jenjang berubah
   useEffect(() => {
-    if (isAdminUser) {
-      if (!subtesKode) setSubtesKode(daftarSubtesDiizinkan[0]?.kode || 'SEMUA');
-      return;
+    if (isAdminUser && subtesKode === 'SEMUA') return;
+    if (semuaOpsiMapel.some((o) => o.kode === subtesKode)) return;
+    const tebak = tebakSubtesDariMapel(subject, jenjang);
+    const cocok = semuaOpsiMapel.find((o) => o.kode === tebak);
+    if (cocok) {
+      setSubtesKode(cocok.kode);
+    } else if (daftarMapelHakTentor.length > 0) {
+      setSubtesKode(daftarMapelHakTentor[0].kode);
+    } else if (semuaOpsiMapel.length > 0) {
+      setSubtesKode(semuaOpsiMapel[0].kode);
     }
-    if (daftarSubtesDiizinkan.length === 0) {
-      setSubtesKode('');
-      return;
-    }
-    if (!daftarSubtesDiizinkan.some((st) => st.kode === subtesKode)) {
-      const tebak = tebakSubtesDariMapel(subject, jenjang);
-      const cocok = daftarSubtesDiizinkan.find((st) => st.kode === tebak);
-      setSubtesKode(cocok ? cocok.kode : daftarSubtesDiizinkan[0].kode);
-    }
-  }, [isAdminUser, daftarSubtesDiizinkan, subtesKode, subject, jenjang]);
+  }, [isAdminUser, semuaOpsiMapel, daftarMapelHakTentor, subtesKode, subject, jenjang]);
+
+  const opsiMapelAktif = useMemo(
+    () => semuaOpsiMapel.find((o) => o.kode === subtesKode) || null,
+    [semuaOpsiMapel, subtesKode]
+  );
+
+  const namaMapelAktif =
+    opsiMapelAktif?.nama ||
+    (subtesKode === 'SEMUA' ? 'Semua Mapel' : subject || subtesKode || 'Mapel Pilihan');
+
+  const punyaAksesBankSoalAktif = isAdminUser || Boolean(opsiMapelAktif?.punyaAksesBankSoal);
 
   // Data Firestore tambahan (opsional, digabung dengan bank master lokal)
   const [firestoreSoal, setFirestoreSoal] = useState(_cacheFirestoreBankSoal || []);
@@ -282,21 +360,39 @@ const BankSoalKisiKisiModal = ({
     setSelectedKisiIds(new Set());
   };
 
-  // 🔒 Bank soal HANYA untuk jenjang & mapel yang menjadi hak tentor + DEDUPLIKASI KONTEN (0 soal kembar)
+  // 🔒 Bank soal HANYA untuk mapel yang menjadi hak akun tentor (termasuk Firestore non-TKA
+  // seperti IPS, IPA non-TKA, IPAS, Fisika, Kimia, Biologi, Ekonomi, Geografi, Sosiologi, Sejarah)
+  // + DEDUPLIKASI KONTEN (0 soal kembar). Kerahasiaan tetap terjaga 100%!
   const bankSoalHakTentor = useMemo(() => {
-    const semuaJenjang =
+    const semuaJenjangMaster =
       jenjang === 'SD'
         ? susunBankSoalLatihanSd(firestoreSoal)
         : jenjang === 'SMA'
           ? susunBankSoalLatihanUtbk(firestoreSoal)
           : susunBankSoalLatihanSmp(firestoreSoal);
 
-    const tersaring = isAdminUser
-      ? semuaJenjang
-      : semuaJenjang.filter((s) => new Set(daftarSubtesDiizinkan.map((d) => d.kode)).has(s.subtesKode));
+    const tersaringMaster = isAdminUser
+      ? semuaJenjangMaster
+      : semuaJenjangMaster.filter((s) => kodeHakSet.has(s.subtesKode));
 
-    return deduplikasiBankSoal(tersaring);
-  }, [jenjang, firestoreSoal, isAdminUser, daftarSubtesDiizinkan]);
+    // Sertakan juga soal Firestore mapel reguler (IPS, IPAS, Fisika, Kimia, Biologi, Ekonomi, dll.)
+    const tambahanFirestore = ambilBankSoalFirestoreUntukMapel(firestoreSoal, jenjang, kodeHakSet, isAdminUser);
+
+    return deduplikasiBankSoal([...tersaringMaster, ...tambahanFirestore]);
+  }, [jenjang, firestoreSoal, isAdminUser, kodeHakSet]);
+
+  // Bank soal yang boleh dipakai untuk mapel yang SEDANG DIPILIH di dropdown:
+  // bila tentor memilih mapel di luar hak akunnya (Mode AI-only), array ini WAJIB kosong []
+  // agar Bank Soal mapel tentor lain tidak pernah terbaca/bocor!
+  const bankSoalMapelAktif = useMemo(() => {
+    if (!punyaAksesBankSoalAktif) return [];
+    if (subtesKode === 'SEMUA') return bankSoalHakTentor;
+    return bankSoalHakTentor.filter((s) => {
+      if (s.subtesKode === subtesKode) return true;
+      if (jenjang === 'SD' && subtesKode === 'IPAS' && (s.subtesKode === 'IPA' || s.subtesKode === 'IPS')) return true;
+      return false;
+    });
+  }, [punyaAksesBankSoalAktif, bankSoalHakTentor, subtesKode, jenjang]);
 
   const existingIdSet = useMemo(() => new Set(existingBankSoalIds.map(String)), [existingBankSoalIds]);
   const existingFpList = useMemo(
@@ -308,19 +404,17 @@ const BankSoalKisiKisiModal = ({
   // Daftar Bab unik untuk Tab Jelajah (khusus mapel aktif)
   const daftarBab = useMemo(() => {
     const setBab = new Set();
-    bankSoalHakTentor.forEach((s) => {
-      if (subtesKode && subtesKode !== 'SEMUA' && s.subtesKode !== subtesKode) return;
+    bankSoalMapelAktif.forEach((s) => {
       if (s.namaBab) setBab.add(s.namaBab);
     });
     return [...setBab];
-  }, [bankSoalHakTentor, subtesKode]);
+  }, [bankSoalMapelAktif]);
 
   // Filter daftar soal untuk Tab Jelajah
   const daftarJelajah = useMemo(() => {
-    if (!isAdminUser && !subtesKode) return [];
+    if (!punyaAksesBankSoalAktif) return [];
     const q = searchQuery.trim().toLowerCase();
-    return bankSoalHakTentor.filter((s) => {
-      if (subtesKode && subtesKode !== 'SEMUA' && s.subtesKode !== subtesKode) return false;
+    return bankSoalMapelAktif.filter((s) => {
       if (filterBab !== 'SEMUA' && s.namaBab !== filterBab) return false;
       if (hanyaBergambar && (!Array.isArray(s.gambarUrls) || s.gambarUrls.length === 0)) return false;
       if (q) {
@@ -329,7 +423,7 @@ const BankSoalKisiKisiModal = ({
       }
       return true;
     });
-  }, [bankSoalHakTentor, isAdminUser, subtesKode, filterBab, hanyaBergambar, searchQuery]);
+  }, [bankSoalMapelAktif, punyaAksesBankSoalAktif, filterBab, hanyaBergambar, searchQuery]);
 
   // Helper kelola baris tabel Kisi-Kisi
   const updateBarisKisi = (id, field, val) => {
@@ -416,9 +510,6 @@ const BankSoalKisiKisiModal = ({
   const handleLengkapiKekuranganManual = async () => {
     if (!hasilSusun || generatingGapAI || curatingAI) return;
     const daftarPoin = hasilSusun.poinKisi || [];
-    const namaMapelAktif =
-      daftarSubtesDiizinkan.find((s) => s.kode === subtesKode)?.nama ||
-      (subtesKode === 'SEMUA' ? 'Semua Mapel' : subtesKode);
 
     const { tambahan, modelGen, genError } = await jalankanBuatSoalKekurangan(
       daftarPoin,
@@ -472,21 +563,25 @@ const BankSoalKisiKisiModal = ({
     const teksGabungan = daftarPoinInput.map((p) => `${p.nomor}. ${p.teks}`).join('\n');
     const targetTotalAktif = aiMode === 'harian' ? jumlahTarget : totalTargetTabel;
 
-    const { kandidatMap, kandidatPayload } = pilihKandidatUntukAI({
-      kisiKisiTeks: teksGabungan,
-      bankSoal: bankSoalHakTentor,
-      subtesKode,
-      maxKandidat: 100,
-      idSudahAda: existingBankSoalIds,
-      existingFingerprints: existingFpList,
-    });
-
-    const namaMapelAktif =
-      daftarSubtesDiizinkan.find((s) => s.kode === subtesKode)?.nama ||
-      (subtesKode === 'SEMUA' ? 'Semua Mapel' : subtesKode);
+    const { kandidatMap, kandidatPayload } =
+      bankSoalMapelAktif.length > 0
+        ? pilihKandidatUntukAI({
+            kisiKisiTeks: teksGabungan,
+            bankSoal: bankSoalMapelAktif,
+            subtesKode: 'SEMUA',
+            maxKandidat: 100,
+            idSudahAda: existingBankSoalIds,
+            existingFingerprints: existingFpList,
+          })
+        : { kandidatMap: new Map(), kandidatPayload: [] };
 
     let hasilDariBank = [];
-    let statusAwal = { mode: 'ai', model: null, totalDibaca: kandidatPayload.length, catatan: [] };
+    let statusAwal = {
+      mode: kandidatPayload.length === 0 ? 'ai_only' : 'ai',
+      model: null,
+      totalDibaca: kandidatPayload.length,
+      catatan: [],
+    };
 
     if (kandidatPayload.length > 0) {
       try {
@@ -543,8 +638,8 @@ const BankSoalKisiKisiModal = ({
         const res = susunSoalDariKisiKisi({
           kisiKisiTeks: teksGabungan,
           poinKisiTerstruktur: daftarPoinInput,
-          bankSoal: bankSoalHakTentor,
-          subtesKode,
+          bankSoal: bankSoalMapelAktif,
+          subtesKode: 'SEMUA',
           jumlahTarget: targetTotalAktif,
           prioritasVisual,
           idSudahAda: existingBankSoalIds,
@@ -557,13 +652,13 @@ const BankSoalKisiKisiModal = ({
 
     setCuratingAI(false);
 
-    // Jika toggle otomatis aktif & ada indikator yang stok Bank Soalnya kurang/kosong,
-    // langsung minta AI membuatkan soal barunya agar 100% indikator terpenuhi!
+    // Jika Bank Soal kosong (mis. IPS/IPAS/mapel tanpa stok) ATAU toggle otomatis aktif &
+    // ada indikator yang stok Bank Soalnya kurang, langsung minta AI membuatkan soal barunya!
     let tambahanAI = [];
     let modelGen = null;
     let genError = null;
     const kekurangan = hitungKekuranganIndikator(daftarPoinInput, hasilDariBank);
-    if (autoBuatSoalAI && kekurangan.length > 0) {
+    if ((autoBuatSoalAI || kandidatPayload.length === 0) && kekurangan.length > 0) {
       const resGen = await jalankanBuatSoalKekurangan(daftarPoinInput, hasilDariBank, namaMapelAktif);
       tambahanAI = resGen.tambahan;
       modelGen = resGen.modelGen;
@@ -805,7 +900,16 @@ const BankSoalKisiKisiModal = ({
                   </div>
                 ) : (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 6, marginBottom: 8 }}>
-                    {(soal.opsiJawaban || []).map((o) => (
+                    {(
+                      Array.isArray(soal.opsiJawaban) && soal.opsiJawaban.length > 0
+                        ? soal.opsiJawaban
+                        : Array.isArray(soal.opsi)
+                          ? soal.opsi.map((o, oi) => ({
+                              key: o?.label || o?.key || ['A', 'B', 'C', 'D', 'E'][oi] || 'A',
+                              teks: o?.text || o?.teks || (typeof o === 'string' ? o : ''),
+                            }))
+                          : []
+                    ).map((o) => (
                       <div key={o.key} style={{ background: '#f8fafc', padding: '6px 10px', borderRadius: 6 }}>
                         <strong>{o.key}.</strong> {o.teks}
                       </div>
@@ -813,7 +917,9 @@ const BankSoalKisiKisiModal = ({
                   </div>
                 )}
                 <div style={{ background: '#ecfdf5', color: '#065f46', padding: '8px 10px', borderRadius: 8 }}>
-                  <strong>Kunci: {soal.kunciTeks}</strong>
+                  <strong>
+                    Kunci: {soal.kunciTeks || (Array.isArray(soal.kunci) ? soal.kunci.join(', ') : String(soal.kunci || '-'))}
+                  </strong>
                   {soal.pembahasan && (
                     <div style={{ marginTop: 4, color: '#047857', whiteSpace: 'pre-line' }}>
                       {soal.pembahasan}
@@ -855,10 +961,14 @@ const BankSoalKisiKisiModal = ({
               Cari Soal AI & Bank Soal Gemilang
             </h2>
             <p style={{ margin: '3px 0 0', fontSize: 12.5, color: '#64748b', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Lock size={12} color="#64748b" />
+              {punyaAksesBankSoalAktif ? <Lock size={12} color="#64748b" /> : <Sparkles size={12} color="#4f46e5" />}
               {loadingFs
                 ? 'Menyiapkan Bank Soal sesuai mapel Anda...'
-                : `${bankSoalHakTentor.length} soal tersedia khusus mapel & jenjang Anda (${jenjang}).`}
+                : !punyaAksesBankSoalAktif
+                  ? `Mode Buat Soal AI untuk ${namaMapelAktif} (${jenjang}) · Bank Soal mapel lain tetap terkunci.`
+                  : bankSoalMapelAktif.length > 0
+                    ? `${bankSoalMapelAktif.length} soal Bank Soal tersedia untuk ${namaMapelAktif} (${jenjang}) + AI Pembuat Soal.`
+                    : `Stok Bank Soal ${namaMapelAktif} (${jenjang}) belum ada — AI siap langsung membuatkan soal baru sesuai kisi-kisi Anda.`}
             </p>
           </div>
           <button
@@ -912,11 +1022,9 @@ const BankSoalKisiKisiModal = ({
             <select
               value={jenjang}
               onChange={(e) => handleGantiJenjang(e.target.value)}
-              disabled={allowedJenjangList.length <= 1}
               style={{
                 padding: '7px 10px', borderRadius: 8, border: '1px solid #cbd5e1',
-                background: allowedJenjangList.length <= 1 ? '#f1f5f9' : '#fff',
-                fontSize: 12.5, fontWeight: 600, color: '#1e293b',
+                background: '#fff', fontSize: 12.5, fontWeight: 600, color: '#1e293b', cursor: 'pointer',
               }}
             >
               {allowedJenjangList.map((j) => (
@@ -932,23 +1040,44 @@ const BankSoalKisiKisiModal = ({
                 setSubtesKode(e.target.value);
                 setFilterBab('SEMUA');
                 setHasilSusun(null);
+                setAiStatusInfo(null);
               }}
-              disabled={!isAdminUser && daftarSubtesDiizinkan.length <= 1}
               style={{
                 padding: '7px 10px', borderRadius: 8, border: '1px solid #cbd5e1',
-                background: (!isAdminUser && daftarSubtesDiizinkan.length <= 1) ? '#f1f5f9' : '#fff',
-                fontSize: 12.5, fontWeight: 600, color: '#1e293b',
+                background: '#fff', fontSize: 12.5, fontWeight: 600, color: '#1e293b',
+                cursor: 'pointer', maxWidth: 290,
               }}
             >
-              {isAdminUser && <option value="SEMUA">Semua Mapel (Admin)</option>}
-              {daftarSubtesDiizinkan.length === 0 ? (
-                <option value="">Belum ada bank soal untuk mapel Anda di jenjang {jenjang}</option>
+              {isAdminUser ? (
+                <>
+                  <option value="SEMUA">Semua Mapel (Admin)</option>
+                  {semuaOpsiMapel.map((st) => (
+                    <option key={st.kode} value={st.kode}>
+                      {st.nama}
+                    </option>
+                  ))}
+                </>
               ) : (
-                daftarSubtesDiizinkan.map((st) => (
-                  <option key={st.kode} value={st.kode}>
-                    {st.nama}
-                  </option>
-                ))
+                <>
+                  {daftarMapelHakTentor.length > 0 && (
+                    <optgroup label="Mapel Akun Anda (Bank Soal + AI)">
+                      {daftarMapelHakTentor.map((st) => (
+                        <option key={st.kode} value={st.kode}>
+                          {st.nama}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {daftarMapelLainAI.length > 0 && (
+                    <optgroup label="Mapel Lain — Khusus Buat Soal Baru dengan AI">
+                      {daftarMapelLainAI.map((st) => (
+                        <option key={st.kode} value={st.kode}>
+                          {st.nama} (AI)
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </>
               )}
             </select>
           </div>
@@ -956,22 +1085,31 @@ const BankSoalKisiKisiModal = ({
 
         {/* Body */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '18px 22px' }}>
-          {!isAdminUser && daftarSubtesDiizinkan.length === 0 ? (
-            <div style={{
-              padding: 28, textAlign: 'center', borderRadius: 14,
-              border: '1px dashed #cbd5e1', background: '#f8fafc', color: '#475569', fontSize: 13.5,
-            }}>
-              <AlertCircle size={26} style={{ marginBottom: 8, color: '#f59e0b' }} />
-              <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>
-                Belum ada Bank Soal untuk mapel Anda pada jenjang {jenjang}
-              </div>
-              <div style={{ fontSize: 12.5 }}>
-                Akses Bank Soal dikunci hanya untuk mapel yang didaftarkan admin pada akun Anda.
-                {allowedJenjangList.length > 1 ? ' Coba ganti pilihan Jenjang di kanan atas.' : ''}
-              </div>
-            </div>
-          ) : activeTab === 'kisi' ? (
+          {activeTab === 'kisi' ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {bankSoalMapelAktif.length === 0 && !loadingFs && (
+                <div style={{
+                  padding: '10px 14px', borderRadius: 11,
+                  background: '#eef2ff', border: '1px solid #c7d2fe',
+                  color: '#3730a3', fontSize: 12.5, lineHeight: 1.5,
+                  display: 'flex', alignItems: 'flex-start', gap: 8,
+                }}>
+                  <Sparkles size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <div>
+                    {!punyaAksesBankSoalAktif ? (
+                      <>
+                        <strong>Mode Buat Soal Baru dengan AI ({namaMapelAktif} · {jenjang}):</strong>{' '}
+                        Mapel ini belum terdaftar pada akun Anda sehingga Bank Soal mapel lain tetap terkunci, namun AI siap langsung membuatkan soal baru HOTS lengkap dengan kunci &amp; pembahasan sesuai kisi-kisi yang Anda ketik.
+                      </>
+                    ) : (
+                      <>
+                        <strong>AI Pembuat Soal Langsung Aktif ({namaMapelAktif} · {jenjang}):</strong>{' '}
+                        Stok Bank Soal untuk mapel ini belum tersedia di sistem — cukup ketik topik atau isi tabel kisi-kisi di bawah, lalu AI akan langsung membuatkan soal baru lengkap dengan kunci jawaban &amp; pembahasan.
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
               {/* Pemilih Mode: Latihan Harian vs Tabel Kisi-Kisi Ujian */}
               <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 14, padding: 16 }}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
@@ -1177,7 +1315,9 @@ const BankSoalKisiKisiModal = ({
                       ? 'AI Membaca Bank Soal...'
                       : generatingGapAI
                         ? 'AI Membuat Soal Baru...'
-                        : 'Cari & Susun dengan AI'}
+                        : bankSoalMapelAktif.length === 0
+                          ? 'Buat Soal dengan AI'
+                          : 'Cari & Susun dengan AI'}
                   </button>
                 </div>
               </div>
@@ -1218,9 +1358,11 @@ const BankSoalKisiKisiModal = ({
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                         <span>
-                          {aiStatusInfo.mode === 'ai'
-                            ? `✨ Selesai (${aiStatusInfo.model || aiStatusInfo.modelGen || 'AI Gemini'}): ${aiStatusInfo.jumlahDariBank ?? hasilSusun.hasilSoal.length} soal dari Bank Soal${(aiStatusInfo.jumlahBaruDibuatAI || 0) > 0 ? ` + ${aiStatusInfo.jumlahBaruDibuatAI} soal baru dibuat AI` : ''} (0 duplikat).`
-                            : `⚠️ Layanan kurator Bank Soal sedang sibuk (${aiStatusInfo.reason || 'gagal terhubung'}), memakai pencocokan lokal ketat${(aiStatusInfo.jumlahBaruDibuatAI || 0) > 0 ? ` + ${aiStatusInfo.jumlahBaruDibuatAI} soal baru dibuat AI` : ''}.`}
+                          {aiStatusInfo.mode === 'ai_only'
+                            ? `✨ Selesai (${aiStatusInfo.modelGen || 'AI Gemini'}): ${aiStatusInfo.jumlahBaruDibuatAI || hasilSusun.hasilSoal.length} soal baru ${namaMapelAktif} (${jenjang}) berhasil dibuat AI sesuai kisi-kisi.`
+                            : aiStatusInfo.mode === 'ai'
+                              ? `✨ Selesai (${aiStatusInfo.model || aiStatusInfo.modelGen || 'AI Gemini'}): ${aiStatusInfo.jumlahDariBank ?? hasilSusun.hasilSoal.length} soal dari Bank Soal${(aiStatusInfo.jumlahBaruDibuatAI || 0) > 0 ? ` + ${aiStatusInfo.jumlahBaruDibuatAI} soal baru dibuat AI` : ''} (0 duplikat).`
+                              : `⚠️ Layanan kurator Bank Soal sedang sibuk (${aiStatusInfo.reason || 'gagal terhubung'}), memakai pencocokan lokal ketat${(aiStatusInfo.jumlahBaruDibuatAI || 0) > 0 ? ` + ${aiStatusInfo.jumlahBaruDibuatAI} soal baru dibuat AI` : ''}.`}
                         </span>
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                           {totalKurang > 0 && (
@@ -1352,6 +1494,55 @@ const BankSoalKisiKisiModal = ({
             </div>
           ) : (
             /* TAB 2: JELAJAH BANK SOAL (TERKUNCI MAPEL HAK TENTOR) */
+            !punyaAksesBankSoalAktif ? (
+              <div style={{
+                padding: 28, textAlign: 'center', borderRadius: 14,
+                border: '1px dashed #cbd5e1', background: '#f8fafc', color: '#475569', fontSize: 13.5,
+              }}>
+                <Lock size={24} style={{ marginBottom: 8, color: '#64748b' }} />
+                <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>
+                  Jelajah Bank Soal Khusus Mapel Akun Anda
+                </div>
+                <div style={{ fontSize: 12.5, maxWidth: 480, margin: '0 auto 14px' }}>
+                  Mapel <strong>{namaMapelAktif}</strong> belum terdaftar pada profil akun Anda sehingga isi Bank Soal tetap terjaga kerahasiaannya. Gunakan tab <strong>Cari Soal dengan AI</strong> untuk langsung membuat soal baru sesuai kisi-kisi Anda.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('kisi')}
+                  style={{
+                    padding: '8px 16px', borderRadius: 9, border: 'none',
+                    background: '#4f46e5', color: '#fff', fontSize: 12.5, fontWeight: 700,
+                    cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
+                  }}
+                >
+                  <Sparkles size={14} /> Buat Soal {namaMapelAktif} dengan AI
+                </button>
+              </div>
+            ) : bankSoalMapelAktif.length === 0 ? (
+              <div style={{
+                padding: 28, textAlign: 'center', borderRadius: 14,
+                border: '1px dashed #cbd5e1', background: '#f8fafc', color: '#475569', fontSize: 13.5,
+              }}>
+                <AlertCircle size={24} style={{ marginBottom: 8, color: '#f59e0b' }} />
+                <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>
+                  Belum ada stok Bank Soal untuk {namaMapelAktif} ({jenjang})
+                </div>
+                <div style={{ fontSize: 12.5, maxWidth: 480, margin: '0 auto 14px' }}>
+                  Anda tetap bisa langsung menyusun soal menggunakan tab <strong>Cari Soal dengan AI</strong> — ketik topik atau tabel kisi-kisi, lalu AI akan membuatkan soal lengkap beserta kunci &amp; pembahasannya.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('kisi')}
+                  style={{
+                    padding: '8px 16px', borderRadius: 9, border: 'none',
+                    background: '#4f46e5', color: '#fff', fontSize: 12.5, fontWeight: 700,
+                    cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
+                  }}
+                >
+                  <Sparkles size={14} /> Buat Soal {namaMapelAktif} dengan AI
+                </button>
+              </div>
+            ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                 <div style={{ position: 'relative', flex: '1 1 220px' }}>
@@ -1427,6 +1618,7 @@ const BankSoalKisiKisiModal = ({
                 </button>
               )}
             </div>
+            )
           )}
         </div>
 

@@ -1186,19 +1186,31 @@ const ManageQuiz = () => {
     }
 
     if (guruResult.status === 'fulfilled') {
-      const guru = guruResult.value.docs[0]?.data();
-      // 🔥 FIX BUG NYATA & PERKETAT (sama seperti perbaikan di
-      // ManageMateri.jsx): guru bisa ngajar LEBIH DARI 1 mapel, disimpan
-      // sebagai STRING GABUNGAN dipisah koma di field `mapel` (nama) &
-      // `kodeMapel` (kode) yang SALING BERPASANGAN posisinya. Sekarang
-      // dipecah jadi pasangan {nama, kode} individual -- guru WAJIB pilih
-      // SATU dari situ buat tiap kuis, supaya kodeMapel yang kesimpen ke
-      // kuis jadi SATU kode spesifik aja (bukan gabungan semua mapel guru
-      // itu) -- ini yang mastiin target siswanya juga tepat sesuai mapel
-      // yang benar-benar dipilih, bukan nyasar ke jenjang lain.
-      const namaList = String(guru?.mapel || '').split(',').map(s => s.trim()).filter(Boolean);
-      const kodeList = String(guru?.kodeMapel || '').split(',').map(s => s.trim()).filter(Boolean);
-      const pairedOptions = namaList.map((nama, idx) => ({ nama, kode: kodeList[idx] || '' }));
+      const guru = guruResult.value.docs[0]?.data() || savedTeacher;
+      // Prioritaskan mapelDetails (sumber kanonik dari TeacherList v2) agar
+      // seluruh mapel guru (termasuk IPS, IPA, IPAS, Fisika, dll.) tidak pernah
+      // terpotong/hilang, lalu fallback ke string dipisah koma `mapel`/`kodeMapel`.
+      let pairedOptions = [];
+      if (Array.isArray(guru?.mapelDetails) && guru.mapelDetails.length > 0) {
+        pairedOptions = guru.mapelDetails
+          .map((m) => ({
+            nama: String(m?.namaMapel || m?.nama || '').trim(),
+            kode: String(m?.kodeMapel || m?.kode || '').trim(),
+          }))
+          .filter((o) => o.nama);
+      } else {
+        const namaList = String(guru?.mapel || '').split(',').map(s => s.trim()).filter(Boolean);
+        const kodeList = String(guru?.kodeMapel || '').split(',').map(s => s.trim()).filter(Boolean);
+        pairedOptions = namaList.map((nama, idx) => ({ nama, kode: kodeList[idx] || '' }));
+      }
+      // Deduplikasi nama mapel agar dropdown tetap rapi
+      const seenNama = new Set();
+      pairedOptions = pairedOptions.filter((o) => {
+        const key = o.nama.toLowerCase();
+        if (seenNama.has(key)) return false;
+        seenNama.add(key);
+        return true;
+      });
 
       setTeacherMapelOptions(pairedOptions);
       // 🔥 FIX BUG AKAR MASALAH (laporan langsung: "kuis tertaut Mapel
