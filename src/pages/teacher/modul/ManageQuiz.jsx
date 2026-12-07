@@ -16,6 +16,7 @@ import {
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { uploadElearningFile } from '../../../services/uploadService';
 import BankSoalKisiKisiModal from './BankSoalKisiKisiModal';
+import { hitungUlangSubmissionSiswa } from '../../../utils/hitungUlangNilaiKuis';
 import 'katex/dist/katex.min.css';
 import katex from 'katex';
 import { InlineMath, BlockMath } from 'react-katex';
@@ -886,6 +887,7 @@ const ManageQuiz = () => {
   // proses ambil gambar buat PDF makan waktu sendiri & gak boleh ke-mix
   // sama proses simpan.
   const [pdfDownloading, setPdfDownloading] = useState(false);
+  const [regradingAll, setRegradingAll] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [_uploadProgress, setUploadProgress] = useState(0);
   const [uploadTarget, setUploadTarget] = useState(null);
@@ -2665,6 +2667,84 @@ const ManageQuiz = () => {
     );
   }
 
+  const jalankanHitungUlangSemuaSiswa = async (targetQuizId, latestQuizData) => {
+    if (!targetQuizId || !Array.isArray(latestQuizData) || latestQuizData.length === 0) {
+      return { total: 0, updated: 0 };
+    }
+    const qSub = query(collection(db, "jawaban_kuis"), where("modulId", "==", targetQuizId));
+    const snapSub = await getDocs(qSub);
+    if (snapSub.empty) return { total: 0, updated: 0 };
+
+    const teacherName = localStorage.getItem('teacherName') || localStorage.getItem('userName') || 'Tentor';
+    let updatedCount = 0;
+    await Promise.all(
+      snapSub.docs.map(async (d) => {
+        const subData = d.data();
+        const hasil = hitungUlangSubmissionSiswa(subData, latestQuizData);
+        if (hasil.changed) updatedCount += 1;
+        await updateDoc(doc(db, "jawaban_kuis", d.id), {
+          details: hasil.details,
+          correctAnswers: hasil.correctAnswers,
+          totalQuestions: hasil.totalQuestions,
+          score: hasil.newScore,
+          status: 'Dinilai',
+          regradedBy: teacherName,
+          regradedAt: serverTimestamp(),
+        });
+      })
+    );
+    return { total: snapSub.docs.length, updated: updatedCount };
+  };
+
+  const handleManualRegradeAll = async () => {
+    if (!actualQuizId || regradingAll) return;
+    const valid = questions.filter(q => q.q.trim() || q.qImage);
+    if (valid.length === 0) return alert('❌ Belum ada soal yang valid.');
+    if (!window.confirm('🔄 Hitung ulang nilai seluruh siswa yang sudah mengerjakan kuis ini sesuai kunci jawaban yang sedang tampil sekarang?')) {
+      return;
+    }
+    setRegradingAll(true);
+    try {
+      const latestQuizData = valid.map(q => ({
+        id: q.id,
+        type: q.type || 'multiple',
+        question: q.q.trim(),
+        questionImage: q.qImage || '',
+        options: q.options || ['', '', '', ''],
+        optionImages: q.optionImages || ['', '', '', ''],
+        optionsAreImages: Boolean(q.optionsAreImages) || (Array.isArray(q.optionImages) && q.optionImages.some(Boolean)),
+        correctAnswer: q.type === 'multiselect' ? null : (q.correct ?? 0),
+        correctAnswers: q.type === 'multiselect' ? (q.correctAnswers || []) : [],
+        explanation: q.explanation || '',
+        statements: q.type === 'truefalse' ? (q.statements || []) : [],
+        readingText: q.type === 'reading' ? (q.readingText || '') : '',
+        subQuestions: q.type === 'reading' ? (q.subQuestions || []) : [],
+        shortAnswer: q.type === 'shortanswer' ? (q.shortAnswer || '') : '',
+        cause: q.type === 'causeeffect' ? (q.cause || '') : '',
+        effect: q.type === 'causeeffect' ? (q.effect || '') : '',
+        isCauseTrue: q.type === 'causeeffect' ? !!q.isCauseTrue : true,
+        isEffectTrue: q.type === 'causeeffect' ? !!q.isEffectTrue : true,
+        matchingPairs: q.type === 'matching' ? (q.matchingPairs || []) : [],
+      }));
+      await updateDoc(doc(db, "bimbel_modul", actualQuizId), {
+        quizData: latestQuizData,
+        totalQuestions: latestQuizData.length,
+        updatedAt: serverTimestamp(),
+      });
+      const statsRegrade = await jalankanHitungUlangSemuaSiswa(actualQuizId, latestQuizData);
+      if (statsRegrade.total === 0) {
+        showToast('✅ Kunci jawaban tersimpan. Belum ada siswa yang mengumpulkan jawaban.');
+      } else {
+        showToast(`✅ Selesai! ${statsRegrade.total} jawaban siswa dihitung ulang (${statsRegrade.updated} nilai berubah).`);
+        if (showAttemptsPanel) loadAttempts(actualQuizId);
+      }
+    } catch (err) {
+      alert('❌ Gagal menghitung ulang nilai siswa: ' + err.message);
+    } finally {
+      setRegradingAll(false);
+    }
+  };
+
   // ============================================================
   // 🔥 SAVE QUIZ - DENGAN INTEGRASI MODUL
   // ============================================================
@@ -2859,11 +2939,6 @@ const ManageQuiz = () => {
           ...quizPayload,
           title: quizTitle.toUpperCase(),
           subject: quizSubject || "Kuis",
-          // 🔥 FIX BUG NYATA: kodeMapel sebelumnya TIDAK ikut diupdate di
-          // sini -- kalau guru buka lagi kuis lama buat diedit dan GANTI
-          // pilihan mapelnya, `subject` (nama) keupdate tapi `kodeMapel`
-          // (kode yang beneran dipakai buat pengecekan akses) tetap
-          // nyangkut ke nilai lama. Sekarang ikut disinkronkan.
           kodeMapel: kodeMapel || '',
           targetKategori: publishTarget === 'jenjang' ? selectedProgram : "Semua",
           targetKelas: publishTarget === 'jenjang' ? selectedKelas : "Semua",
@@ -2874,7 +2949,16 @@ const ManageQuiz = () => {
           targetJadwalIds: publishTarget === 'jadwal' ? selectedScheduleIds : [],
           targetRombel: publishTarget === 'jadwal' ? targetRombel : '',
         });
-        alert(`✅ Kuis "${quizTitle}" berhasil diperbarui!`);
+        let regradeInfo = '';
+        try {
+          const statsRegrade = await jalankanHitungUlangSemuaSiswa(modulId, quizPayload.quizData);
+          if (statsRegrade.total > 0) {
+            regradeInfo = `\n\n🔄 Nilai ${statsRegrade.total} siswa yang sudah mengerjakan otomatis dihitung ulang sesuai kunci terbaru (${statsRegrade.updated} nilai siswa diperbarui).`;
+          }
+        } catch (reErr) {
+          console.warn('Auto-regrade setelah simpan kuis gagal:', reErr?.message);
+        }
+        alert(`✅ Kuis "${quizTitle}" berhasil diperbarui!${regradeInfo}`);
         localStorage.removeItem(draftKey);
         navigate(-1);
         return;
@@ -2956,6 +3040,9 @@ const ManageQuiz = () => {
               guruName: ownerGuruName,
               kodeMapel: ownerKodeMapel,
             });
+            try {
+              await jalankanHitungUlangSemuaSiswa(quizId, quizPayload.quizData);
+            } catch (_reErr) { /* non-fatal */ }
           } else {
             // Buat quiz baru
             const newQuiz = await addDoc(collection(db, "bimbel_modul"), {
@@ -3483,9 +3570,35 @@ const ManageQuiz = () => {
               </span>
               <span style={{ fontSize: 11, color: '#475569', fontWeight: 700 }}>{showAttemptsPanel ? 'Tutup ▲' : 'Buka ▼'}</span>
             </button>
-            <p style={{ fontSize: 11, color: '#64748b', margin: '6px 2px 0', lineHeight: 1.55 }}>
-              Pantau status penyelesaian kuis siswa, salin daftar pengingat WhatsApp bagi siswa yang belum mengerjakan, atau atur ulang (reset) percobaan siswa apabila diperlukan.
-            </p>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+              <p style={{ fontSize: 11, color: '#64748b', margin: '0 2px', lineHeight: 1.55, flex: 1, minWidth: 220 }}>
+                Pantau status penyelesaian kuis siswa, salin daftar pengingat WhatsApp, atau hitung ulang nilai seluruh siswa apabila Anda mengubah kunci jawaban.
+              </p>
+              <button
+                type="button"
+                onClick={handleManualRegradeAll}
+                disabled={regradingAll}
+                style={{
+                  padding: '7px 12px',
+                  borderRadius: 8,
+                  border: '1px solid #818cf8',
+                  background: '#eef2ff',
+                  color: '#3730a3',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: regradingAll ? 'wait' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  flexShrink: 0,
+                  opacity: regradingAll ? 0.65 : 1,
+                }}
+                title="Simpan kunci jawaban terbaru dan hitung ulang nilai semua siswa yang sudah mengerjakan"
+              >
+                {regradingAll ? <Loader2 size={13} className="spin" /> : <Zap size={13} />}
+                {regradingAll ? 'Menghitung Ulang...' : 'Koreksi & Hitung Ulang Semua Siswa'}
+              </button>
+            </div>
 
             {showAttemptsPanel && (() => {
               const sudahSet = new Set(

@@ -1,6 +1,7 @@
 // src/pages/teacher/modul/CekTugasSiswa.jsx
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { db } from '../../../firebase';
+import { hitungUlangSubmissionSiswa } from '../../../utils/hitungUlangNilaiKuis';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { 
@@ -557,6 +558,7 @@ const CekTugasSiswa = () => {
   const [editingScore, setEditingScore] = useState(null);
   const [newScore, setNewScore] = useState('');
   const [overridingQuestionKey, setOverridingQuestionKey] = useState(null);
+  const [regradingGroup, setRegradingGroup] = useState(false);
   const [filterStatus, setFilterStatus] = useState('Semua');
   const [_showFilters, _setShowFilters] = useState(false);
   
@@ -850,6 +852,51 @@ const CekTugasSiswa = () => {
       alert('❌ Gagal menyimpan koreksi manual: ' + e.message);
     } finally {
       setOverridingQuestionKey(null);
+    }
+  };
+
+  // ===== HITUNG ULANG MASSAL SEMUA SISWA PADA 1 KUIS =====
+  const handleRegradeAllInGroup = async (group) => {
+    if (!group || regradingGroup) return;
+    const targetModulId = group.modulId || group.items?.[0]?.modulId;
+    if (!targetModulId) return alert('❌ ID kuis tidak ditemukan.');
+    if (!window.confirm(`🔄 Hitung ulang nilai seluruh ${group.items.length} siswa pada kuis "${group.title}" menggunakan kunci jawaban terbaru di editor kuis?`)) {
+      return;
+    }
+    setRegradingGroup(true);
+    try {
+      const modulSnap = await getDoc(doc(db, 'bimbel_modul', targetModulId));
+      if (!modulSnap.exists()) {
+        alert('❌ Dokumen kuis asli tidak ditemukan.');
+        return;
+      }
+      const latestQuizData = modulSnap.data()?.quizData || [];
+      if (latestQuizData.length === 0) {
+        alert('❌ Daftar soal pada kuis ini kosong.');
+        return;
+      }
+      let changedCount = 0;
+      await Promise.all(
+        (group.items || []).map(async (sub) => {
+          const hasil = hitungUlangSubmissionSiswa(sub, latestQuizData);
+          if (hasil.changed) changedCount += 1;
+          await updateDoc(doc(db, 'jawaban_kuis', sub.id), {
+            details: hasil.details,
+            correctAnswers: hasil.correctAnswers,
+            totalQuestions: hasil.totalQuestions,
+            score: hasil.newScore,
+            status: 'Dinilai',
+            regradedBy: guruName || 'Tentor',
+            regradedAt: serverTimestamp(),
+          });
+        })
+      );
+      alert(`✅ Selesai! Nilai ${group.items.length} siswa berhasil dihitung ulang sesuai kunci terbaru (${changedCount} nilai siswa diperbarui).`);
+      fetchData();
+    } catch (e) {
+      alert('❌ Gagal menghitung ulang: ' + e.message);
+    } finally {
+      setRegradingGroup(false);
     }
   };
 
@@ -1245,6 +1292,32 @@ const CekTugasSiswa = () => {
               </p>
             </div>
             <div style={s.filterActionsRow}>
+              {activeTab === 'kuis' && openGroup.items?.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => handleRegradeAllInGroup(openGroup)}
+                  disabled={regradingGroup}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: 8,
+                    border: '1px solid #818cf8',
+                    background: '#eef2ff',
+                    color: '#3730a3',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    cursor: regradingGroup ? 'wait' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    opacity: regradingGroup ? 0.65 : 1,
+                    whiteSpace: 'nowrap',
+                  }}
+                  title="Hitung ulang nilai seluruh siswa di kuis ini mengikuti kunci jawaban terbaru"
+                >
+                  <RefreshCw size={12} className={regradingGroup ? 'spin' : ''} />
+                  {regradingGroup ? 'Menghitung Ulang...' : 'Hitung Ulang Semua Siswa'}
+                </button>
+              )}
               <select value={filterStatus} onChange={e=>setFilterStatus(e.target.value)} style={s.sel}>
                 <option value="Semua">Semua Status</option>
                 <option value="Pending">Perlu Dinilai</option>
