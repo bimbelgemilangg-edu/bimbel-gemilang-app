@@ -2833,8 +2833,10 @@ const ManageQuiz = () => {
     if (useSchedule) {
       const open = new Date(quizOpenDate);
       const close = new Date(quizCloseDate);
+      if (Number.isNaN(open.getTime()) || Number.isNaN(close.getTime())) {
+        return alert("❌ Tanggal buka dan tanggal tutup jadwal kuis tidak valid.");
+      }
       if (open >= close) return alert("❌ Tanggal buka harus lebih awal dari tanggal tutup!");
-      if (open < new Date()) return alert("❌ Tanggal buka tidak boleh kurang dari waktu sekarang!");
     }
     
     setLoading(true);
@@ -4077,7 +4079,11 @@ const ManageQuiz = () => {
                       setSelectedProgram(nextSchs[0].program || 'Reguler');
                       if (nextSchs.length === 1 && sch.dateStr && /^\d{4}-\d{2}-\d{2}$/.test(sch.dateStr)) {
                         const jamMulai = /^\d{2}:\d{2}/.test(String(sch.start || '')) ? String(sch.start).slice(0, 5) : '00:00';
-                        setQuizOpenDate(`${sch.dateStr}T${jamMulai}`);
+                        const nextOpen = `${sch.dateStr}T${jamMulai}`;
+                        setQuizOpenDate(nextOpen);
+                        if (!quizCloseDate || new Date(nextOpen) >= new Date(quizCloseDate)) {
+                          setQuizCloseDate(`${sch.dateStr}T23:59`);
+                        }
                       }
                     }
                   };
