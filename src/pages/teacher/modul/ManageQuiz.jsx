@@ -791,7 +791,7 @@ const ManageQuiz = () => {
   const [mySchedules, setMySchedules] = useState([]);
   const [scheduleSearch, setScheduleSearch] = useState('');
   const [scheduleDateFilter, setScheduleDateFilter] = useState('semua'); // 'hari_ini' | 'mendatang' | 'semua'
-  const [selectedScheduleId, setSelectedScheduleId] = useState('');
+  const [selectedScheduleIds, setSelectedScheduleIds] = useState([]);
   const [targetRombel, setTargetRombel] = useState('');
   
   // Data referensi
@@ -1124,9 +1124,13 @@ const ManageQuiz = () => {
     // Target sudah "diam-diam" ke-reset, terus klik Simpan, target yang
     // sebenarnya (misal "Siswa Tertentu" yang sudah benar) bisa KETIMPA
     // balik ke default. Sekarang dipulihkan persis sesuai data tersimpan.
-    if (data.targetJadwalId) {
+    const loadedJadwalIds = Array.isArray(data.targetJadwalIds) && data.targetJadwalIds.length > 0
+      ? data.targetJadwalIds.filter(Boolean)
+      : (data.targetJadwalId ? [data.targetJadwalId] : []);
+
+    if (loadedJadwalIds.length > 0) {
       setPublishTarget('jadwal');
-      setSelectedScheduleId(data.targetJadwalId);
+      setSelectedScheduleIds(loadedJadwalIds);
       setTargetRombel(data.targetRombel || '');
       setSelectedStudentsForQuiz(data.selectedStudents || []);
     } else if (data.sendToSpecificStudents) {
@@ -2518,8 +2522,8 @@ const ManageQuiz = () => {
       if (publishTarget !== 'jadwal' && publishTarget !== 'siswa') {
         return alert("❌ Wajib pilih tujuan kuis: pilih Jadwal Kelas / Rombel (mis. 9A / 7B) atau Siswa Tertentu!");
       }
-      if (publishTarget === 'jadwal' && (!selectedScheduleId || selectedStudentsForQuiz.length === 0)) {
-        return alert("❌ Wajib pilih Jadwal Kelas / Rombel (hari ini atau minggu depan) terlebih dahulu sebelum menerbitkan kuis!");
+      if (publishTarget === 'jadwal' && (selectedScheduleIds.length === 0 || selectedStudentsForQuiz.length === 0)) {
+        return alert("❌ Wajib pilih minimal 1 Jadwal Kelas / Rombel terlebih dahulu sebelum menerbitkan kuis!");
       }
       if (publishTarget === 'siswa' && selectedStudentsForQuiz.length === 0) {
         return alert("❌ Pilih minimal 1 siswa tujuan terlebih dahulu!");
@@ -2674,7 +2678,8 @@ const ManageQuiz = () => {
           sendToSpecificStudents: publishTarget === 'siswa' || publishTarget === 'jadwal',
           selectedStudents: (publishTarget === 'siswa' || publishTarget === 'jadwal') ? selectedStudentsForQuiz : [],
           studentIds: (publishTarget === 'siswa' || publishTarget === 'jadwal') ? selectedStudentsForQuiz.map(s => s.studentId || s.id) : [],
-          targetJadwalId: publishTarget === 'jadwal' ? selectedScheduleId : '',
+          targetJadwalId: publishTarget === 'jadwal' ? (selectedScheduleIds[0] || '') : '',
+          targetJadwalIds: publishTarget === 'jadwal' ? selectedScheduleIds : [],
           targetRombel: publishTarget === 'jadwal' ? targetRombel : '',
         });
         alert(`✅ Kuis "${quizTitle}" berhasil diperbarui!`);
@@ -2837,7 +2842,8 @@ const ManageQuiz = () => {
         sendToSpecificStudents: publishTarget === 'siswa' || publishTarget === 'jadwal',
         selectedStudents: (publishTarget === 'siswa' || publishTarget === 'jadwal') ? selectedStudentsForQuiz : [],
         studentIds: (publishTarget === 'siswa' || publishTarget === 'jadwal') ? selectedStudentsForQuiz.map(s => s.studentId || s.id) : [],
-        targetJadwalId: publishTarget === 'jadwal' ? selectedScheduleId : '',
+        targetJadwalId: publishTarget === 'jadwal' ? (selectedScheduleIds[0] || '') : '',
+        targetJadwalIds: publishTarget === 'jadwal' ? selectedScheduleIds : [],
         targetRombel: publishTarget === 'jadwal' ? targetRombel : '',
         status: 'aktif',
         guruId: savedTeacher.guruId || savedTeacher.id || '',
@@ -3611,6 +3617,63 @@ const ManageQuiz = () => {
               </div>
             )}
 
+            <div style={{ fontSize: 11, color: '#0f766e', background: '#f0fdfa', border: '1px solid #99f6e4', borderRadius: 8, padding: '7px 10px', marginBottom: 8, fontWeight: 600 }}>
+              💡 Bisa pilih <b>lebih dari 1 jadwal</b> — klik beberapa jadwal (di hari yang sama atau hari lain) untuk membagikan kuis yang sama ke semua rombel tersebut.
+            </div>
+
+            {selectedScheduleIds.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                {selectedScheduleIds.map((sid) => {
+                  const found = mySchedules.find((s) => s.id === sid);
+                  const chipLabel = found
+                    ? `${found.title || found.mapelName || 'Jadwal'} • ${found.dateStr || ''}`
+                    : `Jadwal tersimpan (${sid.slice(0, 6)})`;
+                  return (
+                    <span
+                      key={sid}
+                      style={{
+                        display: 'inline-flex', alignItems: 'center', gap: 6,
+                        padding: '4px 10px', borderRadius: 999,
+                        background: '#ccfbf1', border: '1px solid #0d9488',
+                        color: '#0f766e', fontSize: 10.5, fontWeight: 700
+                      }}
+                    >
+                      ✓ {chipLabel}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextIds = selectedScheduleIds.filter((id) => id !== sid);
+                          setSelectedScheduleIds(nextIds);
+                          const nextSchs = mySchedules.filter((s) => nextIds.includes(s.id));
+                          const mergedMap = new Map();
+                          nextSchs.forEach((s) => {
+                            (s.students || []).forEach((st) => {
+                              const key = st.studentId || st.id;
+                              if (key && !mergedMap.has(key)) {
+                                mergedMap.set(key, {
+                                  id: st.id || st.studentId,
+                                  studentId: st.studentId || st.id,
+                                  nama: st.nama || 'Siswa',
+                                  kelasSekolah: st.kelasSekolah || s.level || '-'
+                                });
+                              }
+                            });
+                          });
+                          setSelectedStudentsForQuiz(Array.from(mergedMap.values()));
+                          const uniqueTitles = [...new Set(nextSchs.map((s) => s.title || s.mapelName || 'Sesi Kelas').filter(Boolean))];
+                          setTargetRombel(uniqueTitles.join(', '));
+                        }}
+                        style={{ background: 'none', border: 'none', color: '#0f766e', cursor: 'pointer', padding: 0, fontWeight: 900, fontSize: 11 }}
+                        title="Lepas jadwal ini"
+                      >
+                        ✕
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+
             {displayedSchedules.length === 0 ? (
               <p style={{ margin: 0, fontSize: 11, color: '#64748b' }}>
                 Belum ada jadwal mengajar pada filter ini. Jika Anda menggantikan tentor lain, pastikan Admin sudah memindahkan jadwal tersebut ke akun Anda di panel Jadwal Admin.
@@ -3618,28 +3681,57 @@ const ManageQuiz = () => {
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 240, overflowY: 'auto' }}>
                 {displayedSchedules.map((sch) => {
-                  const isSel = selectedScheduleId === sch.id;
+                  const isSel = selectedScheduleIds.includes(sch.id);
                   const jml = sch.students?.length || 0;
+                  const toggleSchedule = () => {
+                    const nextIds = isSel
+                      ? selectedScheduleIds.filter((id) => id !== sch.id)
+                      : [...selectedScheduleIds, sch.id];
+                    setSelectedScheduleIds(nextIds);
+
+                    const nextSchs = mySchedules.filter((s) => nextIds.includes(s.id));
+                    const mergedMap = new Map();
+
+                    // Jika MENAMBAH jadwal baru, pertahankan siswa dari jadwal lama
+                    // yang mungkin sudah tersimpan (meski jadwal lama sudah lewat/arsip)
+                    if (!isSel) {
+                      selectedStudentsForQuiz.forEach((st) => {
+                        const key = st.studentId || st.id;
+                        if (key && !mergedMap.has(key)) mergedMap.set(key, st);
+                      });
+                    }
+
+                    nextSchs.forEach((s) => {
+                      (s.students || []).forEach((st) => {
+                        const key = st.studentId || st.id;
+                        if (key && !mergedMap.has(key)) {
+                          mergedMap.set(key, {
+                            id: st.id || st.studentId,
+                            studentId: st.studentId || st.id,
+                            nama: st.nama || 'Siswa',
+                            kelasSekolah: st.kelasSekolah || s.level || '-'
+                          });
+                        }
+                      });
+                    });
+
+                    setSelectedStudentsForQuiz(Array.from(mergedMap.values()));
+
+                    const uniqueTitles = [...new Set(nextSchs.map((s) => s.title || s.mapelName || 'Sesi Kelas').filter(Boolean))];
+                    setTargetRombel(uniqueTitles.length > 0 ? uniqueTitles.join(', ') : (sch.title || sch.mapelName || ''));
+                    if (nextSchs.length > 0) {
+                      setSelectedKelas(nextSchs[0].level || 'Semua');
+                      setSelectedProgram(nextSchs[0].program || 'Reguler');
+                      if (nextSchs.length === 1 && sch.dateStr && /^\d{4}-\d{2}-\d{2}$/.test(sch.dateStr)) {
+                        const jamMulai = /^\d{2}:\d{2}/.test(String(sch.start || '')) ? String(sch.start).slice(0, 5) : '00:00';
+                        setQuizOpenDate(`${sch.dateStr}T${jamMulai}`);
+                      }
+                    }
+                  };
                   return (
                     <div
                       key={sch.id}
-                      onClick={() => {
-                        setSelectedScheduleId(sch.id);
-                        setTargetRombel(sch.title || sch.mapelName || '');
-                        setSelectedKelas(sch.level || 'Semua');
-                        setSelectedProgram(sch.program || 'Reguler');
-                        if (sch.dateStr && /^\d{4}-\d{2}-\d{2}$/.test(sch.dateStr)) {
-                          const jamMulai = /^\d{2}:\d{2}/.test(String(sch.start || '')) ? String(sch.start).slice(0, 5) : '00:00';
-                          setQuizOpenDate(`${sch.dateStr}T${jamMulai}`);
-                        }
-                        const mappedStudents = (sch.students || []).map(s => ({
-                          id: s.id || s.studentId,
-                          studentId: s.studentId || s.id,
-                          nama: s.nama || 'Siswa',
-                          kelasSekolah: s.kelasSekolah || sch.level || '-'
-                        }));
-                        setSelectedStudentsForQuiz(mappedStudents);
-                      }}
+                      onClick={toggleSchedule}
                       style={{
                         padding: '8px 12px',
                         borderRadius: 8,
@@ -3648,29 +3740,41 @@ const ManageQuiz = () => {
                         cursor: 'pointer',
                         display: 'flex',
                         justifyContent: 'space-between',
-                        alignItems: 'center'
+                        alignItems: 'center',
+                        gap: 8
                       }}
                     >
-                      <div>
-                        <div style={{ fontSize: 12, fontWeight: 700, color: '#1e293b' }}>
-                          {sch.title || sch.mapelName || 'Sesi Kelas'}
-                          {sch.level ? <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 600, color: '#0f766e', background: '#f0fdfa', padding: '1px 6px', borderRadius: 6 }}>{sch.level}</span> : null}
-                        </div>
-                        <div style={{ fontSize: 10, color: '#64748b', marginTop: 2 }}>
-                          {sch.dateStr} • {sch.start}-{sch.end} • {sch.planet || 'Ruang'} • {jml} siswa
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{
+                          width: 18, height: 18, borderRadius: 4, flexShrink: 0,
+                          border: `2px solid ${isSel ? '#0d9488' : '#cbd5e1'}`,
+                          background: isSel ? '#0d9488' : 'white',
+                          color: 'white', fontSize: 11, fontWeight: 900,
+                          display: 'inline-flex', alignItems: 'center', justifyContent: 'center'
+                        }}>
+                          {isSel ? '✓' : ''}
+                        </span>
+                        <div>
+                          <div style={{ fontSize: 12, fontWeight: 700, color: '#1e293b' }}>
+                            {sch.title || sch.mapelName || 'Sesi Kelas'}
+                            {sch.level ? <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 600, color: '#0f766e', background: '#f0fdfa', padding: '1px 6px', borderRadius: 6 }}>{sch.level}</span> : null}
+                          </div>
+                          <div style={{ fontSize: 10, color: '#64748b', marginTop: 2 }}>
+                            {sch.dateStr} • {sch.start}-{sch.end} • {sch.planet || 'Ruang'} • {jml} siswa
+                          </div>
                         </div>
                       </div>
                       {isSel && (
-                        <span style={{ fontSize: 11, fontWeight: 800, color: '#0d9488' }}>✓ Terpilih</span>
+                        <span style={{ fontSize: 11, fontWeight: 800, color: '#0d9488', flexShrink: 0 }}>✓ Terpilih</span>
                       )}
                     </div>
                   );
                 })}
               </div>
             )}
-            {selectedStudentsForQuiz.length > 0 && selectedScheduleId && (
+            {selectedStudentsForQuiz.length > 0 && selectedScheduleIds.length > 0 && (
               <div style={{ marginTop: 8, fontSize: 11, color: '#0f766e', fontWeight: 600 }}>
-                👥 {selectedStudentsForQuiz.length} siswa di rombel ini otomatis menerima kuis (termasuk yang hari ini absen bisa kerjakan susulan). Rombel lain TIDAK menerima kuis ini.
+                👥 Total {selectedStudentsForQuiz.length} siswa dari {selectedScheduleIds.length} jadwal terpilih otomatis menerima kuis ini (termasuk siswa yang absen bisa kerjakan susulan). Jadwal lain TIDAK menerima kuis ini.
               </div>
             )}
           </div>
