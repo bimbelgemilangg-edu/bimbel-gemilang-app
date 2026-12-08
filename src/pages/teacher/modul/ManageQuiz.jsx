@@ -17,6 +17,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { uploadElearningFile } from '../../../services/uploadService';
 import BankSoalKisiKisiModal from './BankSoalKisiKisiModal';
 import { hitungUlangSubmissionSiswa } from '../../../utils/hitungUlangNilaiKuis';
+import { buatIdSoalUnik, pastikanIdSoalUnik } from '../../../utils/jaminIdSoalUnik';
 import 'katex/dist/katex.min.css';
 import katex from 'katex';
 import { InlineMath, BlockMath } from 'react-katex';
@@ -95,7 +96,7 @@ const renderMath = (text) => {
 
 // Template soal kosong (dipakai di banyak tempat)
 const emptyQuestion = (idx = 0) => ({
-  id: Date.now() + idx,
+  id: buatIdSoalUnik('mq', idx),
   type: 'multiple',
   q: '',
   qImage: '',
@@ -1090,7 +1091,7 @@ const ManageQuiz = () => {
         if (draft.questions?.length > 0) {
           const waktu = new Date(draft.savedAt).toLocaleString('id-ID');
           if (window.confirm(`📝 Ditemukan draft tersimpan otomatis (${waktu}). Lanjutkan draft ini?`)) {
-            setQuestions(draft.questions);
+            setQuestions(pastikanIdSoalUnik(draft.questions, { mode: 'editor', prefix: 'mq' }));
             if (draft.quizTitle) setQuizTitle(draft.quizTitle);
             if (draft.quizSubject) setQuizSubject(draft.quizSubject);
           } else {
@@ -1362,37 +1363,41 @@ const ManageQuiz = () => {
     }
 
     if (data.quizData?.length > 0) {
-      setQuestions(data.quizData.map((q, idx) => ({
-        id: q.id || Date.now() + idx,
-        type: q.type || 'multiple',
-        q: q.question || '',
-        qImage: q.questionImage || '',
-        options: q.options || ['', '', '', ''],
-        optionImages: q.optionImages || ['', '', '', ''],
-        optionsAreImages: Boolean(q.optionsAreImages) || (Array.isArray(q.optionImages) && q.optionImages.some(Boolean)),
-        correct: q.correctAnswer || 0,
-        correctAnswers: q.correctAnswers || [],
-        explanation: q.explanation || '',
-        statements: q.statements || [{ text: '', isTrue: true }],
-        readingText: q.readingText || '',
-        subQuestions: q.subQuestions || [{ q: '', options: ['', '', '', ''], correct: 0 }],
-        shortAnswer: q.shortAnswer || '',
-        cause: q.cause || '',
-        effect: q.effect || '',
-        isCauseTrue: q.isCauseTrue !== undefined ? q.isCauseTrue : true,
-        isEffectTrue: q.isEffectTrue !== undefined ? q.isEffectTrue : true,
-        matchingPairs: q.matchingPairs && q.matchingPairs.length ? q.matchingPairs : [{ left: '', right: '' }, { left: '', right: '' }],
-        needsImage: q.needsImage || false,
-        imageHint: q.imageHint || '',
-        researchBacked: q.researchBacked || false,
-        researchSources: q.researchSources || [],
-        visualRequired: q.visualRequired || false,
-        visualKind: q.visualKind || 'none',
-        // 🔥 BARU: bobot & capaian per butir soal (dari Blueprint Engine)
-        difficulty: q.difficulty || '',
-        competency: q.competency || '',
-        needsManualAnswer: false
-      })));
+      const normalizedFromDb = pastikanIdSoalUnik(
+        data.quizData.map((q, idx) => ({
+          id: q.id !== undefined && q.id !== null && String(q.id).trim() !== '' ? q.id : `mq_load_${idx}`,
+          type: q.type || 'multiple',
+          q: q.question || '',
+          qImage: q.questionImage || '',
+          options: q.options || ['', '', '', ''],
+          optionImages: q.optionImages || ['', '', '', ''],
+          optionsAreImages: Boolean(q.optionsAreImages) || (Array.isArray(q.optionImages) && q.optionImages.some(Boolean)),
+          correct: q.correctAnswer ?? q.correct ?? 0,
+          correctAnswers: q.correctAnswers || [],
+          explanation: q.explanation || '',
+          statements: q.statements || [{ text: '', isTrue: true }],
+          readingText: q.readingText || '',
+          subQuestions: q.subQuestions || [{ q: '', options: ['', '', '', ''], correct: 0 }],
+          shortAnswer: q.shortAnswer || '',
+          cause: q.cause || '',
+          effect: q.effect || '',
+          isCauseTrue: q.isCauseTrue !== undefined ? q.isCauseTrue : true,
+          isEffectTrue: q.isEffectTrue !== undefined ? q.isEffectTrue : true,
+          matchingPairs: q.matchingPairs && q.matchingPairs.length ? q.matchingPairs : [{ left: '', right: '' }, { left: '', right: '' }],
+          needsImage: q.needsImage || false,
+          imageHint: q.imageHint || '',
+          researchBacked: q.researchBacked || false,
+          researchSources: q.researchSources || [],
+          visualRequired: q.visualRequired || false,
+          visualKind: q.visualKind || 'none',
+          // 🔥 BARU: bobot & capaian per butir soal (dari Blueprint Engine)
+          difficulty: q.difficulty || '',
+          competency: q.competency || '',
+          needsManualAnswer: false
+        })),
+        { mode: 'deterministik', prefix: 'mq' }
+      );
+      setQuestions(normalizedFromDb);
     }
   };
 
@@ -1610,7 +1615,8 @@ const ManageQuiz = () => {
     if (!selectedItems || selectedItems.length === 0) return;
     setQuestions(prev => {
       const isPrevEmpty = prev.length === 1 && !prev[0].q.trim() && !prev[0].qImage;
-      return isPrevEmpty ? selectedItems : [...prev, ...selectedItems];
+      const merged = isPrevEmpty ? selectedItems : [...prev, ...selectedItems];
+      return pastikanIdSoalUnik(merged, { mode: 'editor', prefix: 'bq' });
     });
     setShowBankSoalModal(false);
     showToast(`✨ ${selectedItems.length} soal dari Bank Soal berhasil dimasukkan ke kuis!`);
@@ -1639,7 +1645,10 @@ const ManageQuiz = () => {
   // buat kuis ini -- gak perlu dibebankan tiap kali guru buka halaman edit
   // kuis kalau dia gak lagi butuh fitur ini.
   const buildLatestQuizDataFromEditor = () => {
-    const valid = questions.filter(q => q.q.trim() || q.qImage);
+    const valid = pastikanIdSoalUnik(
+      questions.filter(q => q.q.trim() || q.qImage),
+      { mode: 'deterministik', prefix: 'mq' }
+    );
     return valid.map(q => ({
       id: q.id,
       type: q.type || 'multiple',
@@ -3012,7 +3021,7 @@ const ManageQuiz = () => {
         // tipe soalnya beda — itu penyebab kuis gagal disimpan. Sekarang SEMUA
         // field selalu diisi nilai valid (null/array kosong/string kosong),
         // apapun tipe soalnya.
-        quizData: valid.map(q => ({ 
+        quizData: pastikanIdSoalUnik(valid, { mode: 'deterministik', prefix: 'mq' }).map(q => ({ 
           id: q.id, 
           type: q.type || 'multiple',
           question: q.q.trim(), 

@@ -796,19 +796,30 @@ const CekTugasSiswa = () => {
   };
 
   // ===== KOREKSI MANUAL PER BUTIR SOAL (TANDAI BENAR / SALAH) =====
-  const handleToggleManualCorrect = async (targetQ, nextCorrect) => {
+  const handleToggleManualCorrect = async (targetQ, nextCorrect, targetIdx = -1) => {
     if (!viewingDetail?.id || !Array.isArray(viewingDetail.details)) return;
-    const key = String(targetQ.id ?? targetQ.question ?? '');
+    const key = String(`${targetQ.id ?? ''}_${targetIdx}_${(targetQ.question || '').slice(0, 24)}`);
     if (overridingQuestionKey) return;
     setOverridingQuestionKey(key);
 
     try {
       let matchedOnce = false;
-      const updatedDetails = viewingDetail.details.map((d) => {
-        const isSame = !matchedOnce && (
-          (targetQ.id !== undefined && d.id === targetQ.id) ||
-          (targetQ.id === undefined && d.question === targetQ.question)
-        );
+      const updatedDetails = viewingDetail.details.map((d, dIdx) => {
+        const exactBoth =
+          targetQ.id !== undefined &&
+          d.id === targetQ.id &&
+          String(d.question || '') === String(targetQ.question || '');
+        const exactOrigIdx =
+          targetQ.originalIndex !== undefined &&
+          targetQ.originalIndex !== null &&
+          d.originalIndex === targetQ.originalIndex;
+        const fallbackMatch =
+          !exactBoth &&
+          !exactOrigIdx &&
+          ((targetQ.id !== undefined && d.id === targetQ.id && !viewingDetail.details.some((x) => x.id === targetQ.id && String(x.question || '') === String(targetQ.question || ''))) ||
+            (targetQ.id === undefined && d.question === targetQ.question) ||
+            (targetIdx >= 0 && dIdx === targetIdx && String(d.question || '') === String(targetQ.question || '')));
+        const isSame = !matchedOnce && (exactOrigIdx || exactBoth || fallbackMatch);
         if (!isSame) return d;
         matchedOnce = true;
         return {
@@ -942,8 +953,11 @@ const CekTugasSiswa = () => {
   const orderedDetailQuestions = useMemo(() => {
     if (!viewingDetail?.details) return [];
     const order = canonicalOrderMap[viewingDetail.modulId];
-    if (!order || order.length === 0) return viewingDetail.details;
     return [...viewingDetail.details].sort((a, b) => {
+      if (a.originalIndex !== undefined && a.originalIndex !== null && b.originalIndex !== undefined && b.originalIndex !== null) {
+        return Number(a.originalIndex) - Number(b.originalIndex);
+      }
+      if (!order || order.length === 0) return 0;
       const ia = order.indexOf(a.id);
       const ib = order.indexOf(b.id);
       return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
@@ -1506,10 +1520,10 @@ const CekTugasSiswa = () => {
               )}
               {orderedDetailQuestions.map((q, idx) => {
                 const partial = q.partsTotal ? (q.isCorrect ? null : (q.partsCorrect > 0 ? `🟡 ${q.partsCorrect}/${q.partsTotal} benar` : null)) : null;
-                const qKey = String(q.id ?? q.question ?? idx);
+                const qKey = String(`${q.id ?? ''}_${idx}_${(q.question || '').slice(0, 24)}`);
                 const isSavingThis = overridingQuestionKey === qKey;
                 return (
-                  <div key={q.id || idx} style={s.qCard(q.isCorrect)}>
+                  <div key={`${q.id ?? 'q'}-${idx}`} style={s.qCard(q.isCorrect)}>
                     <div style={{ ...s.qHeader, alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <span style={s.qNum}>Soal {idx + 1}</span>
@@ -1528,7 +1542,7 @@ const CekTugasSiswa = () => {
                       <button
                         type="button"
                         disabled={Boolean(overridingQuestionKey)}
-                        onClick={() => handleToggleManualCorrect(q, !q.isCorrect)}
+                        onClick={() => handleToggleManualCorrect(q, !q.isCorrect, idx)}
                         style={{
                           padding: '5px 10px',
                           borderRadius: 7,

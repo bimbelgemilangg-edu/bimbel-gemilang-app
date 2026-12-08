@@ -6,6 +6,8 @@
 // dari Bank Soal Gemilang (SMP, SD, SMA/UTBK, dan Firestore).
 // ==============================================================================
 
+import { buatIdSoalUnik } from './jaminIdSoalUnik.js';
+
 const STOPWORDS_ID = new Set([
   'dan', 'atau', 'yang', 'di', 'ke', 'dari', 'pada', 'dalam', 'untuk', 'dengan',
   'tentang', 'mengenai', 'siswa', 'dapat', 'mampu', 'menentukan', 'menghitung',
@@ -844,7 +846,7 @@ export function pilihKandidatUntukAI({
  * ke format internal ManageQuiz.jsx agar langsung siap disimpan & dikerjakan siswa.
  */
 export function konversiBankSoalKeItemKuis(soal, indexOffset = 0, labelKisi = '') {
-  const baseId = Date.now() + indexOffset * 13 + Math.floor(Math.random() * 100);
+  const baseId = buatIdSoalUnik('bq', indexOffset);
   const gambarList = Array.isArray(soal.gambarUrls) && soal.gambarUrls.length > 0
     ? soal.gambarUrls
     : Array.isArray(soal.gambar)

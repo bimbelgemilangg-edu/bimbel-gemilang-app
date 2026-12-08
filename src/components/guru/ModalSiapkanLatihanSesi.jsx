@@ -27,6 +27,7 @@ import {
 import { db } from '../../firebase';
 import { doc, updateDoc, collection, getDocs, query, where, limit } from 'firebase/firestore';
 import { ekstrakGambarOpsi } from '../../utils/normalisasiSrcGambar';
+import { pastikanIdSoalUnik } from '../../utils/jaminIdSoalUnik';
 import {
   daftarBabSilabus,
   semesterKalenderAktif,
@@ -481,16 +482,19 @@ export default function ModalSiapkanLatihanSesi({
       return;
     }
 
-    const converted = kuis.questions
-      .map((q, idx) => {
-        return normalisasiButirSoal({
-          ...q,
-          id: q.id || `kuis-${kuis.id}-${idx + 1}`,
-          nomor: idx + 1,
-          materi: kuis.title || babTerpilihObj?.judul || 'Materi Kuis',
-        }, idx);
-      })
-      .filter((s) => s && s.teksSoal);
+    const converted = pastikanIdSoalUnik(
+      kuis.questions
+        .map((q, idx) => {
+          return normalisasiButirSoal({
+            ...q,
+            id: q.id !== undefined && q.id !== null && String(q.id).trim() !== '' ? q.id : `kuis-${kuis.id}-${idx + 1}`,
+            nomor: idx + 1,
+            materi: kuis.title || babTerpilihObj?.judul || 'Materi Kuis',
+          }, idx);
+        })
+        .filter((s) => s && s.teksSoal),
+      { mode: 'deterministik', prefix: `kuis_${kuis.id}` }
+    );
 
     if (converted.length === 0) {
       alert('Tidak ada butir soal yang valid dalam kuis ini.');

@@ -25,6 +25,7 @@ import {
   normalisasiKodeMapel,
   namaMapelLengkap,
 } from '../../../utils/silabusKurikulumMerdeka';
+import { buatIdSoalUnik } from '../../../utils/jaminIdSoalUnik';
 
 // ============================================================
 // QUESTION TYPES
@@ -167,14 +168,7 @@ const normalizeQuestion = (
   index,
   sourceMode
 ) => ({
-  id:
-    q?.id ||
-    Date.now() +
-      index +
-      Math.floor(
-        Math.random() *
-          100000
-      ),
+  id: buatIdSoalUnik('aiq', index),
 
   type:
     q?.type ||

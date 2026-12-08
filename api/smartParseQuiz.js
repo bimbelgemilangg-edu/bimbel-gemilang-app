@@ -414,9 +414,10 @@ async function handleDefaultTextMode(req, res) {
       allRawQuestions.push(...qs);
     }
 
+    const parseBatchTs = Date.now().toString(36);
     const questions = allRawQuestions
       .map((q, idx) => ({
-        id: Date.now() + idx,
+        id: `pq_${parseBatchTs}_${idx}_${Math.random().toString(36).slice(2, 7)}`,
         type: ['multiple', 'truefalse', 'shortanswer'].includes(q.type) ? q.type : 'multiple',
         q: q.question || '',
         qImage: q.questionImage || '',

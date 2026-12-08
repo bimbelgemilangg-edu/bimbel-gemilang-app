@@ -25,6 +25,7 @@ import RenderMath from '../RenderMath';
 import TeksSoalBergambar from '../TeksSoalBergambar';
 import { normalisasiButirSoal } from '../../utils/normalisasiSoalLatihan';
 import { ekstrakGambarOpsi } from '../../utils/normalisasiSrcGambar';
+import { pastikanIdSoalUnik } from '../../utils/jaminIdSoalUnik';
 
 function bersihkanUndefinedDeep(val) {
   if (val === undefined) return null;
@@ -89,9 +90,25 @@ export default function ModalKerjakanLatihanSesi({
   const cleanStudentId = String(studentId || 'siswa-anon').replace(/[^a-zA-Z0-9_-]/g, '_');
 
   // Siapkan daftar soal teracak deterministik berdasarkan studentId
+  // + jamin 100% ID soal & label opsi unik SEBELUM shuffle agar jawaban tidak
+  // pernah saling menimpa antar nomor saat siswa berpindah soal.
   const soalListAcak = useMemo(() => {
     const raw = Array.isArray(latihan?.soalList) ? latihan.soalList : [];
-    const normalizedList = raw.map((q, idx) => normalisasiButirSoal(q, idx));
+    const normalizedList = pastikanIdSoalUnik(
+      raw.map((q, idx) => normalisasiButirSoal(q, idx)).filter(Boolean),
+      { mode: 'deterministik', prefix: 'ls' }
+    ).map((q) => {
+      const opsiAsli = Array.isArray(q.opsiJawaban) ? q.opsiJawaban : [];
+      const seenLabel = new Set();
+      const opsiUnik = opsiAsli.map((op, oi) => {
+        const fallbackLbl = ['A', 'B', 'C', 'D', 'E', 'F'][oi] || String(oi + 1);
+        const rawLbl = typeof op === 'object' ? String(op.label || fallbackLbl).toUpperCase().trim() : fallbackLbl;
+        const finalLbl = !rawLbl || seenLabel.has(rawLbl) ? fallbackLbl : rawLbl;
+        seenLabel.add(finalLbl);
+        return typeof op === 'object' ? { ...op, label: finalLbl } : { label: finalLbl, teks: String(op), gambar: [] };
+      });
+      return { ...q, opsiJawaban: opsiUnik };
+    });
 
     if (!latihan?.acakSoal || !studentId) return normalizedList;
 
@@ -100,7 +117,7 @@ export default function ModalKerjakanLatihanSesi({
 
     // Acak pula urutan opsi jawaban per soal
     return shuffledQuestions.map((q, idx) => {
-      const qSeed = hashString(cleanStudentId + (q.id || idx));
+      const qSeed = hashString(cleanStudentId + String(q.id));
       const opsiAsli = Array.isArray(q.opsiJawaban) ? q.opsiJawaban : [];
       const shuffledOpsi = shuffleWithSeed(opsiAsli, qSeed);
       return {
@@ -169,20 +186,24 @@ export default function ModalKerjakanLatihanSesi({
 
   const handlePilihMulti = (label) => {
     if (!soalSekarang) return;
-    const id = soalSekarang.id || nomorAktif;
-    const cur = Array.isArray(jawabanUser[id]) ? [...jawabanUser[id]] : [];
-    const idx = cur.indexOf(label);
-    if (idx >= 0) cur.splice(idx, 1);
-    else cur.push(label);
-    setJawabanUser((prev) => ({ ...prev, [id]: cur }));
+    const id = soalSekarang.id;
+    setJawabanUser((prev) => {
+      const cur = Array.isArray(prev[id]) ? [...prev[id]] : [];
+      const idx = cur.indexOf(label);
+      if (idx >= 0) cur.splice(idx, 1);
+      else cur.push(label);
+      return { ...prev, [id]: cur };
+    });
   };
 
   const handlePilihBs = (r, val) => {
     if (!soalSekarang) return;
-    const id = soalSekarang.id || nomorAktif;
-    const cur = Array.isArray(jawabanUser[id]) ? [...jawabanUser[id]] : [];
-    cur[r] = val;
-    setJawabanUser((prev) => ({ ...prev, [id]: cur }));
+    const id = soalSekarang.id;
+    setJawabanUser((prev) => {
+      const cur = Array.isArray(prev[id]) ? [...prev[id]] : [];
+      cur[r] = val;
+      return { ...prev, [id]: cur };
+    });
   };
 
   const handleKirimJawaban = async () => {
@@ -551,7 +572,7 @@ export default function ModalKerjakanLatihanSesi({
             {/* Isi Butir Soal */}
             <div style={{ padding: 20, overflowY: 'auto', flex: 1 }}>
               {soalSekarang ? (
-                <div>
+                <div key={soalSekarang.id}>
                   {/* Teks Soal & Gambar melalui TeksSoalBergambar */}
                   <div style={{ marginBottom: 18 }}>
                     <TeksSoalBergambar
@@ -647,7 +668,7 @@ export default function ModalKerjakanLatihanSesi({
                               const isSelected = arr.includes(label);
                               return (
                                 <div
-                                  key={oIdx}
+                                  key={`${soalSekarang.id}-multi-${label}-${oIdx}`}
                                   onClick={() => handlePilihMulti(label)}
                                   style={{
                                     display: 'flex',
@@ -715,7 +736,7 @@ export default function ModalKerjakanLatihanSesi({
 
                           return (
                             <div
-                              key={oIdx}
+                              key={`${soalSekarang.id}-pg-${label}-${oIdx}`}
                               onClick={() => handlePilihOpsi(label)}
                               style={{
                                 display: 'flex',

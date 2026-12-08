@@ -72,6 +72,7 @@ import { teksSoalDari, kunciStimulus, bacaanDari, gambarButirDari } from '../../
 import { isPaketOtomatisAi, getDaftarUnitJalurUjian, pastikanPaketUnitTersedia } from '../../../utils/jalurUjianAiConfig';
 import { terapkanPotonganXP } from '../../../utils/potonganXPTryOut';
 import { acakSoalPerSiswa } from '../../../utils/acakSoalTryOut';
+import { pastikanIdSoalUnik } from '../../../utils/jaminIdSoalUnik';
 import { tambahXpMingguan } from '../../../utils/mingguIni';
 // 🔥 BARU (2026-10-08, keluhan owner "siswa finish mendadak di soal 4"
 // & "soalnya gak keluar"): keputusan "tombol hijau ini sebenarnya harus
@@ -344,7 +345,8 @@ export default function TryOutView() {
       if (filterMapel.alasan && !filterMapel.soal.length) {
         setPaket({ ...dataPaket, daftarSoal: [], _filterMapelPesan: filterMapel.alasan });
       } else {
-        const idOk = new Set(filterMapel.soal.map((s) => s.id));
+        const soalUnik = pastikanIdSoalUnik(filterMapel.soal, { mode: 'deterministik', prefix: 'to' });
+        const idOk = new Set(soalUnik.map((s) => s.id));
         // 🔥 BARU: penyaringan subtes yang soalnya habis tersaring
         // dipindah ke util murni (logikaSubtesTryOut.js) biar perilaku
         // "subtes kosong dibuang" teruji otomatis -- dulu inline di
@@ -353,8 +355,8 @@ export default function TryOutView() {
         const subtes = filterSubtesMenurutSoalTersedia(dataPaket.subtes, idOk);
         setPaket({
           ...dataPaket,
-          daftarSoal: filterMapel.soal,
-          totalSoal: filterMapel.soal.length,
+          daftarSoal: soalUnik,
+          totalSoal: soalUnik.length,
           subtes: dataPaket.modeTimer === 'per-subtes' ? subtes : (dataPaket.subtes || []),
           _mapelSiswa: filterMapel.mapelSiswa,
           _soalDibuangMapel: filterMapel.dibuang,
@@ -1847,8 +1849,9 @@ export default function TryOutView() {
         {(!['benar_salah', 'pg_kategori'].includes(soalAktif.tipe) || (!soalAktif.pernyataan?.length && !soalAktif.tabelBenarSalah?.length)) && (soalAktif.tabelSoal || soalAktif.tabel_soal || soalAktif.tabel || soalAktif.bacaan?.tabelSoal || soalAktif.stimulus?.tabel) && (
           <RenderTable table={soalAktif.tabelSoal || soalAktif.tabel_soal || soalAktif.tabel || soalAktif.bacaan?.tabelSoal || soalAktif.stimulus?.tabel} />
         )}
-        <PenahanErrorSoal soalId={soalAktif.id}>
+        <PenahanErrorSoal key={soalAktif.id} soalId={soalAktif.id}>
           <RendererSoal
+            key={soalAktif.id}
             soal={soalAktif}
             jawabanTerpilih={jawaban[soalAktif.id]}
             onChange={(val) => ubahJawaban(soalAktif.id, val)}

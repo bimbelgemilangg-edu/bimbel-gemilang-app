@@ -7,6 +7,8 @@
 // sama persis dengan StudentQuizView.jsx).
 // ==============================================================================
 
+import { pastikanIdSoalUnik } from './jaminIdSoalUnik.js';
+
 export const normalizeShortAnswer = (s) =>
   String(s || '')
     .toLowerCase()
@@ -122,13 +124,30 @@ export function hitungUlangSubmissionSiswa(submission, latestQuizData = []) {
     };
   }
 
-  // Indeks soal terbaru berdasarkan id dan teks soal
+  // Deteksi apakah ada ID duplikat pada daftarTerbaru mentah (kuis lama) agar
+  // pencocokan soal tidak pernah tertukar ke kunci jawaban soal lain.
+  const rawIdCount = new Map();
+  daftarTerbaru.forEach((q) => {
+    if (q?.id !== undefined && q?.id !== null && String(q.id).trim() !== '') {
+      const k = String(q.id);
+      rawIdCount.set(k, (rawIdCount.get(k) || 0) + 1);
+    }
+  });
+  const daftarUnik = pastikanIdSoalUnik(daftarTerbaru, {
+    mode: 'deterministik',
+    simpanOriginalIndex: true,
+    prefix: 'sq',
+  });
+
+  // Indeks soal terbaru berdasarkan id unik, originalIndex, dan teks soal
   const latestById = new Map();
+  const latestByOriginalIndex = new Map();
   const latestByText = new Map();
-  daftarTerbaru.forEach((q, idx) => {
+  daftarUnik.forEach((q, idx) => {
     const normalizedQ = {
       ...q,
       id: q.id ?? idx,
+      originalIndex: q.originalIndex ?? idx,
       type: q.type || 'multiple',
       question: q.question || q.q || '',
       questionImage: q.questionImage || q.qImage || '',
@@ -149,22 +168,27 @@ export function hitungUlangSubmissionSiswa(submission, latestQuizData = []) {
       readingText: q.readingText || '',
     };
     latestById.set(String(normalizedQ.id), normalizedQ);
+    latestByOriginalIndex.set(idx, normalizedQ);
     const tKey = normQuestionKey(normalizedQ.question);
     if (tKey && !latestByText.has(tKey)) latestByText.set(tKey, normalizedQ);
   });
 
   // Gunakan urutan details lama jika ada (melestarikan soal yang benar-benar dikerjakan siswa)
-  const sumberButir = detailsLama.length > 0 ? detailsLama : daftarTerbaru;
+  const sumberButir = detailsLama.length > 0 ? detailsLama : daftarUnik;
   let correctCount = 0;
   let pointsEarned = 0;
 
   const updatedDetails = sumberButir.map((oldItem, idx) => {
     const idKey = String(oldItem?.id ?? '');
     const tKey = normQuestionKey(oldItem?.question || oldItem?.q || '');
+    const isAmbiguousRawId = (rawIdCount.get(idKey) || 0) > 1;
+    const origIdx = oldItem?.originalIndex;
     const matchedLatest =
-      latestById.get(idKey) ||
+      (origIdx !== undefined && origIdx !== null ? latestByOriginalIndex.get(Number(origIdx)) : null) ||
+      (!isAmbiguousRawId ? latestById.get(idKey) : null) ||
       (tKey ? latestByText.get(tKey) : null) ||
-      (detailsLama.length === daftarTerbaru.length ? latestById.get(String(daftarTerbaru[idx]?.id ?? idx)) : null) ||
+      latestById.get(idKey) ||
+      (detailsLama.length === daftarUnik.length ? latestByOriginalIndex.get(idx) : null) ||
       null;
 
     const effectiveQ = matchedLatest || {
