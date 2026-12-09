@@ -78,8 +78,8 @@ export default function ElearningRegulerSmp7({
 
   const [progress, setProgress] = useState(() => loadLocalProgress(studentId) || DEFAULT_PROGRESS);
   const [searchTerm, setSearchTerm] = useState('');
-  const [activeMapelKode, setActiveMapelKode] = useState('mtk');
-  const [activeBabId, setActiveBabId] = useState('smp7-mtk-bab-01');
+  const [activeMapelKode, setActiveMapelKode] = useState('ipa');
+  const [activeBabId, setActiveBabId] = useState('smp7-ipa-bab-01');
   const [babTab, setBabTab] = useState('subbab'); // 'subbab' | 'pdf' | 'evaluasi' | 'berkala' | 'kelas'
   const [pdfJumpPage, setPdfJumpPage] = useState(1);
   const [activeSession, setActiveSession] = useState(null); // { mode, mapelKode, mapelNama, babId, babJudul, subbabHuruf, subbabLabel, soalList }
@@ -721,7 +721,7 @@ export default function ElearningRegulerSmp7({
               📖 Modul PDF HD ({activeBab.jumlahHalaman} hal)
             </button>
             <button type="button" onClick={() => setBabTab('evaluasi')} style={babTabBtnStyle(babTab === 'evaluasi', '#059669')}>
-              🎯 Evaluasi Bab (15 Soal)
+              🎯 Evaluasi Bab (20 Soal)
             </button>
             <button type="button" onClick={() => setBabTab('berkala')} style={babTabBtnStyle(babTab === 'berkala', '#ea580c')}>
               🔄 Latihan Berkala
@@ -836,7 +836,7 @@ export default function ElearningRegulerSmp7({
                   Uji Penguasaan Menyeluruh: {activeBab.judulBab}
                 </h3>
                 <p style={{ margin: 0, fontSize: 13, color: '#334155', lineHeight: 1.55 }}>
-                  15 soal gabungan dari seluruh subbab (Pilihan Ganda, PG Kompleks, Benar/Salah, Isian &amp; Soal Bergambar), dilengkapi timer 25 menit, tombol ragu-ragu, dan laporan penguasaan per subbab (+30 XP).
+                  20 soal gabungan dari seluruh subbab lengkap stimulus visual &amp; tabel, dilengkapi timer 25 menit, tombol ragu-ragu, dan laporan penguasaan per subbab (+30 XP).
                 </p>
               </div>
               <button

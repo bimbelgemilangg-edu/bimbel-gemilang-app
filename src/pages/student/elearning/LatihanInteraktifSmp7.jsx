@@ -157,11 +157,15 @@ export default function LatihanInteraktifSmp7({
 
   if (!soalList || soalList.length === 0) {
     return (
-      <div style={{ background: '#fff', borderRadius: 20, padding: 36, textAlign: 'center', border: '1px solid #e2e8f0' }}>
-        <AlertCircle size={40} color="#94a3b8" style={{ marginBottom: 10 }} />
-        <h3 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 800 }}>Soal Belum Tersedia</h3>
-        <p style={{ margin: '0 0 16px', fontSize: 13, color: '#64748b' }}>Belum ada soal di bank soal untuk topik ini.</p>
-        <button type="button" onClick={onClose} style={primaryBtnStyle('#2563eb')}>Kembali</button>
+      <div style={{ maxWidth: 640, margin: '24px auto', background: '#fff', borderRadius: 20, padding: 36, textAlign: 'center', border: '1px solid #e2e8f0', boxShadow: '0 6px 20px rgba(15,23,42,0.05)' }}>
+        <AlertCircle size={42} color="#3b82f6" style={{ marginBottom: 10 }} />
+        <h3 style={{ margin: '0 0 8px', fontSize: 17, fontWeight: 800, color: '#0f172a' }}>Bank Soal Master {mapelNama} Sedang Disiapkan</h3>
+        <p style={{ margin: '0 0 18px', fontSize: 13.5, color: '#64748b', lineHeight: 1.55 }}>
+          Tim kurikulum Bimbel Gemilang sedang mengunggah Bank Soal Master untuk mata pelajaran ini. Sementara itu, kamu sudah bisa mempelajari <strong>Modul PDF HD</strong> lengkap di tab Modul PDF!
+        </p>
+        <button type="button" onClick={onClose} style={primaryBtnStyle('#2563eb')}>
+          <ArrowLeft size={15} /> Kembali ke Ruang Belajar
+        </button>
       </div>
     );
   }
@@ -288,11 +292,23 @@ export default function LatihanInteraktifSmp7({
                       style={{ maxWidth: '100%', maxHeight: 220, borderRadius: 10, marginBottom: 8, background: '#fff', border: '1px solid #e2e8f0' }}
                     />
                   )}
-                  <div style={{ fontSize: 13.5, color: '#0f172a', fontWeight: 600, marginBottom: 8, whiteSpace: 'pre-line' }}>
-                    {s.pertanyaan}
-                  </div>
-                  <div style={{ fontSize: 12.5, color: '#334155', background: '#ffffff', padding: '10px 12px', borderRadius: 10, border: '1px solid #e2e8f0', lineHeight: 1.5 }}>
-                    <strong>💡 Pembahasan:</strong> {s.pembahasan}
+                  {s.pertanyaanHtml ? (
+                    <div
+                      className="smp7-rich-html"
+                      style={{ fontSize: 13.5, color: '#0f172a', fontWeight: 600, marginBottom: 8, lineHeight: 1.55 }}
+                      dangerouslySetInnerHTML={{ __html: s.pertanyaanHtml }}
+                    />
+                  ) : (
+                    <div style={{ fontSize: 13.5, color: '#0f172a', fontWeight: 600, marginBottom: 8, whiteSpace: 'pre-line' }}>
+                      {s.pertanyaan}
+                    </div>
+                  )}
+                  <div style={{ fontSize: 12.5, color: '#334155', background: '#ffffff', padding: '10px 12px', borderRadius: 10, border: '1px solid #e2e8f0', lineHeight: 1.55 }}>
+                    {s.pembahasanHtml ? (
+                      <div className="smp7-rich-html" dangerouslySetInnerHTML={{ __html: s.pembahasanHtml }} />
+                    ) : (
+                      <><strong>💡 Pembahasan:</strong> {s.pembahasan}</>
+                    )}
                   </div>
                 </div>
               );
@@ -312,6 +328,23 @@ export default function LatihanInteraktifSmp7({
 
   return (
     <div style={{ maxWidth: 1120, margin: '0 auto', padding: isMobile ? '10px 8px 32px' : '16px 20px 44px' }}>
+      <style>{`
+        .smp7-rich-html p { margin: 0 0 8px; }
+        .smp7-rich-html p:last-child { margin-bottom: 0; }
+        .smp7-rich-html .table-wrap { overflow-x: auto; margin: 10px 0; }
+        .smp7-rich-html table.data-table { width: 100%; border-collapse: collapse; font-size: 13px; background: #fff; }
+        .smp7-rich-html table.data-table th, .smp7-rich-html table.data-table td { border: 1px solid #cbd5e1; padding: 7px 10px; text-align: left; }
+        .smp7-rich-html table.data-table th { background: #eff6ff; color: #1e3a8a; font-weight: 800; }
+        .smp7-rich-html table.data-table tbody tr:nth-child(even) { background: #f8fafc; }
+        .smp7-rich-html .math { font-family: "Cambria Math", "STIX Two Math", Georgia, serif; font-size: 1.04em; white-space: nowrap; }
+        .smp7-rich-html .frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 2px; font-size: 0.88em; line-height: 1.15; }
+        .smp7-rich-html .frac .num { border-bottom: 1.2px solid currentColor; padding: 0 4px 1px; }
+        .smp7-rich-html .frac .den { padding: 1px 4px 0; }
+        .smp7-rich-html .sqrt { display: inline-flex; align-items: baseline; }
+        .smp7-rich-html .rad-body { border-top: 1.2px solid currentColor; padding: 0 3px; margin-left: 1px; }
+        .smp7-rich-html .vec { position: relative; display: inline-block; }
+        .smp7-rich-html .vec::before { content: "\\2192"; position: absolute; top: -0.62em; left: 50%; transform: translateX(-50%); font-size: 0.72em; line-height: 1; }
+      `}</style>
       {/* HEADER BAR LATIHAN */}
       <div style={{
         background: '#ffffff', borderRadius: 16, border: '1px solid #e2e8f0',
@@ -379,11 +412,11 @@ export default function LatihanInteraktifSmp7({
               </span>
               <span style={{
                 padding: '3px 9px', borderRadius: 999, fontSize: 11, fontWeight: 700,
-                background: currentSoal.kesulitan === 'sulit' ? '#fef2f2' : currentSoal.kesulitan === 'sedang' ? '#fef3c7' : '#ecfdf5',
-                color: currentSoal.kesulitan === 'sulit' ? '#b91c1c' : currentSoal.kesulitan === 'sedang' ? '#b45309' : '#047857',
+                background: currentSoal.kesulitan === 'sangat-sulit' ? '#fae8ff' : currentSoal.kesulitan === 'sulit' ? '#fef2f2' : currentSoal.kesulitan === 'sedang' ? '#fef3c7' : '#ecfdf5',
+                color: currentSoal.kesulitan === 'sangat-sulit' ? '#86198f' : currentSoal.kesulitan === 'sulit' ? '#b91c1c' : currentSoal.kesulitan === 'sedang' ? '#b45309' : '#047857',
                 textTransform: 'capitalize',
               }}>
-                {currentSoal.kesulitan} · {currentSoal.levelKognitif}
+                {currentSoal.kesulitan.replace('-', ' ')} · {currentSoal.levelKognitif}
               </span>
             </div>
             <span style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
@@ -433,12 +466,23 @@ export default function LatihanInteraktifSmp7({
           )}
 
           {/* TEKS PERTANYAAN */}
-          <div style={{
-            fontSize: isMobile ? 14.5 : 15.5, fontWeight: 700, color: '#0f172a',
-            lineHeight: 1.6, marginBottom: 18, whiteSpace: 'pre-line',
-          }}>
-            {currentSoal.pertanyaan}
-          </div>
+          {currentSoal.pertanyaanHtml ? (
+            <div
+              className="smp7-rich-html"
+              style={{
+                fontSize: isMobile ? 14.5 : 15.5, fontWeight: 600, color: '#0f172a',
+                lineHeight: 1.65, marginBottom: 18,
+              }}
+              dangerouslySetInnerHTML={{ __html: currentSoal.pertanyaanHtml }}
+            />
+          ) : (
+            <div style={{
+              fontSize: isMobile ? 14.5 : 15.5, fontWeight: 700, color: '#0f172a',
+              lineHeight: 1.6, marginBottom: 18, whiteSpace: 'pre-line',
+            }}>
+              {currentSoal.pertanyaan}
+            </div>
+          )}
 
           {/* INPUT JAWABAN SESUAI JENIS SOAL */}
           {currentSoal.jenisSoal === 'isian' ? (
@@ -507,9 +551,17 @@ export default function LatihanInteraktifSmp7({
                     }}>
                       {h}
                     </span>
-                    <span style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', lineHeight: 1.45, flex: 1 }}>
-                      {optText}
-                    </span>
+                    {currentSoal.opsiHtml?.[oi] ? (
+                      <span
+                        className="smp7-rich-html"
+                        style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', lineHeight: 1.45, flex: 1 }}
+                        dangerouslySetInnerHTML={{ __html: currentSoal.opsiHtml[oi] }}
+                      />
+                    ) : (
+                      <span style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', lineHeight: 1.45, flex: 1 }}>
+                        {optText}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -546,7 +598,11 @@ export default function LatihanInteraktifSmp7({
                   : `Kurang tepat. Kunci jawaban: ${Array.isArray(currentSoal.kunci) ? currentSoal.kunci.join(', ') : currentSoal.kunci}`}
               </div>
               <div style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.55 }}>
-                <strong>💡 Pembahasan:</strong> {currentSoal.pembahasan}
+                {currentSoal.pembahasanHtml ? (
+                  <div className="smp7-rich-html" dangerouslySetInnerHTML={{ __html: currentSoal.pembahasanHtml }} />
+                ) : (
+                  <><strong>💡 Pembahasan:</strong> {currentSoal.pembahasan}</>
+                )}
               </div>
             </div>
           )}
