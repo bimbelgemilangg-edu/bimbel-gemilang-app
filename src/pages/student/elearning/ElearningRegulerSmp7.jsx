@@ -5,7 +5,8 @@
 //  - Jalur Pendakian Belajar (Gunung Interaktif Horizontal dengan pemilih mapel & node Bab 1..N)
 //  - Ruang Kerja Bab: Progress Ring + 4 Tab (Subbab & Latihan, Modul PDF HD, Evaluasi Bab, Latihan Berkala) + Tugas Kelas
 //  - Mesin 4 Mode Latihan (Latihan Pemahaman 5 soal, Tantangan Subbab 10 soal, Evaluasi Bab 15 soal, Latihan Berkala 10 soal)
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../../firebase';
 import {
@@ -142,6 +143,8 @@ export default function ElearningRegulerSmp7({
   isMobile = false,
 }) {
   const studentId = studentData?.id || studentData?.nim || localStorage.getItem('studentId') || '';
+  const location = useLocation();
+  const deepLinkAppliedRef = useRef('');
 
   const [progress, setProgress] = useState(() => loadLocalProgress(studentId) || DEFAULT_PROGRESS);
   const [searchTerm, setSearchTerm] = useState('');
@@ -297,6 +300,32 @@ export default function ElearningRegulerSmp7({
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [progress.babs, progress.soalSudahDikerjakan]);
+
+  // Terapkan deep-link dari Dashboard (?mapel=...&bab=...&tab=...&mode=...)
+  useEffect(() => {
+    const qs = location.search || '';
+    if (!qs || deepLinkAppliedRef.current === qs) return;
+    const sp = new URLSearchParams(qs);
+    const qMapel = sp.get('mapel');
+    const qBab = sp.get('bab');
+    const qTab = sp.get('tab');
+    const qMode = sp.get('mode');
+    if (!qMapel && !qBab && !qTab && !qMode) return;
+
+    const targetMapel = visibleMapels.find((m) => m.kode === qMapel) || visibleMapels[0];
+    if (!targetMapel) return;
+    const targetBab = (qBab && targetMapel.babs.find((b) => b.babId === qBab)) || targetMapel.babs[0] || null;
+
+    deepLinkAppliedRef.current = qs;
+    setActiveMapelKode(targetMapel.kode);
+    if (targetBab) setActiveBabId(targetBab.babId);
+    if (qTab && ['subbab', 'pdf', 'evaluasi', 'berkala', 'kelas'].includes(qTab)) {
+      setBabTab(qTab);
+    }
+    if (qMode && ['pemahaman', 'tantangan', 'evaluasi', 'berkala'].includes(qMode) && targetBab) {
+      startLatihan({ mode: qMode, mapel: targetMapel, bab: targetBab });
+    }
+  }, [location.search, visibleMapels, startLatihan]);
 
   const handleCompleteSession = useCallback(({ mode, skor, xpEarned, soalIds }) => {
     const babId = activeSession?.babId;

@@ -13,6 +13,8 @@ import { RAPORT_COLLECTIONS } from '../../firebase/raportCollection';
 import { ChipTargetSiswa, KartuTargetSiswa } from '../../components/BannerTargetSiswa';
 import { useTargetKampusSiswa } from '../../services/targetKampusService';
 import PusatAmbisGemilang from '../../components/dashboard/PusatAmbisGemilang';
+import DashboardElearningSmp7 from './elearning/DashboardElearningSmp7';
+import { isSiswaSmpKelas7 } from '../../data/elearningRegulerSmp7Data';
 import StudentDigitalCard from '../../components/StudentDigitalCard';
 import MaskotAstronot from '../../components/MaskotAstronot';
 import { deteksiJenjangUjianAkhir } from '../../utils/jalurUjianAiConfig';
@@ -939,6 +941,21 @@ const StudentDashboard = () => {
         })()}
 
         {(() => {
+          const kCheck7 = studentProfile?.kelas || studentProfile?.kelasSekolah || studentKelas || (typeof localStorage !== 'undefined' ? localStorage.getItem('studentGrade') || localStorage.getItem('studentKelas') : '');
+          if (isSiswaSmpKelas7(kCheck7)) {
+            return (
+              <DashboardElearningSmp7
+                studentId={studentId}
+                studentName={studentName}
+                studentProfile={studentProfile || {}}
+                isMobile={isMobile}
+                todaySchedulesCount={todaySchedules.length}
+                tasksCount={tasks.length}
+                extraXp={progresXp}
+              />
+            );
+          }
+
           const { level, xpProgress, xpKebutuhan } = hitungLevelDariXp(progresXp);
           const kJenjang = studentProfile?.kelas || studentProfile?.kelasSekolah || studentKelas || (typeof localStorage !== 'undefined' ? localStorage.getItem('studentGrade') || localStorage.getItem('studentKelas') : '');
           const jJenjang = studentProfile?.jenjang || (typeof localStorage !== 'undefined' ? localStorage.getItem('studentGrade') : '');
@@ -1098,14 +1115,16 @@ const StudentDashboard = () => {
           );
         })()}
 
-        {/* 🔥 PUSAT AMBIS GEMILANG (BENCHMARK AMBISPTN 1:1) */}
-        <PusatAmbisGemilang
-          studentProfile={studentProfile || {}}
-          progresStreak={progresStreak}
-          progresXp={progresXp}
-          targetKampus={targetKampusAmbis?.pilihan1 || null}
-          skorTerkini={raportSummary?.nilaiAkhir || null}
-        />
+        {/* 🔥 PUSAT AMBIS GEMILANG (BENCHMARK AMBISPTN 1:1 — disembunyikan untuk SMP 7 karena sudah diganti Dashboard E-Learning Terpadu) */}
+        {!isSiswaSmpKelas7(studentProfile?.kelas || studentProfile?.kelasSekolah || studentKelas || '') && (
+          <PusatAmbisGemilang
+            studentProfile={studentProfile || {}}
+            progresStreak={progresStreak}
+            progresXp={progresXp}
+            targetKampus={targetKampusAmbis?.pilihan1 || null}
+            skorTerkini={raportSummary?.nilaiAkhir || null}
+          />
+        )}
 
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(3, 1fr)' : 'repeat(3, 1fr)', gap: isMobile ? 8 : 14, marginBottom: 16 }}>
           {[
