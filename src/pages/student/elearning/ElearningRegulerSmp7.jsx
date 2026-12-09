@@ -13,7 +13,6 @@ import {
   FileQuestion, ChevronRight, Sparkles, Compass, Triangle, Atom,
   Languages, Globe, Play, Zap, Award, RefreshCw, ClipboardCheck
 } from 'lucide-react';
-import MaskotAstronot from '../../../components/MaskotAstronot';
 import {
   ELEARNING_SMP7_MAPEL,
   ELEARNING_SMP7_ALL_BABS,
@@ -25,6 +24,74 @@ import {
 } from '../../../data/bankSoalSmp7Data';
 import PdfModulBabReader from './PdfModulBabReader';
 import LatihanInteraktifSmp7 from './LatihanInteraktifSmp7';
+
+// Aset visual WebP ultra-ringan hasil generate Gemini (total 35.7 KB, di-host di Supabase Storage)
+const GEMINI_ASSETS = {
+  heroBanner: 'https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/assets/elearning-smp7/hero-astronaut-gemilang.webp',
+  mountainPath: 'https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/assets/elearning-smp7/mountain-path-bg.webp',
+  mascotTrophy: 'https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/assets/elearning-smp7/mascot-trophy-badge.webp',
+};
+
+// Ikon ilustrasi mapel vektor ringan (0 KB jaringan, tajam di layar retina)
+function MapelCustomIcon({ kode, size = 44 }) {
+  if (kode === 'mtk') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <rect width="48" height="48" rx="14" fill="#eff6ff" />
+        <path d="M12 36L24 11L36 36H12Z" fill="#3b82f6" fillOpacity="0.18" stroke="#2563eb" strokeWidth="2.5" strokeLinejoin="round" />
+        <path d="M19 32L24 21L29 32H19Z" fill="#ffffff" stroke="#2563eb" strokeWidth="1.8" strokeLinejoin="round" />
+        <circle cx="36" cy="14" r="3" fill="#facc15" />
+        <path d="M15 36V33M20 36V34M25 36V33M30 36V34" stroke="#1d4ed8" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (kode === 'ipa') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <rect width="48" height="48" rx="14" fill="#ecfdf5" />
+        <ellipse cx="24" cy="24" rx="14" ry="6" transform="rotate(30 24 24)" stroke="#059669" strokeWidth="2.2" />
+        <ellipse cx="24" cy="24" rx="14" ry="6" transform="rotate(-30 24 24)" stroke="#10b981" strokeWidth="2.2" />
+        <ellipse cx="24" cy="24" rx="14" ry="6" transform="rotate(90 24 24)" stroke="#34d399" strokeWidth="2.2" />
+        <circle cx="24" cy="24" r="4.2" fill="#059669" />
+        <circle cx="35" cy="15" r="2.3" fill="#f59e0b" />
+      </svg>
+    );
+  }
+  if (kode === 'bind') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <rect width="48" height="48" rx="14" fill="#fff7ed" />
+        <path d="M10 15.5C10 14.1 11.1 13 12.5 13H21C22.7 13 24 14.3 24 16V35C24 33.8 22.8 33 21.5 33H12.5C11.1 33 10 31.9 10 30.5V15.5Z" fill="#fdba74" fillOpacity="0.45" stroke="#ea580c" strokeWidth="2.2" strokeLinejoin="round" />
+        <path d="M38 15.5C38 14.1 36.9 13 35.5 13H27C25.3 13 24 14.3 24 16V35C24 33.8 25.2 33 26.5 33H35.5C36.9 33 38 31.9 38 30.5V15.5Z" fill="#fed7aa" fillOpacity="0.65" stroke="#ea580c" strokeWidth="2.2" strokeLinejoin="round" />
+        <path d="M14 19H20M14 23.5H20M28 19H34M28 23.5H34" stroke="#c2410c" strokeWidth="1.8" strokeLinecap="round" />
+        <circle cx="36" cy="11" r="2.6" fill="#facc15" />
+      </svg>
+    );
+  }
+  if (kode === 'ips') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <rect width="48" height="48" rx="14" fill="#f5f3ff" />
+        <circle cx="24" cy="22" r="11" fill="#c4b5fd" fillOpacity="0.4" stroke="#7c3aed" strokeWidth="2.3" />
+        <ellipse cx="24" cy="22" rx="5.2" ry="11" stroke="#7c3aed" strokeWidth="1.8" />
+        <path d="M13.5 22H34.5M15.5 16.5H32.5M15.5 27.5H32.5" stroke="#7c3aed" strokeWidth="1.6" />
+        <path d="M24 33V38M18 38H30" stroke="#6d28d9" strokeWidth="2.3" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true">
+      <rect width="48" height="48" rx="14" fill="#ecfeff" />
+      <rect x="9" y="12" width="21" height="15" rx="6" fill="#67e8f9" fillOpacity="0.45" stroke="#0891b2" strokeWidth="2.2" />
+      <path d="M14 27L12 32L18 27" fill="#67e8f9" stroke="#0891b2" strokeWidth="2" strokeLinejoin="round" />
+      <rect x="21" y="21" width="18" height="13" rx="5.5" fill="#ffffff" stroke="#0e7490" strokeWidth="2.1" />
+      <circle cx="26.5" cy="27.5" r="1.5" fill="#0891b2" />
+      <circle cx="30" cy="27.5" r="1.5" fill="#0891b2" />
+      <circle cx="33.5" cy="27.5" r="1.5" fill="#0891b2" />
+      <path d="M15 19.5H24" stroke="#0e7490" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
 
 const MAPEL_ICONS = { Triangle, Atom, BookOpen, Languages, Globe };
 const TODAY_KEY = () => new Date().toISOString().slice(0, 10);
@@ -380,41 +447,68 @@ export default function ElearningRegulerSmp7({
       {toastMsg && <div style={toastStyle}>{toastMsg}</div>}
 
       {/* =============================================================== */}
-      {/* 1. HERO BANNER + MASKOT ASTRONOT + KARTU LEVEL PEJUANG BELAJAR  */}
+      {/* 1. HERO BANNER ASTRONOT GEMINI + KARTU LEVEL PEJUANG BELAJAR    */}
       {/* =============================================================== */}
       <div style={{
         position: 'relative',
         overflow: 'hidden',
         borderRadius: isMobile ? 20 : 24,
-        background: 'linear-gradient(135deg, #1d4ed8 0%, #2563eb 48%, #38bdf8 100%)',
-        padding: isMobile ? '18px 16px' : '26px 30px',
+        background: 'linear-gradient(135deg, #1d4ed8 0%, #2563eb 52%, #38bdf8 100%)',
+        padding: isMobile ? '18px 16px' : '28px 30px',
         color: '#ffffff',
         marginBottom: 18,
-        boxShadow: '0 12px 32px rgba(37, 99, 235, 0.24)',
+        boxShadow: '0 14px 34px rgba(37, 99, 235, 0.26)',
         display: 'flex',
         flexWrap: 'wrap',
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: 16,
+        minHeight: isMobile ? 190 : 215,
       }}>
-        {/* Siluet gunung dekoratif lembut */}
-        <svg viewBox="0 0 800 180" preserveAspectRatio="none" style={{ position: 'absolute', bottom: 0, left: 0, width: '100%', height: 95, opacity: 0.16, pointerEvents: 'none' }}>
-          <path d="M0,180 L140,80 L260,145 L420,45 L580,130 L710,60 L800,120 L800,180 Z" fill="#ffffff" />
-        </svg>
+        {/* Ilustrasi Astronot Pensil Terbang (WebP 17.5 KB ultra-ringan) */}
+        <img
+          src={GEMINI_ASSETS.heroBanner}
+          alt=""
+          aria-hidden="true"
+          decoding="async"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            objectPosition: isMobile ? '80% center' : 'right center',
+            pointerEvents: 'none',
+            opacity: isMobile ? 0.42 : 0.94,
+          }}
+        />
+        {/* Scrim lembut di sisi kiri agar teks tetap tajam & mudah dibaca */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background: isMobile
+              ? 'linear-gradient(135deg, rgba(29,78,216,0.92) 0%, rgba(37,99,235,0.72) 60%, rgba(56,189,248,0.45) 100%)'
+              : 'linear-gradient(90deg, rgba(29,78,216,0.94) 0%, rgba(37,99,235,0.82) 38%, rgba(37,99,235,0.18) 64%, rgba(56,189,248,0.02) 100%)',
+            pointerEvents: 'none',
+          }}
+        />
 
-        <div style={{ position: 'relative', zIndex: 1, flex: '1 1 320px' }}>
+        <div style={{ position: 'relative', zIndex: 1, flex: '1 1 320px', maxWidth: 500 }}>
           <div style={{
             display: 'inline-flex', alignItems: 'center', gap: 6,
             padding: '4px 12px', borderRadius: 999,
-            background: 'rgba(255,255,255,0.18)',
+            background: 'rgba(255,255,255,0.2)',
+            backdropFilter: 'blur(6px)',
             fontSize: 11.5, fontWeight: 700, marginBottom: 8,
           }}>
             <Sparkles size={13} /> Halo, {firstName}! · Khusus SMP Kelas 7
           </div>
-          <h1 style={{ margin: '0 0 6px', fontSize: isMobile ? 21 : 28, fontWeight: 900, letterSpacing: '-0.02em', lineHeight: 1.18 }}>
+          <h1 style={{ margin: '0 0 6px', fontSize: isMobile ? 21 : 28, fontWeight: 900, letterSpacing: '-0.02em', lineHeight: 1.18, textShadow: '0 2px 10px rgba(15,23,42,0.18)' }}>
             E-Learning Bimbel Gemilang
           </h1>
-          <p style={{ margin: '0 0 16px', fontSize: isMobile ? 12.5 : 14, color: 'rgba(255,255,255,0.92)', lineHeight: 1.5, maxWidth: 480 }}>
+          <p style={{ margin: '0 0 16px', fontSize: isMobile ? 12.5 : 14, color: 'rgba(255,255,255,0.95)', lineHeight: 1.5, maxWidth: 440 }}>
             Jelajahi {summaryStats.totalBabs} bab modul HD &amp; {summaryStats.bankStats.total} bank soal interaktif ({summaryStats.bankStats.bergambar} soal bergambar), taklukkan setiap tantangan!
           </p>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -429,7 +523,7 @@ export default function ElearningRegulerSmp7({
                 padding: '10px 20px', borderRadius: 999, border: 'none',
                 background: '#ffffff', color: '#1d4ed8',
                 fontSize: 13, fontWeight: 800, cursor: 'pointer',
-                boxShadow: '0 6px 16px rgba(15,23,42,0.16)',
+                boxShadow: '0 6px 16px rgba(15,23,42,0.18)',
               }}
             >
               Mulai Belajar <ArrowRight size={15} />
@@ -440,8 +534,9 @@ export default function ElearningRegulerSmp7({
               style={{
                 display: 'inline-flex', alignItems: 'center', gap: 6,
                 padding: '10px 16px', borderRadius: 999,
-                border: '1.5px solid rgba(255,255,255,0.45)',
-                background: 'rgba(255,255,255,0.14)', color: '#ffffff',
+                border: '1.5px solid rgba(255,255,255,0.55)',
+                background: 'rgba(15,23,42,0.22)', color: '#ffffff',
+                backdropFilter: 'blur(4px)',
                 fontSize: 12.5, fontWeight: 800, cursor: 'pointer',
               }}
             >
@@ -450,30 +545,36 @@ export default function ElearningRegulerSmp7({
           </div>
         </div>
 
-        {/* MASKOT + KARTU LEVEL PEJUANG BELAJAR (SESUAI MOCKUP!) */}
-        <div style={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 14 }}>
-          {!isMobile && <MaskotAstronot size={118} mengambang={true} />}
+        {/* KARTU LEVEL PEJUANG BELAJAR + AVATAR ASTRONOT PIALA (WebP 9.9 KB) */}
+        <div style={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 12 }}>
           <div style={{
-            background: 'rgba(255,255,255,0.95)',
+            background: 'rgba(255,255,255,0.96)',
+            backdropFilter: 'blur(8px)',
             color: '#0f172a',
             borderRadius: 18,
-            padding: '14px 16px',
-            minWidth: isMobile ? 160 : 195,
-            boxShadow: '0 10px 24px rgba(15,23,42,0.14)',
+            padding: '12px 15px',
+            minWidth: isMobile ? 175 : 210,
+            boxShadow: '0 10px 26px rgba(15,23,42,0.18)',
+            border: '1px solid rgba(255,255,255,0.85)',
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-              <div style={{
-                width: 38, height: 38, borderRadius: 12,
-                background: 'linear-gradient(135deg, #facc15, #f59e0b)',
-                color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-              }}>
-                <Award size={20} />
-              </div>
+              <img
+                src={GEMINI_ASSETS.mascotTrophy}
+                alt="Maskot Gemilang"
+                loading="lazy"
+                decoding="async"
+                style={{
+                  width: 48, height: 48, borderRadius: 14,
+                  objectFit: 'cover', flexShrink: 0,
+                  border: '2px solid #bfdbfe',
+                  boxShadow: '0 4px 10px rgba(37,99,235,0.18)',
+                }}
+              />
               <div>
-                <div style={{ fontSize: 15, fontWeight: 900, lineHeight: 1.1 }}>
+                <div style={{ fontSize: 15, fontWeight: 900, lineHeight: 1.15 }}>
                   Level {summaryStats.levelInfo.level}
                 </div>
-                <div style={{ fontSize: 11.5, fontWeight: 700, color: '#2563eb' }}>
+                <div style={{ fontSize: 11.5, fontWeight: 800, color: '#2563eb' }}>
                   {summaryStats.levelInfo.gelar}
                 </div>
               </div>
@@ -534,25 +635,36 @@ export default function ElearningRegulerSmp7({
             </select>
           </div>
 
-          {/* SCENIC MOUNTAIN PATH CONTAINER */}
+          {/* SCENIC MOUNTAIN PATH CONTAINER (WebP 8.3 KB ultra-ringan) */}
           <div style={{
             position: 'relative',
             borderRadius: 18,
             overflow: 'hidden',
             background: 'linear-gradient(180deg, #e0f2fe 0%, #f0f9ff 46%, #dcfce7 100%)',
             border: '1px solid #bae6fd',
-            padding: isMobile ? '18px 12px 16px' : '24px 20px 20px',
+            padding: isMobile ? '20px 12px 16px' : '28px 20px 20px',
           }}>
-            {/* SVG Gunung & Jalur Emas */}
+            <img
+              src={GEMINI_ASSETS.mountainPath}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              decoding="async"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                objectPosition: 'center bottom',
+                pointerEvents: 'none',
+                opacity: 0.92,
+              }}
+            />
+            {/* Jalur emas bergelombang di atas pegunungan */}
             <svg viewBox="0 0 1000 180" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}>
-              <path d="M0,180 L130,92 L240,140 L410,60 L540,118 L740,26 L890,115 L1000,75 L1000,180 Z" fill="#bbf7d0" opacity="0.65" />
-              <path d="M0,180 L190,118 L340,152 L530,85 L740,42 L860,128 L1000,98 L1000,180 Z" fill="#86efac" opacity="0.55" />
-              {/* Puncak salju + bendera merah */}
-              <polygon points="740,26 708,62 726,56 740,66 756,55 772,62" fill="#ffffff" opacity="0.92" />
-              <line x1="740" y1="26" x2="740" y2="8" stroke="#334155" strokeWidth="2.5" />
-              <polygon points="740,8 758,14 740,20" fill="#ef4444" />
-              {/* Jalur emas bergelombang */}
-              <path d="M40,122 Q240,78 480,104 T960,82" fill="none" stroke="#facc15" strokeWidth="7" strokeLinecap="round" strokeDasharray="1 0" opacity="0.85" />
+              <path d="M40,122 Q240,78 480,104 T960,82" fill="none" stroke="#fef08a" strokeWidth="10" strokeLinecap="round" opacity="0.55" />
+              <path d="M40,122 Q240,78 480,104 T960,82" fill="none" stroke="#facc15" strokeWidth="5.5" strokeLinecap="round" strokeDasharray="10 8" opacity="0.92" />
             </svg>
 
             {/* NODE POS BAB 1..N (SCROLLABLE HORIZONTAL DI MOBILE) */}
@@ -1045,10 +1157,10 @@ export default function ElearningRegulerSmp7({
                 }}
               >
                 <div style={{ background: m.gradHeader, padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ width: 42, height: 42, borderRadius: 12, background: '#ffffff', color: m.warna, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Icon size={22} />
+                  <div style={{ borderRadius: 14, overflow: 'hidden', boxShadow: '0 4px 12px rgba(15,23,42,0.08)', lineHeight: 0 }}>
+                    <MapelCustomIcon kode={m.kode} size={46} />
                   </div>
-                  <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 9px', borderRadius: 999, background: '#ffffff', color: m.warna }}>
+                  <span style={{ fontSize: 11, fontWeight: 800, padding: '4px 10px', borderRadius: 999, background: '#ffffff', color: m.warna, boxShadow: '0 2px 6px rgba(15,23,42,0.06)' }}>
                     {m.jumlahBab} Bab
                   </span>
                 </div>
