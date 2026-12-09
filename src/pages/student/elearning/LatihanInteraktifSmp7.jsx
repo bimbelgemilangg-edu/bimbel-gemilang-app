@@ -50,6 +50,15 @@ const HURUF = ['A', 'B', 'C', 'D', 'E'];
 
 function cekJawabanBenar(soal, jawabanSiswa) {
   if (jawabanSiswa === undefined || jawabanSiswa === null || jawabanSiswa === '') return false;
+  if (soal.jenisSoal === 'tabel_bs') {
+    const kunciArr = Array.isArray(soal.kunci) ? soal.kunci : [];
+    const ansArr = Array.isArray(jawabanSiswa) ? jawabanSiswa : [];
+    return (
+      kunciArr.length > 0 &&
+      ansArr.length === kunciArr.length &&
+      kunciArr.every((v, i) => String(ansArr[i] || '').toUpperCase() === String(v).toUpperCase())
+    );
+  }
   if (soal.jenisSoal === 'pg_kompleks') {
     const kunciArr = Array.isArray(soal.kunci) ? [...soal.kunci].sort() : [String(soal.kunci)];
     const ansArr = Array.isArray(jawabanSiswa) ? [...jawabanSiswa].sort() : [];
@@ -60,6 +69,31 @@ function cekJawabanBenar(soal, jawabanSiswa) {
     return norm(jawabanSiswa) === norm(soal.kunci);
   }
   return String(jawabanSiswa).trim().toUpperCase() === String(soal.kunci).trim().toUpperCase();
+}
+
+function isSoalTerjawab(soal, ans) {
+  if (soal.jenisSoal === 'tabel_bs') {
+    const totalRows = Array.isArray(soal.pernyataanBs) ? soal.pernyataanBs.length : 3;
+    return Array.isArray(ans) && ans.filter((v) => v === 'B' || v === 'S').length >= totalRows;
+  }
+  return Array.isArray(ans) ? ans.length > 0 : (ans !== undefined && ans !== null && String(ans).trim() !== '');
+}
+
+function formatJawabanLabel(soal, val) {
+  if (val === undefined || val === null || val === '') return 'Belum dijawab';
+  if (soal.jenisSoal === 'tabel_bs') {
+    if (!Array.isArray(val) || val.filter(Boolean).length === 0) return 'Belum dijawab';
+    return val.map((v) => v || '–').join('–');
+  }
+  if (soal.jenisSoal === 'pg_kompleks') {
+    if (!Array.isArray(val) || val.length === 0) return 'Belum dijawab';
+    const sorted = [...val].sort();
+    return sorted.map((h) => {
+      const i = HURUF.indexOf(h);
+      return i >= 0 ? `(${i + 1})` : h;
+    }).join(', ');
+  }
+  return Array.isArray(val) ? val.join(', ') : String(val);
 }
 
 function formatTimer(sec) {
@@ -188,14 +222,25 @@ export default function LatihanInteraktifSmp7({
     }
   };
 
+  const handleSelectBsRow = (rowIdx, val) => {
+    if (submitted) return;
+    if (cfg.instantFeedback && checkedMap[currentSoal.id]) return;
+    const totalRows = Array.isArray(currentSoal.pernyataanBs) ? currentSoal.pernyataanBs.length : 3;
+    setAnswers((prev) => {
+      const cur = Array.isArray(prev[currentSoal.id])
+        ? [...prev[currentSoal.id]]
+        : Array(totalRows).fill('');
+      while (cur.length < totalRows) cur.push('');
+      cur[rowIdx] = val;
+      return { ...prev, [currentSoal.id]: cur };
+    });
+  };
+
   const handleCheckInstant = () => {
     setCheckedMap((prev) => ({ ...prev, [currentSoal.id]: true }));
   };
 
-  const answeredCount = soalList.filter((s) => {
-    const a = answers[s.id];
-    return Array.isArray(a) ? a.length > 0 : (a !== undefined && a !== null && String(a).trim() !== '');
-  }).length;
+  const answeredCount = soalList.filter((s) => isSoalTerjawab(s, answers[s.id])).length;
 
   // =====================================================================
   // TAMPILAN HASIL & ANALISIS PENGUASAAN SUBBAB
@@ -265,8 +310,8 @@ export default function LatihanInteraktifSmp7({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {soalList.map((s, i) => {
               const ok = cekJawabanBenar(s, answers[s.id]);
-              const ansDisp = Array.isArray(answers[s.id]) ? answers[s.id].join(', ') : (answers[s.id] || 'Belum dijawab');
-              const keyDisp = Array.isArray(s.kunci) ? s.kunci.join(', ') : s.kunci;
+              const ansDisp = formatJawabanLabel(s, answers[s.id]);
+              const keyDisp = formatJawabanLabel(s, s.kunci);
               return (
                 <div
                   key={s.id}
@@ -332,10 +377,14 @@ export default function LatihanInteraktifSmp7({
         .smp7-rich-html p { margin: 0 0 8px; }
         .smp7-rich-html p:last-child { margin-bottom: 0; }
         .smp7-rich-html .table-wrap { overflow-x: auto; margin: 10px 0; }
-        .smp7-rich-html table.data-table { width: 100%; border-collapse: collapse; font-size: 13px; background: #fff; }
-        .smp7-rich-html table.data-table th, .smp7-rich-html table.data-table td { border: 1px solid #cbd5e1; padding: 7px 10px; text-align: left; }
-        .smp7-rich-html table.data-table th { background: #eff6ff; color: #1e3a8a; font-weight: 800; }
-        .smp7-rich-html table.data-table tbody tr:nth-child(even) { background: #f8fafc; }
+        .smp7-rich-html table.data-table, .smp7-rich-html table.md-table { width: 100%; border-collapse: collapse; font-size: 13px; background: #fff; }
+        .smp7-rich-html table.data-table th, .smp7-rich-html table.data-table td,
+        .smp7-rich-html table.md-table th, .smp7-rich-html table.md-table td { border: 1px solid #cbd5e1; padding: 7px 10px; text-align: left; }
+        .smp7-rich-html table.data-table th, .smp7-rich-html table.md-table th { background: #eff6ff; color: #1e3a8a; font-weight: 800; }
+        .smp7-rich-html table.data-table tbody tr:nth-child(even), .smp7-rich-html table.md-table tbody tr:nth-child(even) { background: #f8fafc; }
+        .smp7-rich-html ul, .smp7-rich-html ol { margin: 6px 0 8px 18px; padding: 0; }
+        .smp7-rich-html li { margin-bottom: 4px; }
+        .smp7-rich-html .proving-only, .smp7-rich-html .visual-blueprint, .smp7-rich-html .meta-proving { display: none !important; }
         .smp7-rich-html .math { font-family: "Cambria Math", "STIX Two Math", Georgia, serif; font-size: 1.04em; white-space: nowrap; }
         .smp7-rich-html .frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 2px; font-size: 0.88em; line-height: 1.15; }
         .smp7-rich-html .frac .num { border-bottom: 1.2px solid currentColor; padding: 0 4px 1px; }
@@ -421,12 +470,16 @@ export default function LatihanInteraktifSmp7({
             </div>
             <span style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
               {currentSoal.jenisSoal === 'pg_kompleks'
-                ? '☑️ Pilihan Ganda Kompleks'
-                : currentSoal.jenisSoal === 'benar_salah'
-                  ? '⚖️ Benar / Salah'
-                  : currentSoal.jenisSoal === 'isian'
-                    ? '✏️ Isian Singkat'
-                    : '🔘 Pilihan Ganda'}
+                ? '☑️ Pilih Lebih dari Satu (PGK–MCMA)'
+                : currentSoal.jenisSoal === 'tabel_bs'
+                  ? '⚖️ Tabel Benar / Salah (PGK–BS)'
+                  : currentSoal.jenisSoal === 'pg_gambar'
+                    ? '🖼️ Pilihan Ganda Opsi Gambar'
+                    : currentSoal.jenisSoal === 'benar_salah'
+                      ? '⚖️ Benar / Salah'
+                      : currentSoal.jenisSoal === 'isian'
+                        ? '✏️ Isian Singkat'
+                        : '🔘 Pilihan Ganda'}
             </span>
           </div>
 
@@ -462,6 +515,44 @@ export default function LatihanInteraktifSmp7({
               >
                 <ZoomIn size={12} /> Perbesar
               </button>
+            </div>
+          )}
+
+          {/* WACANA / TEKS BACAAN STIMULUS (KHUSUS LITERASI B.INDO & B.INGGRIS) */}
+          {currentSoal.wacanaHtml && (
+            <div style={{
+              marginBottom: 16,
+              borderRadius: 14,
+              background: '#f8fafc',
+              border: '1px solid #cbd5e1',
+              overflow: 'hidden',
+            }}>
+              <div style={{
+                padding: '9px 14px',
+                background: 'linear-gradient(90deg, #eff6ff 0%, #f8fafc 100%)',
+                borderBottom: '1px solid #e2e8f0',
+                fontSize: 12,
+                fontWeight: 800,
+                color: '#1e40af',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+              }}>
+                <BookOpen size={14} />
+                <span>{currentSoal.wacanaHeader || 'Bacaan / Stimulus Soal'}</span>
+              </div>
+              <div
+                className="smp7-rich-html"
+                style={{
+                  padding: isMobile ? '12px 13px' : '14px 16px',
+                  maxHeight: isMobile ? 280 : 340,
+                  overflowY: 'auto',
+                  fontSize: isMobile ? 13.5 : 14,
+                  color: '#1e293b',
+                  lineHeight: 1.65,
+                }}
+                dangerouslySetInnerHTML={{ __html: currentSoal.wacanaHtml }}
+              />
             </div>
           )}
 
@@ -509,6 +600,176 @@ export default function LatihanInteraktifSmp7({
                   Cek Jawaban
                 </button>
               )}
+            </div>
+          ) : currentSoal.jenisSoal === 'tabel_bs' ? (
+            <div style={{ marginBottom: 16 }}>
+              <div style={{
+                borderRadius: 14,
+                border: '1.5px solid #e2e8f0',
+                overflow: 'hidden',
+                background: '#ffffff',
+              }}>
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: isMobile ? '1fr 122px' : '1fr 164px',
+                  background: '#eff6ff',
+                  borderBottom: '1px solid #cbd5e1',
+                  padding: '9px 12px',
+                  fontSize: 12,
+                  fontWeight: 800,
+                  color: '#1e3a8a',
+                }}>
+                  <span>Pernyataan</span>
+                  <span style={{ textAlign: 'center' }}>Benar / Salah</span>
+                </div>
+                {(currentSoal.pernyataanBs || []).map((row, ri) => {
+                  const ansArr = Array.isArray(currentAns) ? currentAns : [];
+                  const chosen = ansArr[ri] || '';
+                  const keyVal = Array.isArray(currentSoal.kunci) ? currentSoal.kunci[ri] : '';
+                  const rowOk = isInstantRevealed && chosen === keyVal;
+                  const rowWrong = isInstantRevealed && chosen !== keyVal;
+                  return (
+                    <div
+                      key={row.no || ri}
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: isMobile ? '1fr 122px' : '1fr 164px',
+                        alignItems: 'center',
+                        gap: 10,
+                        padding: '11px 12px',
+                        borderBottom: ri < (currentSoal.pernyataanBs?.length || 0) - 1 ? '1px solid #f1f5f9' : 'none',
+                        background: rowOk ? '#f0fdf4' : rowWrong ? '#fef2f2' : (ri % 2 === 1 ? '#f8fafc' : '#ffffff'),
+                      }}
+                    >
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                        <span style={{
+                          fontSize: 12, fontWeight: 800, color: '#2563eb',
+                          background: '#eff6ff', borderRadius: 6, padding: '2px 7px', flexShrink: 0,
+                        }}>
+                          ({row.no || ri + 1})
+                        </span>
+                        <span
+                          className="smp7-rich-html"
+                          style={{ fontSize: 13.5, fontWeight: 600, color: '#0f172a', lineHeight: 1.5 }}
+                          dangerouslySetInnerHTML={{ __html: row.html || row.teks }}
+                        />
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
+                        {['B', 'S'].map((code) => {
+                          const isSel = chosen === code;
+                          const isKeyCode = isInstantRevealed && keyVal === code;
+                          let btnBg = isSel ? (code === 'B' ? '#2563eb' : '#ea580c') : '#f1f5f9';
+                          let btnColor = isSel ? '#ffffff' : '#334155';
+                          let btnBorder = isSel ? btnBg : '#cbd5e1';
+                          if (isInstantRevealed) {
+                            if (isKeyCode) { btnBg = '#10b981'; btnColor = '#fff'; btnBorder = '#10b981'; }
+                            else if (isSel && !isKeyCode) { btnBg = '#ef4444'; btnColor = '#fff'; btnBorder = '#ef4444'; }
+                          }
+                          return (
+                            <button
+                              key={code}
+                              type="button"
+                              onClick={() => handleSelectBsRow(ri, code)}
+                              style={{
+                                flex: 1,
+                                padding: isMobile ? '7px 4px' : '7px 10px',
+                                borderRadius: 9,
+                                border: `1.5px solid ${btnBorder}`,
+                                background: btnBg,
+                                color: btnColor,
+                                fontSize: isMobile ? 11.5 : 12.5,
+                                fontWeight: 800,
+                                cursor: isInstantRevealed ? 'default' : 'pointer',
+                                transition: 'all 0.15s ease',
+                              }}
+                            >
+                              {code === 'B' ? 'Benar' : 'Salah'}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              {cfg.instantFeedback && !isInstantRevealed && (
+                <button
+                  type="button"
+                  disabled={!isSoalTerjawab(currentSoal, currentAns)}
+                  onClick={handleCheckInstant}
+                  style={{ ...primaryBtnStyle(cfg.warna), marginTop: 10 }}
+                >
+                  Cek Jawaban Tabel
+                </button>
+              )}
+            </div>
+          ) : currentSoal.jenisSoal === 'pg_gambar' && Array.isArray(currentSoal.opsiGambar) ? (
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(2, 1fr)',
+              gap: 12,
+              marginBottom: 16,
+            }}>
+              {currentSoal.opsiGambar.map((imgUrl, oi) => {
+                const h = HURUF[oi];
+                const isSelected = currentAns === h;
+                const isKey = currentSoal.kunci === h;
+                let borderCol = isSelected ? cfg.warna : '#e2e8f0';
+                let bgCol = isSelected ? `${cfg.warna}10` : '#ffffff';
+                if (isInstantRevealed) {
+                  if (isKey) { borderCol = '#10b981'; bgCol = '#ecfdf5'; }
+                  else if (isSelected && !isKey) { borderCol = '#ef4444'; bgCol = '#fef2f2'; }
+                }
+                return (
+                  <div
+                    key={h}
+                    onClick={() => handleSelectOption(h)}
+                    style={{
+                      position: 'relative',
+                      borderRadius: 14,
+                      border: `2px solid ${borderCol}`,
+                      background: bgCol,
+                      padding: 10,
+                      cursor: isInstantRevealed ? 'default' : 'pointer',
+                      transition: 'all 0.15s ease',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                      <span style={{
+                        width: 28, height: 28, borderRadius: '50%',
+                        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                        fontSize: 13, fontWeight: 800,
+                        background: isSelected ? cfg.warna : '#f1f5f9',
+                        color: isSelected ? '#ffffff' : '#334155',
+                      }}>
+                        {h}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setZoomImg(imgUrl); }}
+                        style={{
+                          display: 'inline-flex', alignItems: 'center', gap: 3,
+                          padding: '3px 7px', borderRadius: 7, border: '1px solid #cbd5e1',
+                          background: '#ffffff', color: '#334155', fontSize: 10.5, fontWeight: 700, cursor: 'pointer',
+                        }}
+                      >
+                        <ZoomIn size={11} /> Zoom
+                      </button>
+                    </div>
+                    <img
+                      src={imgUrl}
+                      alt={`Pilihan ${h}`}
+                      style={{
+                        width: '100%',
+                        height: isMobile ? 125 : 165,
+                        objectFit: 'contain',
+                        borderRadius: 10,
+                        background: '#f8fafc',
+                      }}
+                    />
+                  </div>
+                );
+              })}
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
@@ -595,7 +856,7 @@ export default function LatihanInteraktifSmp7({
                 {isCurrentCorrect ? <CheckCircle2 size={17} /> : <XCircle size={17} />}
                 {isCurrentCorrect
                   ? 'Benar! Mantap sekali!'
-                  : `Kurang tepat. Kunci jawaban: ${Array.isArray(currentSoal.kunci) ? currentSoal.kunci.join(', ') : currentSoal.kunci}`}
+                  : `Kurang tepat. Kunci jawaban: ${formatJawabanLabel(currentSoal, currentSoal.kunci)}`}
               </div>
               <div style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.55 }}>
                 {currentSoal.pembahasanHtml ? (
@@ -673,7 +934,7 @@ export default function LatihanInteraktifSmp7({
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8, marginBottom: 14 }}>
             {soalList.map((s, i) => {
               const a = answers[s.id];
-              const isAnswered = Array.isArray(a) ? a.length > 0 : (a !== undefined && a !== null && String(a).trim() !== '');
+              const isAnswered = isSoalTerjawab(s, a);
               const isRagu = Boolean(raguMap[s.id]);
               const isActive = i === idx;
               return (
