@@ -1,16 +1,17 @@
 // src/pages/student/elearning/ElearningRegulerSmp7.jsx
-// Tampilan E-Learning Reguler SMP Kelas 7 (Sisi Siswa)
-// Menggabungkan:
-//  - Level 1: Beranda E-Learning (Hero + Ringkasan Belajarmu + Jalur Belajarmu + Kartu Mapel)
-//  - Level 2: Jalur Pendakian Bab per Mapel (Semester 1 & 2 + Tab Tugas & Kuis Kelas Tentor)
-//  - Level 3: Ruang Belajar Bab (Daftar Subbab A-E + Pembaca PDF HD + Progres & XP)
+// Tampilan E-Learning Reguler SMP Kelas 7 (Sisi Siswa) — Edisi Jalur Pendakian & 4 Mode Latihan
+// Sesuai mockup terbaru:
+//  - Hero Banner biru + Maskot Astronot + Kartu Level & XP ("Pejuang Belajar")
+//  - Jalur Pendakian Belajar (Gunung Interaktif Horizontal dengan pemilih mapel & node Bab 1..N)
+//  - Ruang Kerja Bab: Progress Ring + 4 Tab (Subbab & Latihan, Modul PDF HD, Evaluasi Bab, Latihan Berkala) + Tugas Kelas
+//  - Mesin 4 Mode Latihan (Latihan Pemahaman 5 soal, Tantangan Subbab 10 soal, Evaluasi Bab 15 soal, Latihan Berkala 10 soal)
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../../firebase';
 import {
-  BookOpen, Search, ArrowRight, ArrowLeft, CheckCircle2, Clock,
-  Trophy, Flame, Target, FileQuestion, Layers, ChevronRight,
-  Sparkles, Compass, Triangle, Atom, Languages, Globe, Play, Award
+  BookOpen, Search, ArrowRight, CheckCircle2, Trophy, Flame, Target,
+  FileQuestion, ChevronRight, Sparkles, Compass, Triangle, Atom,
+  Languages, Globe, Play, Zap, Award, RefreshCw, ClipboardCheck
 } from 'lucide-react';
 import MaskotAstronot from '../../../components/MaskotAstronot';
 import {
@@ -18,32 +19,27 @@ import {
   ELEARNING_SMP7_ALL_BABS,
   cocokMapelSmp7,
 } from '../../../data/elearningRegulerSmp7Data';
+import {
+  rakitPaketLatihanSmp7,
+  hitungStatistikBankSoalSmp7,
+} from '../../../data/bankSoalSmp7Data';
 import PdfModulBabReader from './PdfModulBabReader';
+import LatihanInteraktifSmp7 from './LatihanInteraktifSmp7';
 
-const MAPEL_ICONS = {
-  Triangle,
-  Atom,
-  BookOpen,
-  Languages,
-  Globe,
-};
-
+const MAPEL_ICONS = { Triangle, Atom, BookOpen, Languages, Globe };
 const TODAY_KEY = () => new Date().toISOString().slice(0, 10);
 
 function getLocalProgressKey(studentId) {
   return `gemilang_elearning_smp7_${studentId || 'guest'}`;
 }
-
 function loadLocalProgress(studentId) {
   try {
     const raw = localStorage.getItem(getLocalProgressKey(studentId));
-    if (!raw) return null;
-    return JSON.parse(raw);
+    return raw ? JSON.parse(raw) : null;
   } catch (_e) {
     return null;
   }
 }
-
 function saveLocalProgress(studentId, data) {
   try {
     localStorage.setItem(getLocalProgressKey(studentId), JSON.stringify(data));
@@ -52,10 +48,24 @@ function saveLocalProgress(studentId, data) {
 
 const DEFAULT_PROGRESS = {
   xp: 0,
-  babs: {},       // { [babId]: { completed: bool, maxPage: number, totalPages: number, updatedAt: number } }
-  activeDays: [], // ['2026-12-09', ...]
+  babs: {},             // { [babId]: { completed, maxPage, totalPages, skorTerakhir, latihanSelesai } }
+  riwayatSkor: [],      // [{ mode, babId, skor, ts }]
+  soalSudahDikerjakan: [],
+  activeDays: [],
   lastBabId: null,
 };
+
+function getLevelInfo(xp = 0) {
+  const level = Math.floor(xp / 200) + 1;
+  const minXp = (level - 1) * 200;
+  const nextXp = level * 200;
+  const pct = Math.min(100, Math.round(((xp - minXp) / 200) * 100));
+  const gelar =
+    level >= 5 ? 'Master Gemilang' :
+    level >= 3 ? 'Pejuang Belajar' :
+    level >= 2 ? 'Penjelajah Ilmu' : 'Bintang Pemula';
+  return { level, xp, nextXp, pct, gelar };
+}
 
 export default function ElearningRegulerSmp7({
   studentData = {},
@@ -67,24 +77,40 @@ export default function ElearningRegulerSmp7({
   const studentId = studentData?.id || studentData?.nim || localStorage.getItem('studentId') || '';
 
   const [progress, setProgress] = useState(() => loadLocalProgress(studentId) || DEFAULT_PROGRESS);
-  const [filterMapelKode, setFilterMapelKode] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedMapelKode, setSelectedMapelKode] = useState(null);
-  const [mapelTab, setMapelTab] = useState('jalur'); // 'jalur' | 'kelas'
-  const [semesterFilter, setSemesterFilter] = useState('all'); // 'all' | 1 | 2
-  const [activeBabId, setActiveBabId] = useState(null);
-  const [jumpPage, setJumpPage] = useState(null);
+  const [activeMapelKode, setActiveMapelKode] = useState('mtk');
+  const [activeBabId, setActiveBabId] = useState('smp7-mtk-bab-01');
+  const [babTab, setBabTab] = useState('subbab'); // 'subbab' | 'pdf' | 'evaluasi' | 'berkala' | 'kelas'
+  const [pdfJumpPage, setPdfJumpPage] = useState(1);
+  const [activeSession, setActiveSession] = useState(null); // { mode, mapelKode, mapelNama, babId, babJudul, subbabHuruf, subbabLabel, soalList }
   const [toastMsg, setToastMsg] = useState('');
 
-  // Muat progres dari Firestore + gabungkan dengan localStorage
+  // Daftar mapel sesuai enrolledSubjects siswa
+  const visibleMapels = useMemo(() => {
+    const enrolled = studentData?.enrolledSubjects || [];
+    const filtered = ELEARNING_SMP7_MAPEL.filter((m) => cocokMapelSmp7(m, enrolled));
+    return filtered.length > 0 ? filtered : ELEARNING_SMP7_MAPEL;
+  }, [studentData?.enrolledSubjects]);
+
+  // Pastikan activeMapelKode & activeBabId valid terhadap visibleMapels
+  useEffect(() => {
+    if (!visibleMapels.some((m) => m.kode === activeMapelKode)) {
+      const first = visibleMapels[0];
+      if (first) {
+        setActiveMapelKode(first.kode);
+        setActiveBabId(first.babs[0]?.babId || null);
+      }
+    }
+  }, [visibleMapels, activeMapelKode]);
+
+  // Muat & gabungkan progres dari Firestore
   useEffect(() => {
     if (!studentId) return;
-    let active = true;
+    let alive = true;
     (async () => {
       try {
-        const ref = doc(db, 'progres_belajar_reguler', studentId);
-        const snap = await getDoc(ref);
-        if (!active) return;
+        const snap = await getDoc(doc(db, 'progres_belajar_reguler', studentId));
+        if (!alive) return;
         const local = loadLocalProgress(studentId) || DEFAULT_PROGRESS;
         const remote = snap.exists() ? snap.data() : DEFAULT_PROGRESS;
         const mergedDays = Array.from(new Set([
@@ -92,9 +118,7 @@ export default function ElearningRegulerSmp7({
           ...(local.activeDays || []),
           TODAY_KEY(),
         ])).slice(-60);
-
         const mergedBabs = { ...(remote.babs || {}), ...(local.babs || {}) };
-        // Pastikan status completed menang jika salah satu true
         Object.keys(remote.babs || {}).forEach((k) => {
           if (remote.babs[k]?.completed) {
             mergedBabs[k] = {
@@ -105,28 +129,37 @@ export default function ElearningRegulerSmp7({
             };
           }
         });
-
-        const completedCount = Object.values(mergedBabs).filter((b) => b?.completed).length;
         const merged = {
-          xp: Math.max(remote.xp || 0, local.xp || 0, completedCount * 20),
+          xp: Math.max(remote.xp || 0, local.xp || 0),
           babs: mergedBabs,
+          riwayatSkor: (local.riwayatSkor?.length || 0) >= (remote.riwayatSkor?.length || 0)
+            ? (local.riwayatSkor || [])
+            : (remote.riwayatSkor || []),
+          soalSudahDikerjakan: Array.from(new Set([
+            ...(remote.soalSudahDikerjakan || []),
+            ...(local.soalSudahDikerjakan || []),
+          ])).slice(-300),
           activeDays: mergedDays,
           lastBabId: local.lastBabId || remote.lastBabId || null,
         };
         setProgress(merged);
         saveLocalProgress(studentId, merged);
-      } catch (_err) {
-        // Fallback ke localStorage tanpa error ke siswa
-      }
+        if (merged.lastBabId) {
+          const found = ELEARNING_SMP7_ALL_BABS.find((b) => b.babId === merged.lastBabId);
+          if (found && visibleMapels.some((m) => m.kode === found.mapelKode)) {
+            setActiveMapelKode(found.mapelKode);
+            setActiveBabId(found.babId);
+          }
+        }
+      } catch (_e) { /* fallback localStorage */ }
     })();
-    return () => { active = false; };
-  }, [studentId]);
+    return () => { alive = false; };
+  }, [studentId, visibleMapels]);
 
   const persistProgress = useCallback((updater) => {
     setProgress((prev) => {
       const next = typeof updater === 'function' ? updater(prev) : updater;
-      const today = TODAY_KEY();
-      const activeDays = Array.from(new Set([...(next.activeDays || []), today])).slice(-60);
+      const activeDays = Array.from(new Set([...(next.activeDays || []), TODAY_KEY()])).slice(-60);
       const finalData = { ...next, activeDays };
       saveLocalProgress(studentId, finalData);
       if (studentId) {
@@ -142,108 +175,91 @@ export default function ElearningRegulerSmp7({
 
   const showToast = useCallback((msg) => {
     setToastMsg(msg);
-    setTimeout(() => setToastMsg(''), 3000);
+    setTimeout(() => setToastMsg(''), 3200);
   }, []);
 
-  // Daftar mapel sesuai enrolledSubjects siswa (jika kosong, tampilkan semua 5 mapel SMP 7)
-  const visibleMapels = useMemo(() => {
-    const enrolled = studentData?.enrolledSubjects || [];
-    const filtered = ELEARNING_SMP7_MAPEL.filter((m) => cocokMapelSmp7(m, enrolled));
-    return filtered.length > 0 ? filtered : ELEARNING_SMP7_MAPEL;
-  }, [studentData?.enrolledSubjects]);
-
-  // Kelompokkan modul/kuis tentor per kode mapel SMP 7
   const teacherItemsByMapel = useMemo(() => {
     const map = {};
     ELEARNING_SMP7_MAPEL.forEach((m) => { map[m.kode] = []; });
     (modules || []).forEach((item) => {
       const subj = String(item.subject || item.mapel || '').toLowerCase();
-      const match = ELEARNING_SMP7_MAPEL.find((m) =>
-        m.matchKeys.some((k) => subj.includes(k))
-      );
-      if (match) {
-        map[match.kode].push(item);
-      }
+      const match = ELEARNING_SMP7_MAPEL.find((m) => m.matchKeys.some((k) => subj.includes(k)));
+      if (match) map[match.kode].push(item);
     });
     return map;
   }, [modules]);
 
-  // Hitung KPI Ringkasan Belajarmu
-  const summaryStats = useMemo(() => {
-    const allAllowedBabs = visibleMapels.flatMap((m) => m.babs);
-    const totalBabs = allAllowedBabs.length;
-    const completedBabs = allAllowedBabs.filter((b) => progress.babs?.[b.babId]?.completed).length;
-    const startedBabs = allAllowedBabs.filter((b) => (progress.babs?.[b.babId]?.maxPage || 0) > 0 || progress.babs?.[b.babId]?.completed).length;
-
-    const scores = Object.values(quizSubmissions || {})
-      .map((s) => (typeof s?.score === 'number' ? s.score : null))
-      .filter((v) => v !== null);
-    const avgScore = scores.length > 0
-      ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length)
-      : null;
-
-    const totalXp = (progress.xp || 0) + scores.length * 15;
-    const level = Math.floor(totalXp / 100) + 1;
-    const activeDaysCount = Math.max(1, (progress.activeDays || []).length);
-
-    return { totalBabs, completedBabs, startedBabs, avgScore, totalXp, level, activeDaysCount };
-  }, [visibleMapels, progress, quizSubmissions]);
-
-  // Bab terakhir / rekomendasi berikutnya untuk tombol "Mulai Belajar ->"
-  const resumeBab = useMemo(() => {
-    if (progress.lastBabId) {
-      const found = ELEARNING_SMP7_ALL_BABS.find((b) => b.babId === progress.lastBabId);
-      if (found && visibleMapels.some((m) => m.kode === found.mapelKode)) return found;
-    }
-    const firstUnfinished = visibleMapels
-      .flatMap((m) => m.babs.map((b) => ({ ...b, mapelNama: m.nama, mapelWarna: m.warna })))
-      .find((b) => !progress.babs?.[b.babId]?.completed);
-    return firstUnfinished || ELEARNING_SMP7_ALL_BABS[0];
-  }, [progress.lastBabId, progress.babs, visibleMapels]);
-
   const activeMapel = useMemo(
-    () => visibleMapels.find((m) => m.kode === selectedMapelKode) || null,
-    [visibleMapels, selectedMapelKode]
+    () => visibleMapels.find((m) => m.kode === activeMapelKode) || visibleMapels[0],
+    [visibleMapels, activeMapelKode]
   );
 
   const activeBab = useMemo(
-    () => ELEARNING_SMP7_ALL_BABS.find((b) => b.babId === activeBabId) || null,
-    [activeBabId]
+    () => activeMapel?.babs?.find((b) => b.babId === activeBabId) || activeMapel?.babs?.[0] || null,
+    [activeMapel, activeBabId]
   );
 
-  const openBab = useCallback((bab) => {
-    setSelectedMapelKode(bab.mapelKode);
-    setActiveBabId(bab.babId);
-    setJumpPage(null);
-    persistProgress((prev) => ({ ...prev, lastBabId: bab.babId }));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [persistProgress]);
+  const selectMapel = useCallback((kode, targetBabId = null) => {
+    const m = visibleMapels.find((x) => x.kode === kode) || visibleMapels[0];
+    if (!m) return;
+    setActiveMapelKode(m.kode);
+    setActiveBabId(targetBabId || m.babs[0]?.babId || null);
+    setBabTab('subbab');
+    setPdfJumpPage(1);
+  }, [visibleMapels]);
 
-  const handlePageChange = useCallback((page, total) => {
-    if (!activeBabId) return;
+  // Mulai sesi latihan interaktif (4 Mode)
+  const startLatihan = useCallback(({ mode, mapel, bab, subbab = null }) => {
+    const soalList = rakitPaketLatihanSmp7({
+      mode,
+      mapelKode: mapel.kode,
+      babId: mode === 'berkala' ? null : bab?.babId,
+      subbabHuruf: subbab?.huruf || null,
+      riwayatPenguasaan: progress.babs,
+      soalSudahDikerjakan: progress.soalSudahDikerjakan,
+    });
+    setActiveSession({
+      mode,
+      mapelKode: mapel.kode,
+      mapelNama: mapel.nama,
+      babId: bab?.babId || null,
+      babJudul: mode === 'berkala' ? 'Campuran Lintas Bab' : `Bab ${bab?.babNomor}: ${bab?.judulBab}`,
+      subbabHuruf: subbab?.huruf || null,
+      subbabLabel: subbab ? `Subbab ${subbab.huruf} · ${subbab.judul}` : '',
+      soalList,
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [progress.babs, progress.soalSudahDikerjakan]);
+
+  const handleCompleteSession = useCallback(({ mode, skor, xpEarned, soalIds }) => {
+    const babId = activeSession?.babId;
     persistProgress((prev) => {
-      const prevBab = prev.babs?.[activeBabId] || {};
-      const nextMax = Math.max(prevBab.maxPage || 0, page);
-      if (nextMax === prevBab.maxPage && total === prevBab.totalPages) return prev;
+      const prevBab = babId ? (prev.babs?.[babId] || {}) : null;
+      const nextBabs = babId ? {
+        ...(prev.babs || {}),
+        [babId]: {
+          ...prevBab,
+          skorTerakhir: skor,
+          latihanSelesai: (prevBab.latihanSelesai || 0) + 1,
+          completed: prevBab.completed || (mode === 'evaluasi' && skor >= 70),
+          updatedAt: Date.now(),
+        },
+      } : (prev.babs || {});
+
       return {
         ...prev,
-        lastBabId: activeBabId,
-        babs: {
-          ...(prev.babs || {}),
-          [activeBabId]: {
-            ...prevBab,
-            maxPage: nextMax,
-            totalPages: total,
-            updatedAt: Date.now(),
-          },
-        },
+        xp: (prev.xp || 0) + xpEarned,
+        babs: nextBabs,
+        riwayatSkor: [...(prev.riwayatSkor || []), { mode, babId, skor, ts: Date.now() }].slice(-50),
+        soalSudahDikerjakan: Array.from(new Set([...(prev.soalSudahDikerjakan || []), ...(soalIds || [])])).slice(-300),
+        lastBabId: babId || prev.lastBabId,
       };
     });
-  }, [activeBabId, persistProgress]);
+    showToast(`🎉 +${xpEarned} XP diraih! Nilai: ${skor}`);
+  }, [activeSession?.babId, persistProgress, showToast]);
 
   const handleMarkBabComplete = useCallback((bab) => {
-    const alreadyDone = Boolean(progress.babs?.[bab.babId]?.completed);
-    if (alreadyDone) return;
+    if (!bab || progress.babs?.[bab.babId]?.completed) return;
     persistProgress((prev) => ({
       ...prev,
       xp: (prev.xp || 0) + 20,
@@ -259,965 +275,795 @@ export default function ElearningRegulerSmp7({
         },
       },
     }));
-    showToast(`🎉 Keren! Bab "${bab.judulBab}" tuntas (+20 XP)!`);
+    showToast(`🎉 Bab ${bab.babNomor} tuntas (+20 XP)!`);
   }, [progress.babs, persistProgress, showToast]);
 
-  // Hasil pencarian lintas semua bab & subbab
+  const handlePdfPageChange = useCallback((page, total) => {
+    if (!activeBab?.babId) return;
+    persistProgress((prev) => {
+      const prevBab = prev.babs?.[activeBab.babId] || {};
+      const nextMax = Math.max(prevBab.maxPage || 0, page);
+      if (nextMax === prevBab.maxPage && total === prevBab.totalPages) return prev;
+      return {
+        ...prev,
+        lastBabId: activeBab.babId,
+        babs: {
+          ...(prev.babs || {}),
+          [activeBab.babId]: { ...prevBab, maxPage: nextMax, totalPages: total, updatedAt: Date.now() },
+        },
+      };
+    });
+  }, [activeBab?.babId, persistProgress]);
+
+  // Statistik KPI
+  const summaryStats = useMemo(() => {
+    const allBabs = visibleMapels.flatMap((m) => m.babs);
+    const completedBabs = allBabs.filter((b) => progress.babs?.[b.babId]?.completed).length;
+    const quizScores = [
+      ...Object.values(quizSubmissions || {}).map((s) => (typeof s?.score === 'number' ? s.score : null)),
+      ...(progress.riwayatSkor || []).map((r) => (typeof r?.skor === 'number' ? r.skor : null)),
+    ].filter((v) => v !== null);
+    const avgScore = quizScores.length > 0
+      ? Math.round(quizScores.reduce((a, b) => a + b, 0) / quizScores.length)
+      : null;
+    const totalXp = (progress.xp || 0) + Object.keys(quizSubmissions || {}).length * 15;
+    const levelInfo = getLevelInfo(totalXp);
+    const bankStats = hitungStatistikBankSoalSmp7();
+    return {
+      totalBabs: allBabs.length,
+      completedBabs,
+      avgScore,
+      activeDays: Math.max(1, (progress.activeDays || []).length),
+      levelInfo,
+      bankStats,
+    };
+  }, [visibleMapels, progress, quizSubmissions]);
+
   const searchResults = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     if (!q) return [];
     return visibleMapels.flatMap((m) =>
       m.babs
-        .filter((b) => {
-          if (filterMapelKode !== 'all' && m.kode !== filterMapelKode) return false;
-          const inTitle = b.judulBab.toLowerCase().includes(q) || m.nama.toLowerCase().includes(q);
-          const inSub = (b.subbab || []).some((s) => s.judul.toLowerCase().includes(q));
-          return inTitle || inSub;
-        })
+        .filter((b) =>
+          b.judulBab.toLowerCase().includes(q)
+          || m.nama.toLowerCase().includes(q)
+          || (b.subbab || []).some((s) => s.judul.toLowerCase().includes(q))
+        )
         .map((b) => ({ ...b, mapelNama: m.nama, mapelWarna: m.warna, mapelEmoji: m.emoji }))
     );
-  }, [searchTerm, visibleMapels, filterMapelKode]);
+  }, [searchTerm, visibleMapels]);
+
+  // =========================================================================
+  // JIKA SEDANG MENGERJAKAN SESI LATIHAN / EVALUASI INTERAKTIF
+  // =========================================================================
+  if (activeSession) {
+    return (
+      <LatihanInteraktifSmp7
+        mode={activeSession.mode}
+        mapelNama={activeSession.mapelNama}
+        babJudul={activeSession.babJudul}
+        subbabLabel={activeSession.subbabLabel}
+        soalList={activeSession.soalList}
+        isMobile={isMobile}
+        onClose={() => setActiveSession(null)}
+        onComplete={handleCompleteSession}
+        onRetry={() => {
+          const m = visibleMapels.find((x) => x.kode === activeSession.mapelKode) || activeMapel;
+          const b = m.babs.find((x) => x.babId === activeSession.babId) || activeBab;
+          const sb = b?.subbab?.find((x) => x.huruf === activeSession.subbabHuruf) || null;
+          startLatihan({ mode: activeSession.mode, mapel: m, bab: b, subbab: sb });
+        }}
+      />
+    );
+  }
 
   const firstName = String(studentData?.name || 'Sobat Gemilang').trim().split(/\s+/)[0];
-
-  // =========================================================================
-  // LEVEL 3: RUANG BELAJAR BAB (PDF HD + DAFTAR SUBBAB + TUNTASKAN BAB)
-  // =========================================================================
-  if (activeBab) {
-    const mapelObj = visibleMapels.find((m) => m.kode === activeBab.mapelKode) || ELEARNING_SMP7_MAPEL[0];
-    const babProg = progress.babs?.[activeBab.babId] || {};
-    const isCompleted = Boolean(babProg.completed);
-    const babIndex = mapelObj.babs.findIndex((b) => b.babId === activeBab.babId);
-    const nextBab = babIndex >= 0 && babIndex + 1 < mapelObj.babs.length ? mapelObj.babs[babIndex + 1] : null;
-
-    return (
-      <div style={{ maxWidth: 1180, margin: '0 auto', padding: isMobile ? '10px 10px 32px' : '20px 24px 48px', fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif" }}>
-        {toastMsg && <div style={toastStyle}>{toastMsg}</div>}
-
-        {/* HEADER BAB */}
-        <div style={{
-          background: '#ffffff',
-          borderRadius: 18,
-          border: `1.5px solid ${mapelObj.border}`,
-          padding: isMobile ? 14 : 20,
-          marginBottom: 16,
-          boxShadow: '0 4px 16px rgba(15,23,42,0.04)',
-        }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 12 }}>
-            <button
-              type="button"
-              onClick={() => { setActiveBabId(null); setJumpPage(null); }}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6,
-                padding: '7px 12px', borderRadius: 10, border: '1px solid #e2e8f0',
-                background: '#f8fafc', color: '#334155', fontSize: 12.5, fontWeight: 700, cursor: 'pointer',
-              }}
-            >
-              <ArrowLeft size={15} /> Jalur {mapelObj.nama}
-            </button>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{
-                fontSize: 11.5, fontWeight: 700, padding: '4px 10px', borderRadius: 999,
-                background: mapelObj.badgeBg, color: mapelObj.warna, border: `1px solid ${mapelObj.border}`,
-              }}>
-                {mapelObj.nama} · Kelas 7 · Semester {activeBab.semester}
-              </span>
-              <span style={{
-                fontSize: 11.5, fontWeight: 800, padding: '4px 10px', borderRadius: 999,
-                background: isCompleted ? '#ecfdf5' : '#fef3c7',
-                color: isCompleted ? '#059669' : '#b45309',
-              }}>
-                {isCompleted ? '✓ Tuntas (+20 XP)' : '⭐ +20 XP saat tuntas'}
-              </span>
-            </div>
-          </div>
-
-          <h1 style={{ margin: '0 0 6px', fontSize: isMobile ? 18 : 22, fontWeight: 800, color: '#0f172a', lineHeight: 1.3 }}>
-            Bab {activeBab.babNomor}: {activeBab.judulBab}
-          </h1>
-          <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 12.5, color: '#64748b', fontWeight: 600 }}>
-            <span>📖 {activeBab.jumlahHalaman} Halaman HD</span>
-            <span>📑 {activeBab.subbab?.length || 5} Subbab Materi</span>
-            <span>📝 5 Soal HOTS + Pembahasan Ganda</span>
-            <span>⏱️ ~{activeBab.estimasiMenit} menit</span>
-          </div>
-        </div>
-
-        {/* LAYOUT UTAMA: PDF READER + SIDEBAR SUBBAB */}
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 1fr) 300px',
-          gap: 16,
-          alignItems: 'start',
-        }}>
-          {/* PDF READER HD */}
-          <PdfModulBabReader
-            bab={activeBab}
-            accentColor={mapelObj.warna}
-            initialPage={1}
-            targetPage={jumpPage}
-            isCompleted={isCompleted}
-            isMobile={isMobile}
-            onPageChange={handlePageChange}
-            onMarkComplete={() => handleMarkBabComplete(activeBab)}
-          />
-
-          {/* PETA SUBBAB INTERAKTIF */}
-          <div style={{
-            background: '#ffffff',
-            borderRadius: 18,
-            border: '1px solid #e2e8f0',
-            padding: 16,
-            boxShadow: '0 4px 14px rgba(15,23,42,0.04)',
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-              <Compass size={18} color={mapelObj.warna} />
-              <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 800, color: '#0f172a' }}>
-                Peta Materi Bab {activeBab.babNomor}
-              </h3>
-            </div>
-            <p style={{ margin: '0 0 12px', fontSize: 12, color: '#64748b', lineHeight: 1.45 }}>
-              Klik bagian mana saja di bawah untuk langsung melompat ke halamannya:
-            </p>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <button
-                type="button"
-                onClick={() => setJumpPage(1)}
-                style={subbabBtnStyle(mapelObj.warna)}
-              >
-                <span style={subbabBadgeStyle('#dbeafe', '#1d4ed8')}>🗺️</span>
-                <div style={{ flex: 1, textAlign: 'left' }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>Mind Map & Peta Konsep</div>
-                  <div style={{ fontSize: 11, color: '#64748b' }}>Halaman 1</div>
-                </div>
-                <ChevronRight size={14} color="#94a3b8" />
-              </button>
-
-              {(activeBab.subbab || []).map((sb) => (
-                <button
-                  key={sb.huruf}
-                  type="button"
-                  onClick={() => setJumpPage(sb.halaman)}
-                  style={subbabBtnStyle(mapelObj.warna)}
-                >
-                  <span style={subbabBadgeStyle(mapelObj.badgeBg, mapelObj.warna)}>{sb.huruf}</span>
-                  <div style={{ flex: 1, textAlign: 'left', minWidth: 0 }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a', lineHeight: 1.35 }}>
-                      {sb.judul}
-                    </div>
-                    <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>Halaman {sb.halaman}</div>
-                  </div>
-                  <ChevronRight size={14} color="#94a3b8" />
-                </button>
-              ))}
-
-              <button
-                type="button"
-                onClick={() => setJumpPage(activeBab.halamanLatihan)}
-                style={subbabBtnStyle('#d97706')}
-              >
-                <span style={subbabBadgeStyle('#fef3c7', '#b45309')}>📝</span>
-                <div style={{ flex: 1, textAlign: 'left' }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>5 Latihan Soal HOTS</div>
-                  <div style={{ fontSize: 11, color: '#64748b' }}>Halaman {activeBab.halamanLatihan}</div>
-                </div>
-                <ChevronRight size={14} color="#94a3b8" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setJumpPage(activeBab.halamanKunci)}
-                style={subbabBtnStyle('#059669')}
-              >
-                <span style={subbabBadgeStyle('#ecfdf5', '#047857')}>🔑</span>
-                <div style={{ flex: 1, textAlign: 'left' }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>Kunci & Cara Gemilang</div>
-                  <div style={{ fontSize: 11, color: '#64748b' }}>Halaman {activeBab.halamanKunci}</div>
-                </div>
-                <ChevronRight size={14} color="#94a3b8" />
-              </button>
-            </div>
-
-            {nextBab && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (!isCompleted) handleMarkBabComplete(activeBab);
-                  openBab({ ...nextBab, mapelNama: mapelObj.nama, mapelWarna: mapelObj.warna });
-                }}
-                style={{
-                  marginTop: 14, width: '100%', padding: '11px 14px',
-                  borderRadius: 12, border: 'none',
-                  background: `linear-gradient(135deg, ${mapelObj.warna}, ${mapelObj.warnaTua})`,
-                  color: '#ffffff', fontSize: 12.5, fontWeight: 800,
-                  cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-                }}
-              >
-                Lanjut Bab {nextBab.babNomor} <ArrowRight size={15} />
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // =========================================================================
-  // LEVEL 2: JALUR PENDAKIAN BAB PER MATA PELAJARAN
-  // =========================================================================
-  if (activeMapel) {
-    const MapelIcon = MAPEL_ICONS[activeMapel.ikon] || BookOpen;
-    const completedInMapel = activeMapel.babs.filter((b) => progress.babs?.[b.babId]?.completed).length;
-    const mapelPct = Math.round((completedInMapel / Math.max(1, activeMapel.babs.length)) * 100);
-    const teacherItems = teacherItemsByMapel[activeMapel.kode] || [];
-    const filteredBabs = activeMapel.babs.filter((b) =>
-      semesterFilter === 'all' ? true : b.semester === semesterFilter
-    );
-
-    return (
-      <div style={{ maxWidth: 1120, margin: '0 auto', padding: isMobile ? '12px 12px 32px' : '22px 24px 48px', fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif" }}>
-        {toastMsg && <div style={toastStyle}>{toastMsg}</div>}
-
-        {/* BANNER HEADER MAPEL */}
-        <div style={{
-          background: activeMapel.gradHeader,
-          borderRadius: 22,
-          border: `1.5px solid ${activeMapel.border}`,
-          padding: isMobile ? 16 : 24,
-          marginBottom: 18,
-          boxShadow: '0 6px 20px rgba(15,23,42,0.05)',
-        }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
-            <button
-              type="button"
-              onClick={() => { setSelectedMapelKode(null); setMapelTab('jalur'); setSemesterFilter('all'); }}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6,
-                padding: '8px 13px', borderRadius: 11, border: '1px solid rgba(15,23,42,0.1)',
-                background: 'rgba(255,255,255,0.88)', color: '#1e293b',
-                fontSize: 12.5, fontWeight: 700, cursor: 'pointer',
-              }}
-            >
-              <ArrowLeft size={15} /> Semua Mapel
-            </button>
-
-            <span style={{
-              fontSize: 12, fontWeight: 800, padding: '5px 12px', borderRadius: 999,
-              background: '#ffffff', color: activeMapel.warna, border: `1px solid ${activeMapel.border}`,
-            }}>
-              {completedInMapel} / {activeMapel.babs.length} Bab Tuntas ({mapelPct}%)
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-            <div style={{
-              width: 56, height: 56, borderRadius: 16,
-              background: '#ffffff', border: `1.5px solid ${activeMapel.border}`,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              color: activeMapel.warna, flexShrink: 0,
-            }}>
-              <MapelIcon size={28} strokeWidth={2.2} />
-            </div>
-            <div style={{ flex: 1, minWidth: 200 }}>
-              <h1 style={{ margin: '0 0 4px', fontSize: isMobile ? 20 : 24, fontWeight: 800, color: '#0f172a' }}>
-                Perjalanan {activeMapel.nama} · Kelas 7 SMP
-              </h1>
-              <p style={{ margin: 0, fontSize: 13, color: '#475569' }}>
-                Selesaikan setiap pos bab secara berurutan untuk menaklukkan seluruh materi Kurikulum Merdeka!
-              </p>
-            </div>
-          </div>
-
-          {/* PROGRESS BAR MAPEL */}
-          <div style={{ marginTop: 16 }}>
-            <div style={{ height: 8, borderRadius: 999, background: 'rgba(255,255,255,0.8)', overflow: 'hidden' }}>
-              <div style={{
-                width: `${mapelPct}%`, height: '100%',
-                background: activeMapel.warna, borderRadius: 999,
-                transition: 'width 0.3s ease',
-              }} />
-            </div>
-          </div>
-        </div>
-
-        {/* TAB SWITCHER: JALUR MATERI GEMILANG vs TUGAS & KUIS KELAS */}
-        <div style={{
-          display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
-          gap: 12, marginBottom: 18,
-        }}>
-          <div style={{ display: 'inline-flex', gap: 6, background: '#f1f5f9', padding: 4, borderRadius: 13 }}>
-            <button
-              type="button"
-              onClick={() => setMapelTab('jalur')}
-              style={tabBtnStyle(mapelTab === 'jalur', activeMapel.warna)}
-            >
-              🏔️ Jalur Materi Gemilang ({activeMapel.babs.length} Bab)
-            </button>
-            <button
-              type="button"
-              onClick={() => setMapelTab('kelas')}
-              style={tabBtnStyle(mapelTab === 'kelas', '#4f46e5')}
-            >
-              📝 Tugas & Kuis Kelas ({teacherItems.length})
-            </button>
-          </div>
-
-          {mapelTab === 'jalur' && (
-            <div style={{ display: 'flex', gap: 6 }}>
-              {[
-                { val: 'all', label: 'Semua Semester' },
-                { val: 1, label: 'Semester 1' },
-                { val: 2, label: 'Semester 2' },
-              ].map((opt) => (
-                <button
-                  key={String(opt.val)}
-                  type="button"
-                  onClick={() => setSemesterFilter(opt.val)}
-                  style={{
-                    padding: '6px 12px', borderRadius: 999, fontSize: 12, fontWeight: 700, cursor: 'pointer',
-                    border: semesterFilter === opt.val ? `1.5px solid ${activeMapel.warna}` : '1px solid #e2e8f0',
-                    background: semesterFilter === opt.val ? activeMapel.warna : '#ffffff',
-                    color: semesterFilter === opt.val ? '#ffffff' : '#475569',
-                  }}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {mapelTab === 'jalur' ? (
-          /* JALUR PENDAKIAN POS BAB */
-          <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {filteredBabs.map((bab, idx) => {
-              const bp = progress.babs?.[bab.babId] || {};
-              const isDone = Boolean(bp.completed);
-              const isInProgress = !isDone && (bp.maxPage || 0) > 0;
-              const readPct = isDone
-                ? 100
-                : Math.min(95, Math.round(((bp.maxPage || 0) / Math.max(1, bab.jumlahHalaman)) * 100));
-
-              return (
-                <div
-                  key={bab.babId}
-                  onClick={() => openBab(bab)}
-                  style={{
-                    position: 'relative',
-                    background: '#ffffff',
-                    borderRadius: 18,
-                    border: isDone
-                      ? '1.5px solid #86efac'
-                      : isInProgress
-                        ? `1.5px solid ${activeMapel.warna}`
-                        : '1px solid #e2e8f0',
-                    padding: isMobile ? 15 : 20,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    flexDirection: isMobile ? 'column' : 'row',
-                    alignItems: isMobile ? 'stretch' : 'center',
-                    gap: isMobile ? 12 : 18,
-                    boxShadow: isInProgress
-                      ? `0 6px 20px ${activeMapel.warna}18`
-                      : '0 3px 10px rgba(15,23,42,0.04)',
-                    transition: 'transform 0.15s ease',
-                  }}
-                >
-                  {/* POS NODE */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                    <div style={{
-                      width: 52, height: 52, borderRadius: '50%', flexShrink: 0,
-                      background: isDone
-                        ? 'linear-gradient(135deg, #10b981, #059669)'
-                        : isInProgress
-                          ? `linear-gradient(135deg, ${activeMapel.warna}, ${activeMapel.warnaTua})`
-                          : activeMapel.badgeBg,
-                      color: isDone || isInProgress ? '#ffffff' : activeMapel.warna,
-                      border: isDone || isInProgress ? '3px solid #ffffff' : `2px solid ${activeMapel.border}`,
-                      boxShadow: isDone
-                        ? '0 4px 12px rgba(16,185,129,0.3)'
-                        : isInProgress
-                          ? `0 4px 12px ${activeMapel.warna}40`
-                          : 'none',
-                      display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-                      fontWeight: 800,
-                    }}>
-                      {isDone ? (
-                        <CheckCircle2 size={24} />
-                      ) : (
-                        <>
-                          <span style={{ fontSize: 9, opacity: 0.85, lineHeight: 1 }}>POS</span>
-                          <span style={{ fontSize: 18, lineHeight: 1.1 }}>{bab.babNomor}</span>
-                        </>
-                      )}
-                    </div>
-
-                    {isMobile && (
-                      <div style={{ flex: 1 }}>
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 4 }}>
-                          <span style={semBadgeStyle(bab.semester)}>Semester {bab.semester}</span>
-                          <span style={statusBadgeStyle(isDone, isInProgress)}>
-                            {isDone ? '✓ Tuntas' : isInProgress ? '▶ Berlangsung' : 'Siap Dipelajari'}
-                          </span>
-                        </div>
-                        <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: '#0f172a', lineHeight: 1.3 }}>
-                          Bab {bab.babNomor} · {bab.judulBab}
-                        </h3>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* ISI KARTU BAB */}
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    {!isMobile && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 5, flexWrap: 'wrap' }}>
-                        <span style={semBadgeStyle(bab.semester)}>Semester {bab.semester}</span>
-                        <span style={statusBadgeStyle(isDone, isInProgress)}>
-                          {isDone ? '✓ Tuntas (+20 XP)' : isInProgress ? `▶ Sedang Dipelajari (${readPct}%)` : 'Siap Dipelajari'}
-                        </span>
-                        <span style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
-                          · {bab.jumlahHalaman} hal · ~{bab.estimasiMenit} mnt
-                        </span>
-                      </div>
-                    )}
-
-                    {!isMobile && (
-                      <h3 style={{ margin: '0 0 8px', fontSize: 17, fontWeight: 800, color: '#0f172a' }}>
-                        Bab {bab.babNomor}: {bab.judulBab}
-                      </h3>
-                    )}
-
-                    {/* SUBBAB CHIPS */}
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
-                      {(bab.subbab || []).slice(0, 5).map((sb) => (
-                        <span
-                          key={sb.huruf}
-                          style={{
-                            fontSize: 11, fontWeight: 600,
-                            padding: '3px 8px', borderRadius: 8,
-                            background: '#f8fafc', color: '#475569',
-                            border: '1px solid #e2e8f0',
-                            maxWidth: 230, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                          }}
-                          title={`Subbab ${sb.huruf}: ${sb.judul}`}
-                        >
-                          <strong>{sb.huruf}.</strong> {sb.judul}
-                        </span>
-                      ))}
-                    </div>
-
-                    {/* PROGRESS BAR PER BAB */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <div style={{ flex: 1, height: 6, borderRadius: 999, background: '#f1f5f9', overflow: 'hidden' }}>
-                        <div style={{
-                          width: `${readPct}%`, height: '100%',
-                          background: isDone ? '#10b981' : activeMapel.warna,
-                          borderRadius: 999,
-                        }} />
-                      </div>
-                      <span style={{ fontSize: 11.5, fontWeight: 700, color: isDone ? '#059669' : '#64748b', minWidth: 36 }}>
-                        {readPct}%
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* TOMBOL AKSI */}
-                  <button
-                    type="button"
-                    onClick={(e) => { e.stopPropagation(); openBab(bab); }}
-                    style={{
-                      flexShrink: 0,
-                      padding: '10px 18px',
-                      borderRadius: 12,
-                      border: 'none',
-                      background: isDone ? '#ecfdf5' : activeMapel.warna,
-                      color: isDone ? '#047857' : '#ffffff',
-                      fontSize: 13,
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 6,
-                    }}
-                  >
-                    {isDone ? 'Baca Ulang' : isInProgress ? 'Lanjutkan' : 'Pelajari Bab'} <ArrowRight size={15} />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          /* TAB TUGAS & KUIS KELAS DARI TENTOR */
-          teacherItems.length === 0 ? (
-            <div style={{
-              background: '#ffffff', borderRadius: 18, border: '1px solid #e2e8f0',
-              padding: 40, textAlign: 'center', color: '#64748b',
-            }}>
-              <FileQuestion size={42} color="#cbd5e1" style={{ marginBottom: 10 }} />
-              <h3 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 800, color: '#1e293b' }}>
-                Belum Ada Tugas atau Kuis Kelas
-              </h3>
-              <p style={{ margin: 0, fontSize: 13 }}>
-                Bahan tambahan dan kuis dari tentor untuk {activeMapel.nama} Kelas 7 akan muncul otomatis di sini.
-              </p>
-            </div>
-          ) : (
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(290px, 1fr))',
-              gap: 14,
-            }}>
-              {teacherItems.map((item) => {
-                const isKuis = item.type === 'kuis_mandiri' || (item.quizData?.length > 0 && !(item.blocks?.length > 0));
-                const doneSub = quizSubmissions?.[item.id];
-                return (
-                  <div
-                    key={item.id}
-                    onClick={() => onOpenTeacherItem?.(item.id)}
-                    style={{
-                      background: '#ffffff', borderRadius: 16,
-                      border: isKuis && !doneSub ? '1.5px solid #c7d2fe' : '1px solid #e2e8f0',
-                      padding: 16, cursor: 'pointer',
-                      display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 10,
-                    }}
-                  >
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 8 }}>
-                        <span style={{
-                          fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 999,
-                          background: isKuis ? '#eef2ff' : '#eff6ff',
-                          color: isKuis ? '#4338ca' : '#1d4ed8',
-                        }}>
-                          {isKuis ? '📝 Kuis Kelas' : '📎 Bahan Tambahan Tentor'}
-                        </span>
-                        {isKuis && (
-                          <span style={{
-                            fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 999,
-                            background: doneSub ? '#ecfdf5' : '#fef3c7',
-                            color: doneSub ? '#059669' : '#92400e',
-                          }}>
-                            {doneSub ? `✓ Nilai ${doneSub.score ?? '-'}` : '⏳ Belum Dikerjakan'}
-                          </span>
-                        )}
-                      </div>
-                      <h3 style={{ margin: '0 0 5px', fontSize: 15, fontWeight: 800, color: '#0f172a' }}>
-                        {item.title}
-                      </h3>
-                      {item.description && (
-                        <p style={{ margin: 0, fontSize: 12.5, color: '#64748b', lineHeight: 1.45 }}>
-                          {item.description.slice(0, 100)}
-                        </p>
-                      )}
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 10, borderTop: '1px solid #f1f5f9', fontSize: 12.5, fontWeight: 700, color: '#2563eb' }}>
-                      <span>{isKuis ? `${item.quizData?.length || item.totalQuestions || 0} soal` : `${item.blocks?.length || 1} lampiran`}</span>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                        {isKuis ? (doneSub ? 'Lihat Hasil' : 'Kerjakan') : 'Buka Materi'} <ChevronRight size={14} />
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )
-        )}
-      </div>
-    );
-  }
-
-  // =========================================================================
-  // LEVEL 1: BERANDA E-LEARNING SMP KELAS 7 (SESUAI MOCKUP GEMILANG)
-  // =========================================================================
-  const displayedMapels = filterMapelKode === 'all'
-    ? visibleMapels
-    : visibleMapels.filter((m) => m.kode === filterMapelKode);
+  const activeBabProg = activeBab ? (progress.babs?.[activeBab.babId] || {}) : {};
+  const activeBabPct = activeBab
+    ? (activeBabProg.completed
+      ? 100
+      : Math.min(95, Math.round(
+          (((activeBabProg.maxPage || 0) / Math.max(1, activeBab.jumlahHalaman)) * 60)
+          + (Math.min(2, activeBabProg.latihanSelesai || 0) * 20)
+        )))
+    : 0;
+  const activeMapelTeacherItems = activeMapel ? (teacherItemsByMapel[activeMapel.kode] || []) : [];
+  const activeMapelBankStats = activeMapel ? hitungStatistikBankSoalSmp7(activeMapel.kode) : { total: 0, bergambar: 0 };
 
   return (
     <div style={{
       maxWidth: 1180,
       margin: '0 auto',
-      padding: isMobile ? '12px 12px 32px' : '20px 24px 48px',
+      padding: isMobile ? '10px 10px 36px' : '18px 24px 52px',
       fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif",
     }}>
       {toastMsg && <div style={toastStyle}>{toastMsg}</div>}
 
-      {/* HERO BANNER GEMILANG (BIRU GRADIENT + MASKOT ASTRONOT) */}
+      {/* =============================================================== */}
+      {/* 1. HERO BANNER + MASKOT ASTRONOT + KARTU LEVEL PEJUANG BELAJAR  */}
+      {/* =============================================================== */}
       <div style={{
         position: 'relative',
         overflow: 'hidden',
         borderRadius: isMobile ? 20 : 24,
-        background: 'linear-gradient(135deg, #1d4ed8 0%, #2563eb 52%, #0ea5e9 100%)',
-        padding: isMobile ? '20px 18px' : '28px 34px',
+        background: 'linear-gradient(135deg, #1d4ed8 0%, #2563eb 48%, #38bdf8 100%)',
+        padding: isMobile ? '18px 16px' : '26px 30px',
         color: '#ffffff',
-        marginBottom: 20,
-        boxShadow: '0 12px 32px rgba(37, 99, 235, 0.25)',
+        marginBottom: 18,
+        boxShadow: '0 12px 32px rgba(37, 99, 235, 0.24)',
         display: 'flex',
+        flexWrap: 'wrap',
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: 16,
       }}>
-        {/* Dekorasi lingkaran lembut */}
-        <div style={{ position: 'absolute', top: -40, right: 120, width: 180, height: 180, borderRadius: '50%', background: 'rgba(255,255,255,0.08)', pointerEvents: 'none' }} />
-        <div style={{ position: 'absolute', bottom: -50, left: -30, width: 150, height: 150, borderRadius: '50%', background: 'rgba(255,255,255,0.06)', pointerEvents: 'none' }} />
+        {/* Siluet gunung dekoratif lembut */}
+        <svg viewBox="0 0 800 180" preserveAspectRatio="none" style={{ position: 'absolute', bottom: 0, left: 0, width: '100%', height: 95, opacity: 0.16, pointerEvents: 'none' }}>
+          <path d="M0,180 L140,80 L260,145 L420,45 L580,130 L710,60 L800,120 L800,180 Z" fill="#ffffff" />
+        </svg>
 
-        <div style={{ position: 'relative', zIndex: 1, maxWidth: 600 }}>
+        <div style={{ position: 'relative', zIndex: 1, flex: '1 1 320px' }}>
           <div style={{
             display: 'inline-flex', alignItems: 'center', gap: 6,
             padding: '4px 12px', borderRadius: 999,
             background: 'rgba(255,255,255,0.18)',
-            fontSize: 11.5, fontWeight: 700, marginBottom: 10,
+            fontSize: 11.5, fontWeight: 700, marginBottom: 8,
           }}>
-            <Sparkles size={13} /> Halo, {firstName}! · SMP Kelas 7
+            <Sparkles size={13} /> Halo, {firstName}! · Khusus SMP Kelas 7
           </div>
-          <h1 style={{ margin: '0 0 8px', fontSize: isMobile ? 22 : 30, fontWeight: 900, letterSpacing: '-0.02em', lineHeight: 1.18 }}>
+          <h1 style={{ margin: '0 0 6px', fontSize: isMobile ? 21 : 28, fontWeight: 900, letterSpacing: '-0.02em', lineHeight: 1.18 }}>
             E-Learning Bimbel Gemilang
           </h1>
-          <p style={{ margin: '0 0 18px', fontSize: isMobile ? 13 : 14.5, color: 'rgba(255,255,255,0.92)', lineHeight: 1.5 }}>
-            Belajar lebih terarah dengan {summaryStats.totalBabs} modul bab HD Kurikulum Merdeka &amp; latihan HOTS interaktif!
+          <p style={{ margin: '0 0 16px', fontSize: isMobile ? 12.5 : 14, color: 'rgba(255,255,255,0.92)', lineHeight: 1.5, maxWidth: 480 }}>
+            Jelajahi {summaryStats.totalBabs} bab modul HD &amp; {summaryStats.bankStats.total} bank soal interaktif ({summaryStats.bankStats.bergambar} soal bergambar), taklukkan setiap tantangan!
           </p>
-
-          {resumeBab && (
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <button
               type="button"
-              onClick={() => openBab(resumeBab)}
+              onClick={() => {
+                setBabTab('pdf');
+                document.getElementById('ruang-bab-smp7')?.scrollIntoView({ behavior: 'smooth' });
+              }}
               style={{
-                display: 'inline-flex', alignItems: 'center', gap: 8,
-                padding: isMobile ? '10px 18px' : '11px 22px',
-                borderRadius: 999, border: 'none',
+                display: 'inline-flex', alignItems: 'center', gap: 7,
+                padding: '10px 20px', borderRadius: 999, border: 'none',
                 background: '#ffffff', color: '#1d4ed8',
-                fontSize: 13.5, fontWeight: 800, cursor: 'pointer',
-                boxShadow: '0 6px 18px rgba(15,23,42,0.16)',
+                fontSize: 13, fontWeight: 800, cursor: 'pointer',
+                boxShadow: '0 6px 16px rgba(15,23,42,0.16)',
               }}
             >
-              {progress.lastBabId ? `Lanjutkan: Bab ${resumeBab.babNomor}` : 'Mulai Belajar'} <ArrowRight size={16} />
+              Mulai Belajar <ArrowRight size={15} />
             </button>
-          )}
-        </div>
-
-        <div style={{ position: 'relative', zIndex: 1, flexShrink: 0, display: 'flex', alignItems: 'center' }}>
-          <MaskotAstronot size={isMobile ? 88 : 138} mengambang={true} />
-        </div>
-      </div>
-
-      {/* RINGKASAN BELAJARMU (4 KPI CARDS) */}
-      <div style={{ marginBottom: 22 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Ringkasan Belajarmu</h2>
-          <span style={{ fontSize: 12, fontWeight: 700, color: '#2563eb' }}>
-            Level {summaryStats.level} · Kurikulum Merdeka
-          </span>
-        </div>
-
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)',
-          gap: 12,
-        }}>
-          <div style={kpiCardStyle}>
-            <div style={kpiIconBox('#eff6ff', '#2563eb')}><BookOpen size={20} /></div>
-            <div>
-              <div style={kpiValueStyle}>{summaryStats.completedBabs}<span style={{ fontSize: 13, color: '#94a3b8', fontWeight: 700 }}>/{summaryStats.totalBabs}</span></div>
-              <div style={kpiLabelStyle}>Bab Dipelajari</div>
-            </div>
-          </div>
-
-          <div style={kpiCardStyle}>
-            <div style={kpiIconBox('#ecfdf5', '#059669')}><Target size={20} /></div>
-            <div>
-              <div style={kpiValueStyle}>{summaryStats.avgScore !== null ? `${summaryStats.avgScore}%` : '—'}</div>
-              <div style={kpiLabelStyle}>Rata-rata Latihan</div>
-            </div>
-          </div>
-
-          <div style={kpiCardStyle}>
-            <div style={kpiIconBox('#fef3c7', '#d97706')}><Trophy size={20} /></div>
-            <div>
-              <div style={kpiValueStyle}>{summaryStats.totalXp}</div>
-              <div style={kpiLabelStyle}>Total XP</div>
-            </div>
-          </div>
-
-          <div style={kpiCardStyle}>
-            <div style={kpiIconBox('#fff1f2', '#e11d48')}><Flame size={20} /></div>
-            <div>
-              <div style={kpiValueStyle}>{summaryStats.activeDaysCount}</div>
-              <div style={kpiLabelStyle}>Hari Aktif</div>
-            </div>
+            <button
+              type="button"
+              onClick={() => activeMapel && activeBab && startLatihan({ mode: 'pemahaman', mapel: activeMapel, bab: activeBab })}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 6,
+                padding: '10px 16px', borderRadius: 999,
+                border: '1.5px solid rgba(255,255,255,0.45)',
+                background: 'rgba(255,255,255,0.14)', color: '#ffffff',
+                fontSize: 12.5, fontWeight: 800, cursor: 'pointer',
+              }}
+            >
+              <Zap size={14} /> Latihan Cepat (5 Soal)
+            </button>
           </div>
         </div>
-      </div>
 
-      {/* KARTU JALUR BELAJARMU (LANJUTKAN CEPAT) */}
-      {resumeBab && (
-        <div
-          onClick={() => openBab(resumeBab)}
-          style={{
-            background: 'linear-gradient(135deg, #f0f9ff 0%, #eff6ff 55%, #ecfdf5 100%)',
+        {/* MASKOT + KARTU LEVEL PEJUANG BELAJAR (SESUAI MOCKUP!) */}
+        <div style={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 14 }}>
+          {!isMobile && <MaskotAstronot size={118} mengambang={true} />}
+          <div style={{
+            background: 'rgba(255,255,255,0.95)',
+            color: '#0f172a',
             borderRadius: 18,
-            border: '1.5px solid #bfdbfe',
-            padding: isMobile ? 14 : 18,
-            marginBottom: 24,
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 14,
-            flexWrap: 'wrap',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 220 }}>
-            <div style={{
-              width: 46, height: 46, borderRadius: 14,
-              background: '#2563eb', color: '#ffffff',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-            }}>
-              <Play size={20} fill="#ffffff" />
+            padding: '14px 16px',
+            minWidth: isMobile ? 160 : 195,
+            boxShadow: '0 10px 24px rgba(15,23,42,0.14)',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+              <div style={{
+                width: 38, height: 38, borderRadius: 12,
+                background: 'linear-gradient(135deg, #facc15, #f59e0b)',
+                color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+              }}>
+                <Award size={20} />
+              </div>
+              <div>
+                <div style={{ fontSize: 15, fontWeight: 900, lineHeight: 1.1 }}>
+                  Level {summaryStats.levelInfo.level}
+                </div>
+                <div style={{ fontSize: 11.5, fontWeight: 700, color: '#2563eb' }}>
+                  {summaryStats.levelInfo.gelar}
+                </div>
+              </div>
             </div>
-            <div>
-              <div style={{ fontSize: 11, fontWeight: 800, color: '#2563eb', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                🏔️ Jalur Belajarmu · {resumeBab.mapelNama}
-              </div>
-              <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', marginTop: 2 }}>
-                Bab {resumeBab.babNomor}: {resumeBab.judulBab}
-              </div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
-                {resumeBab.jumlahHalaman} halaman HD · 5 Subbab · 5 Soal HOTS
-              </div>
+            <div style={{ height: 7, borderRadius: 999, background: '#e2e8f0', overflow: 'hidden', marginBottom: 5 }}>
+              <div style={{ width: `${Math.max(summaryStats.levelInfo.pct, 8)}%`, height: '100%', background: 'linear-gradient(90deg, #2563eb, #0ea5e9)', borderRadius: 999 }} />
+            </div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textAlign: 'right' }}>
+              {summaryStats.levelInfo.xp} / {summaryStats.levelInfo.nextXp} XP
             </div>
           </div>
+        </div>
+      </div>
 
-          <span style={{
-            display: 'inline-flex', alignItems: 'center', gap: 6,
-            padding: '9px 16px', borderRadius: 12,
-            background: '#2563eb', color: '#ffffff',
-            fontSize: 12.5, fontWeight: 800,
+      {/* =============================================================== */}
+      {/* 2. JALUR PENDAKIAN BELAJAR (GUNUNG HORIZONTAL INTERAKTIF!)       */}
+      {/* =============================================================== */}
+      {activeMapel && (
+        <div style={{
+          background: '#ffffff',
+          borderRadius: 22,
+          border: '1px solid #e2e8f0',
+          padding: isMobile ? 14 : 20,
+          marginBottom: 18,
+          boxShadow: '0 6px 22px rgba(15,23,42,0.05)',
+        }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ width: 32, height: 32, borderRadius: 10, background: '#eff6ff', color: '#2563eb', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Compass size={18} />
+              </div>
+              <div>
+                <h2 style={{ margin: 0, fontSize: isMobile ? 15.5 : 17.5, fontWeight: 800, color: '#0f172a' }}>
+                  Jalur Pendakian Belajar
+                </h2>
+                <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
+                  Klik pos bab pada jalur gunung untuk membuka materi &amp; latihan subbab
+                </div>
+              </div>
+            </div>
+
+            {/* DROPDOWN PILIH MAPEL */}
+            <select
+              value={activeMapel.kode}
+              onChange={(e) => selectMapel(e.target.value)}
+              style={{
+                padding: '8px 14px', borderRadius: 12,
+                border: `1.5px solid ${activeMapel.border}`,
+                background: activeMapel.badgeBg, color: activeMapel.warna,
+                fontSize: 13, fontWeight: 800, cursor: 'pointer', outline: 'none',
+              }}
+            >
+              {visibleMapels.map((m) => (
+                <option key={m.kode} value={m.kode}>
+                  {m.emoji} {m.nama} Kelas 7 ({m.jumlahBab} Bab)
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* SCENIC MOUNTAIN PATH CONTAINER */}
+          <div style={{
+            position: 'relative',
+            borderRadius: 18,
+            overflow: 'hidden',
+            background: 'linear-gradient(180deg, #e0f2fe 0%, #f0f9ff 46%, #dcfce7 100%)',
+            border: '1px solid #bae6fd',
+            padding: isMobile ? '18px 12px 16px' : '24px 20px 20px',
           }}>
-            Buka Materi <ArrowRight size={15} />
-          </span>
+            {/* SVG Gunung & Jalur Emas */}
+            <svg viewBox="0 0 1000 180" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}>
+              <path d="M0,180 L130,92 L240,140 L410,60 L540,118 L740,26 L890,115 L1000,75 L1000,180 Z" fill="#bbf7d0" opacity="0.65" />
+              <path d="M0,180 L190,118 L340,152 L530,85 L740,42 L860,128 L1000,98 L1000,180 Z" fill="#86efac" opacity="0.55" />
+              {/* Puncak salju + bendera merah */}
+              <polygon points="740,26 708,62 726,56 740,66 756,55 772,62" fill="#ffffff" opacity="0.92" />
+              <line x1="740" y1="26" x2="740" y2="8" stroke="#334155" strokeWidth="2.5" />
+              <polygon points="740,8 758,14 740,20" fill="#ef4444" />
+              {/* Jalur emas bergelombang */}
+              <path d="M40,122 Q240,78 480,104 T960,82" fill="none" stroke="#facc15" strokeWidth="7" strokeLinecap="round" strokeDasharray="1 0" opacity="0.85" />
+            </svg>
+
+            {/* NODE POS BAB 1..N (SCROLLABLE HORIZONTAL DI MOBILE) */}
+            <div style={{
+              position: 'relative',
+              zIndex: 1,
+              display: 'flex',
+              alignItems: 'flex-start',
+              justifyContent: isMobile ? 'flex-start' : 'space-between',
+              gap: isMobile ? 14 : 12,
+              overflowX: 'auto',
+              paddingBottom: 4,
+            }}>
+              {activeMapel.babs.map((bab) => {
+                const bp = progress.babs?.[bab.babId] || {};
+                const isDone = Boolean(bp.completed);
+                const isSelected = activeBab?.babId === bab.babId;
+                return (
+                  <button
+                    key={bab.babId}
+                    type="button"
+                    onClick={() => { setActiveBabId(bab.babId); setBabTab('subbab'); setPdfJumpPage(1); }}
+                    style={{
+                      flex: isMobile ? '0 0 112px' : '1 1 0',
+                      minWidth: 100,
+                      border: 'none',
+                      background: 'transparent',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: 7,
+                      padding: 4,
+                    }}
+                  >
+                    <div style={{
+                      width: isSelected ? 54 : 46,
+                      height: isSelected ? 54 : 46,
+                      borderRadius: '50%',
+                      background: isDone
+                        ? 'linear-gradient(135deg, #22c55e, #16a34a)'
+                        : isSelected
+                          ? `linear-gradient(135deg, ${activeMapel.warna}, #0ea5e9)`
+                          : '#ffffff',
+                      color: isDone || isSelected ? '#ffffff' : '#475569',
+                      border: isSelected ? '4px solid #ffffff' : '3px solid rgba(255,255,255,0.9)',
+                      boxShadow: isSelected
+                        ? `0 0 0 4px ${activeMapel.warna}40, 0 8px 18px rgba(15,23,42,0.18)`
+                        : '0 4px 12px rgba(15,23,42,0.12)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontWeight: 900,
+                      fontSize: 16,
+                      transition: 'all 0.2s ease',
+                    }}>
+                      {isDone ? <CheckCircle2 size={24} /> : isSelected ? <BookOpen size={22} /> : bab.babNomor}
+                    </div>
+
+                    <div style={{
+                      background: isSelected ? '#ffffff' : 'rgba(255,255,255,0.88)',
+                      border: isSelected ? `1.5px solid ${activeMapel.warna}` : '1px solid rgba(255,255,255,0.9)',
+                      borderRadius: 12,
+                      padding: '6px 8px',
+                      width: '100%',
+                      boxSizing: 'border-box',
+                      textAlign: 'center',
+                      boxShadow: '0 2px 8px rgba(15,23,42,0.06)',
+                    }}>
+                      <div style={{ fontSize: 10.5, fontWeight: 800, color: isSelected ? activeMapel.warna : '#64748b' }}>
+                        Bab {bab.babNomor} · Sem {bab.semester}
+                      </div>
+                      <div style={{
+                        fontSize: 11.5, fontWeight: 800, color: '#0f172a',
+                        lineHeight: 1.25, marginTop: 2,
+                        display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+                      }}>
+                        {bab.judulBab}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 
-      {/* MATERI PEMBELAJARAN — HEADER + FILTER PILLS + PENCARIAN */}
-      <div style={{
-        display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
-        gap: 12, marginBottom: 14,
-      }}>
-        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
-          Materi Pembelajaran Kelas 7
-        </h2>
+      {/* =============================================================== */}
+      {/* 3. RUANG KERJA BAB AKTIF (PROGRESS RING + 4 TAB AKTIVITAS!)      */}
+      {/* =============================================================== */}
+      {activeMapel && activeBab && (
+        <div
+          id="ruang-bab-smp7"
+          style={{
+            background: '#ffffff',
+            borderRadius: 22,
+            border: `1.5px solid ${activeMapel.border}`,
+            padding: isMobile ? 14 : 22,
+            marginBottom: 22,
+            boxShadow: '0 6px 24px rgba(15,23,42,0.05)',
+          }}
+        >
+          {/* HEADER BAB + PROGRESS RING */}
+          <div style={{
+            display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
+            gap: 14, marginBottom: 16, paddingBottom: 14, borderBottom: '1px solid #f1f5f9',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: 1, minWidth: 230 }}>
+              <div style={{
+                width: 54, height: 54, borderRadius: 16,
+                background: activeMapel.gradHeader, border: `1px solid ${activeMapel.border}`,
+                color: activeMapel.warna, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+              }}>
+                <BookOpen size={26} />
+              </div>
+              <div>
+                <div style={{ fontSize: 11.5, fontWeight: 800, color: activeMapel.warna }}>
+                  {activeMapel.nama} · SMP Kelas 7 · Semester {activeBab.semester}
+                </div>
+                <h2 style={{ margin: '2px 0 4px', fontSize: isMobile ? 17.5 : 21, fontWeight: 900, color: '#0f172a', lineHeight: 1.25 }}>
+                  Bab {activeBab.babNomor}: {activeBab.judulBab}
+                </h2>
+                <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>
+                  {activeBab.subbab?.length || 5} Subbab · {activeBab.jumlahHalaman} halaman HD · {activeMapelBankStats.total} soal tersedia ({activeMapelBankStats.bergambar} bergambar)
+                </div>
+              </div>
+            </div>
 
+            {/* CIRCULAR PROGRESS RING */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{ position: 'relative', width: 64, height: 64 }}>
+                <svg width="64" height="64" viewBox="0 0 64 64" style={{ transform: 'rotate(-90deg)' }}>
+                  <circle cx="32" cy="32" r="26" fill="none" stroke="#e2e8f0" strokeWidth="6" />
+                  <circle
+                    cx="32" cy="32" r="26" fill="none"
+                    stroke={activeBabPct >= 100 ? '#10b981' : activeMapel.warna}
+                    strokeWidth="6"
+                    strokeLinecap="round"
+                    strokeDasharray={`${2 * Math.PI * 26}`}
+                    strokeDashoffset={`${2 * Math.PI * 26 * (1 - activeBabPct / 100)}`}
+                  />
+                </svg>
+                <div style={{
+                  position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  fontSize: 13.5, fontWeight: 900, color: '#0f172a',
+                }}>
+                  {activeBabPct}%
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: 12.5, fontWeight: 800, color: '#0f172a' }}>Progress Bab</div>
+                <div style={{ fontSize: 11.5, color: activeBabProg.completed ? '#059669' : '#64748b', fontWeight: 600 }}>
+                  {activeBabProg.completed ? '✓ Bab Tuntas' : 'Sedang Berjalan'}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* TAB BAR: SUBBAB | MODUL PDF HD | EVALUASI BAB | LATIHAN BERKALA | TUGAS KELAS */}
+          <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 6, marginBottom: 16 }}>
+            <button type="button" onClick={() => setBabTab('subbab')} style={babTabBtnStyle(babTab === 'subbab', activeMapel.warna)}>
+              📑 Subbab &amp; Latihan ({activeBab.subbab?.length || 5})
+            </button>
+            <button type="button" onClick={() => setBabTab('pdf')} style={babTabBtnStyle(babTab === 'pdf', activeMapel.warna)}>
+              📖 Modul PDF HD ({activeBab.jumlahHalaman} hal)
+            </button>
+            <button type="button" onClick={() => setBabTab('evaluasi')} style={babTabBtnStyle(babTab === 'evaluasi', '#059669')}>
+              🎯 Evaluasi Bab (15 Soal)
+            </button>
+            <button type="button" onClick={() => setBabTab('berkala')} style={babTabBtnStyle(babTab === 'berkala', '#ea580c')}>
+              🔄 Latihan Berkala
+            </button>
+            <button type="button" onClick={() => setBabTab('kelas')} style={babTabBtnStyle(babTab === 'kelas', '#4f46e5')}>
+              📎 Tugas &amp; Kuis Kelas ({activeMapelTeacherItems.length})
+            </button>
+          </div>
+
+          {/* ISI TAB 1: DAFTAR SUBBAB (MATERI + LATIHAN PEMAHAMAN + TANTANGAN SUBBAB) */}
+          {babTab === 'subbab' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {(activeBab.subbab || []).map((sb) => (
+                <div
+                  key={sb.huruf}
+                  style={{
+                    borderRadius: 16,
+                    border: '1px solid #e2e8f0',
+                    background: '#f8fafc',
+                    padding: isMobile ? 12 : '14px 16px',
+                    display: 'flex',
+                    flexDirection: isMobile ? 'column' : 'row',
+                    alignItems: isMobile ? 'stretch' : 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 }}>
+                    <div style={{
+                      width: 36, height: 36, borderRadius: 11, flexShrink: 0,
+                      background: activeMapel.badgeBg, color: activeMapel.warna,
+                      border: `1px solid ${activeMapel.border}`,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      fontSize: 13.5, fontWeight: 900,
+                    }}>
+                      {activeBab.babNomor}.{sb.huruf}
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 14, fontWeight: 800, color: '#0f172a', lineHeight: 1.35 }}>
+                        {sb.judul}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600, marginTop: 2 }}>
+                        Modul Hal. {sb.halaman} · Latihan 5 soal (+10 XP) · Tantangan 10 soal (+20 XP)
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => { setPdfJumpPage(sb.halaman); setBabTab('pdf'); }}
+                      style={{
+                        padding: '8px 12px', borderRadius: 10, border: '1px solid #cbd5e1',
+                        background: '#ffffff', color: '#334155', fontSize: 12, fontWeight: 700, cursor: 'pointer',
+                      }}
+                    >
+                      📖 Materi
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startLatihan({ mode: 'pemahaman', mapel: activeMapel, bab: activeBab, subbab: sb })}
+                      style={{
+                        padding: '8px 13px', borderRadius: 10, border: 'none',
+                        background: '#2563eb', color: '#ffffff', fontSize: 12, fontWeight: 800, cursor: 'pointer',
+                      }}
+                    >
+                      ⚡ Latihan (5)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startLatihan({ mode: 'tantangan', mapel: activeMapel, bab: activeBab, subbab: sb })}
+                      style={{
+                        padding: '8px 13px', borderRadius: 10, border: 'none',
+                        background: '#7c3aed', color: '#ffffff', fontSize: 12, fontWeight: 800, cursor: 'pointer',
+                      }}
+                    >
+                      🏆 Tantangan (10)
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* ISI TAB 2: PEMBACA MODUL PDF HD */}
+          {babTab === 'pdf' && (
+            <PdfModulBabReader
+              bab={activeBab}
+              accentColor={activeMapel.warna}
+              initialPage={pdfJumpPage}
+              targetPage={pdfJumpPage}
+              isCompleted={Boolean(activeBabProg.completed)}
+              isMobile={isMobile}
+              onPageChange={handlePdfPageChange}
+              onMarkComplete={() => handleMarkBabComplete(activeBab)}
+            />
+          )}
+
+          {/* ISI TAB 3: EVALUASI BAB (15 SOAL + TIMER + ANALISIS SUBBAB) */}
+          {babTab === 'evaluasi' && (
+            <div style={{
+              borderRadius: 18, padding: isMobile ? 18 : 26,
+              background: 'linear-gradient(135deg, #ecfdf5 0%, #f0fdf4 100%)',
+              border: '1.5px solid #a7f3d0',
+              display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16,
+            }}>
+              <div style={{ maxWidth: 580 }}>
+                <div style={{ fontSize: 12, fontWeight: 800, color: '#047857', marginBottom: 4 }}>
+                  🎯 EVALUASI BAB {activeBab.babNomor} · {activeMapel.nama.toUpperCase()}
+                </div>
+                <h3 style={{ margin: '0 0 6px', fontSize: 19, fontWeight: 900, color: '#0f172a' }}>
+                  Uji Penguasaan Menyeluruh: {activeBab.judulBab}
+                </h3>
+                <p style={{ margin: 0, fontSize: 13, color: '#334155', lineHeight: 1.55 }}>
+                  15 soal gabungan dari seluruh subbab (Pilihan Ganda, PG Kompleks, Benar/Salah, Isian &amp; Soal Bergambar), dilengkapi timer 25 menit, tombol ragu-ragu, dan laporan penguasaan per subbab (+30 XP).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => startLatihan({ mode: 'evaluasi', mapel: activeMapel, bab: activeBab })}
+                style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 8,
+                  padding: '12px 22px', borderRadius: 14, border: 'none',
+                  background: '#059669', color: '#ffffff', fontSize: 14, fontWeight: 800, cursor: 'pointer',
+                  boxShadow: '0 6px 18px rgba(5,150,105,0.32)',
+                }}
+              >
+                <ClipboardCheck size={18} /> Mulai Evaluasi Bab
+              </button>
+            </div>
+          )}
+
+          {/* ISI TAB 4: LATIHAN BERKALA (SPACED REPETITION LINTAS BAB) */}
+          {babTab === 'berkala' && (
+            <div style={{
+              borderRadius: 18, padding: isMobile ? 18 : 26,
+              background: 'linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%)',
+              border: '1.5px solid #fed7aa',
+              display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16,
+            }}>
+              <div style={{ maxWidth: 580 }}>
+                <div style={{ fontSize: 12, fontWeight: 800, color: '#c2410c', marginBottom: 4 }}>
+                  🔄 LATIHAN BERKALA ADAPTIF · {activeMapel.nama.toUpperCase()} KELAS 7
+                </div>
+                <h3 style={{ margin: '0 0 6px', fontSize: 19, fontWeight: 900, color: '#0f172a' }}>
+                  Jaga Daya Ingat dengan Pengulangan Cerdas
+                </h3>
+                <p style={{ margin: 0, fontSize: 13, color: '#334155', lineHeight: 1.55 }}>
+                  Sistem otomatis meracik 10 soal campuran lintas bab {activeMapel.nama} Kelas 7 dengan memprioritaskan bab yang nilaimu masih di bawah 80% (+15 XP).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => startLatihan({ mode: 'berkala', mapel: activeMapel, bab: activeBab })}
+                style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 8,
+                  padding: '12px 22px', borderRadius: 14, border: 'none',
+                  background: '#ea580c', color: '#ffffff', fontSize: 14, fontWeight: 800, cursor: 'pointer',
+                  boxShadow: '0 6px 18px rgba(234,88,12,0.32)',
+                }}
+              >
+                <RefreshCw size={17} /> Mulai Latihan Berkala
+              </button>
+            </div>
+          )}
+
+          {/* ISI TAB 5: TUGAS & KUIS KELAS DARI TENTOR */}
+          {babTab === 'kelas' && (
+            activeMapelTeacherItems.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: 30, color: '#64748b', background: '#f8fafc', borderRadius: 16 }}>
+                <FileQuestion size={36} color="#cbd5e1" style={{ marginBottom: 8 }} />
+                <div style={{ fontSize: 14.5, fontWeight: 800, color: '#1e293b' }}>Belum Ada Tugas/Kuis Tambahan dari Tentor</div>
+                <div style={{ fontSize: 12.5, marginTop: 4 }}>Bahan tambahan &amp; kuis kelas dari tentor {activeMapel.nama} akan muncul otomatis di sini.</div>
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}>
+                {activeMapelTeacherItems.map((item) => {
+                  const isKuis = item.type === 'kuis_mandiri' || (item.quizData?.length > 0 && !(item.blocks?.length > 0));
+                  const doneSub = quizSubmissions?.[item.id];
+                  return (
+                    <div
+                      key={item.id}
+                      onClick={() => onOpenTeacherItem?.(item.id)}
+                      style={{
+                        background: '#f8fafc', borderRadius: 14, border: '1px solid #e2e8f0',
+                        padding: 14, cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 8,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: 11, fontWeight: 800, color: '#4338ca' }}>
+                          {isKuis ? '📝 Kuis Kelas' : '📎 Bahan Tentor'}
+                        </span>
+                        {isKuis && (
+                          <span style={{ fontSize: 11, fontWeight: 700, color: doneSub ? '#059669' : '#b45309' }}>
+                            {doneSub ? `✓ Nilai ${doneSub.score ?? '-'}` : '⏳ Belum'}
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: 14, fontWeight: 800, color: '#0f172a' }}>{item.title}</div>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: '#2563eb', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        {isKuis ? (doneSub ? 'Lihat Hasil' : 'Kerjakan') : 'Buka Materi'} <ChevronRight size={14} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )
+          )}
+        </div>
+      )}
+
+      {/* =============================================================== */}
+      {/* 4. RINGKASAN BELAJARMU (4 KPI) + SEMUA MATA PELAJARAN KELAS 7    */}
+      {/* =============================================================== */}
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)',
+        gap: 12,
+        marginBottom: 22,
+      }}>
+        <div style={kpiCardStyle}>
+          <div style={kpiIconBox('#eff6ff', '#2563eb')}><BookOpen size={20} /></div>
+          <div>
+            <div style={kpiValueStyle}>{summaryStats.completedBabs}<span style={{ fontSize: 13, color: '#94a3b8' }}>/{summaryStats.totalBabs}</span></div>
+            <div style={kpiLabelStyle}>Bab Tuntas</div>
+          </div>
+        </div>
+        <div style={kpiCardStyle}>
+          <div style={kpiIconBox('#ecfdf5', '#059669')}><Target size={20} /></div>
+          <div>
+            <div style={kpiValueStyle}>{summaryStats.avgScore !== null ? `${summaryStats.avgScore}%` : '—'}</div>
+            <div style={kpiLabelStyle}>Rata-rata Latihan</div>
+          </div>
+        </div>
+        <div style={kpiCardStyle}>
+          <div style={kpiIconBox('#fef3c7', '#d97706')}><Trophy size={20} /></div>
+          <div>
+            <div style={kpiValueStyle}>{summaryStats.levelInfo.xp}</div>
+            <div style={kpiLabelStyle}>Total XP</div>
+          </div>
+        </div>
+        <div style={kpiCardStyle}>
+          <div style={kpiIconBox('#fff1f2', '#e11d48')}><Flame size={20} /></div>
+          <div>
+            <div style={kpiValueStyle}>{summaryStats.activeDays}</div>
+            <div style={kpiLabelStyle}>Hari Aktif</div>
+          </div>
+        </div>
+      </div>
+
+      {/* HEADER PENCARIAN + KARTU 5 MAPEL SMP KELAS 7 */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
+        <h2 style={{ margin: 0, fontSize: 17.5, fontWeight: 800, color: '#0f172a' }}>
+          Semua Mata Pelajaran SMP Kelas 7
+        </h2>
         <div style={{
           display: 'flex', alignItems: 'center', gap: 8,
           background: '#ffffff', border: '1px solid #cbd5e1',
-          borderRadius: 12, padding: '8px 12px',
-          width: isMobile ? '100%' : 280,
+          borderRadius: 12, padding: '8px 12px', width: isMobile ? '100%' : 280,
         }}>
           <Search size={16} color="#94a3b8" />
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Cari materi atau bab..."
-            style={{
-              border: 'none', outline: 'none', flex: 1,
-              fontSize: 13, color: '#0f172a', background: 'transparent',
-            }}
+            placeholder="Cari bab atau subbab..."
+            style={{ border: 'none', outline: 'none', flex: 1, fontSize: 13, color: '#0f172a', background: 'transparent' }}
           />
           {searchTerm && (
-            <button
-              type="button"
-              onClick={() => setSearchTerm('')}
-              style={{ border: 'none', background: 'none', color: '#94a3b8', cursor: 'pointer', fontWeight: 700 }}
-            >
-              ✕
-            </button>
+            <button type="button" onClick={() => setSearchTerm('')} style={{ border: 'none', background: 'none', color: '#94a3b8', cursor: 'pointer', fontWeight: 700 }}>✕</button>
           )}
         </div>
       </div>
 
-      {/* FILTER PILLS MAPEL */}
-      <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 6, marginBottom: 18 }}>
-        <button
-          type="button"
-          onClick={() => setFilterMapelKode('all')}
-          style={filterPillStyle(filterMapelKode === 'all')}
-        >
-          Semua ({visibleMapels.length})
-        </button>
-        {visibleMapels.map((m) => (
-          <button
-            key={m.kode}
-            type="button"
-            onClick={() => setFilterMapelKode(m.kode)}
-            style={filterPillStyle(filterMapelKode === m.kode)}
-          >
-            {m.nama}
-          </button>
-        ))}
-      </div>
-
-      {/* HASIL PENCARIAN LANGSUNG ATAU GRID KARTU MAPEL */}
       {searchTerm.trim() ? (
-        searchResults.length === 0 ? (
-          <div style={{
-            background: '#ffffff', borderRadius: 18, border: '1px solid #e2e8f0',
-            padding: 40, textAlign: 'center', color: '#64748b',
-          }}>
-            <Search size={40} color="#cbd5e1" style={{ marginBottom: 8 }} />
-            <div style={{ fontSize: 15, fontWeight: 800, color: '#1e293b' }}>Materi tidak ditemukan</div>
-            <div style={{ fontSize: 13, marginTop: 4 }}>Coba kata kunci lain seperti "Bilangan", "Kalor", "Deskripsi", atau "About Me".</div>
-          </div>
-        ) : (
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(300px, 1fr))',
-            gap: 14,
-          }}>
-            {searchResults.map((bab) => (
-              <div
-                key={bab.babId}
-                onClick={() => openBab(bab)}
-                style={{
-                  background: '#ffffff', borderRadius: 16, border: '1px solid #e2e8f0',
-                  padding: 16, cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 8,
-                  boxShadow: '0 3px 10px rgba(15,23,42,0.04)',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{ fontSize: 11, fontWeight: 800, color: bab.mapelWarna }}>
-                    {bab.mapelEmoji} {bab.mapelNama} · Semester {bab.semester}
-                  </span>
-                  <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>{bab.jumlahHalaman} hal</span>
-                </div>
-                <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>
-                  Bab {bab.babNomor}: {bab.judulBab}
-                </div>
-                <div style={{ fontSize: 12, color: '#64748b' }}>
-                  {(bab.subbab || []).map((s) => s.judul).slice(0, 2).join(' · ')}
-                </div>
-              </div>
-            ))}
-          </div>
-        )
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(290px, 1fr))', gap: 12 }}>
+          {searchResults.length === 0 ? (
+            <div style={{ gridColumn: '1/-1', background: '#fff', borderRadius: 16, padding: 28, textAlign: 'center', color: '#64748b', border: '1px solid #e2e8f0' }}>
+              Tidak ditemukan materi untuk "{searchTerm}".
+            </div>
+          ) : searchResults.map((b) => (
+            <div
+              key={b.babId}
+              onClick={() => {
+                selectMapel(b.mapelKode, b.babId);
+                setSearchTerm('');
+                document.getElementById('ruang-bab-smp7')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+              style={{
+                background: '#fff', borderRadius: 16, border: '1px solid #e2e8f0', padding: 15, cursor: 'pointer',
+              }}
+            >
+              <div style={{ fontSize: 11, fontWeight: 800, color: b.mapelWarna }}>{b.mapelEmoji} {b.mapelNama} · Sem {b.semester}</div>
+              <div style={{ fontSize: 14.5, fontWeight: 800, color: '#0f172a', marginTop: 3 }}>Bab {b.babNomor}: {b.judulBab}</div>
+            </div>
+          ))}
+        </div>
       ) : (
-        /* GRID KARTU MATA PELAJARAN (SESUAI MOCKUP PASTEL HEADER + PROGRESS + LANJUT BELAJAR) */
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(245px, 1fr))',
-          gap: 16,
-        }}>
-          {displayedMapels.map((m) => {
-            const MapelIcon = MAPEL_ICONS[m.ikon] || BookOpen;
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(215px, 1fr))', gap: 14 }}>
+          {visibleMapels.map((m) => {
+            const Icon = MAPEL_ICONS[m.ikon] || BookOpen;
             const doneCount = m.babs.filter((b) => progress.babs?.[b.babId]?.completed).length;
             const pct = Math.round((doneCount / Math.max(1, m.babs.length)) * 100);
-            const teacherCount = (teacherItemsByMapel[m.kode] || []).length;
-
+            const isSelected = activeMapel?.kode === m.kode;
             return (
               <div
                 key={m.kode}
                 onClick={() => {
-                  setSelectedMapelKode(m.kode);
-                  setMapelTab('jalur');
-                  setSemesterFilter('all');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                  selectMapel(m.kode);
+                  window.scrollTo({ top: 180, behavior: 'smooth' });
                 }}
                 style={{
                   background: '#ffffff',
-                  borderRadius: 20,
-                  border: `1.5px solid ${m.border}`,
+                  borderRadius: 18,
+                  border: isSelected ? `2px solid ${m.warna}` : `1px solid ${m.border}`,
                   overflow: 'hidden',
                   cursor: 'pointer',
                   display: 'flex',
                   flexDirection: 'column',
-                  boxShadow: '0 6px 18px rgba(15, 23, 42, 0.05)',
-                  transition: 'transform 0.18s ease, box-shadow 0.18s ease',
+                  boxShadow: isSelected ? `0 8px 22px ${m.warna}20` : '0 3px 12px rgba(15,23,42,0.04)',
                 }}
               >
-                {/* HEADER PASTEL + ICON + BADGE X BAB */}
-                <div style={{
-                  position: 'relative',
-                  background: m.gradHeader,
-                  padding: '20px 18px 18px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                }}>
-                  <div style={{
-                    width: 54, height: 54, borderRadius: 16,
-                    background: 'rgba(255,255,255,0.88)',
-                    border: `1px solid ${m.border}`,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    color: m.warna,
-                    boxShadow: '0 4px 12px rgba(15,23,42,0.06)',
-                  }}>
-                    <MapelIcon size={28} strokeWidth={2.2} />
+                <div style={{ background: m.gradHeader, padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div style={{ width: 42, height: 42, borderRadius: 12, background: '#ffffff', color: m.warna, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Icon size={22} />
                   </div>
-
-                  <span style={{
-                    fontSize: 11.5, fontWeight: 800,
-                    padding: '4px 10px', borderRadius: 999,
-                    background: 'rgba(255,255,255,0.92)',
-                    color: m.warna,
-                    border: `1px solid ${m.border}`,
-                  }}>
+                  <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 9px', borderRadius: 999, background: '#ffffff', color: m.warna }}>
                     {m.jumlahBab} Bab
                   </span>
                 </div>
-
-                {/* BODY KARTU */}
-                <div style={{ padding: '16px 18px 18px', flex: 1, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <div>
-                    <h3 style={{ margin: '0 0 4px', fontSize: 17, fontWeight: 800, color: '#0f172a' }}>
-                      {m.judulKartu}
-                    </h3>
-                    <p style={{ margin: 0, fontSize: 12, color: '#64748b', lineHeight: 1.45 }}>
-                      {m.deskripsi}
-                    </p>
+                <div style={{ padding: 14, flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ fontSize: 15.5, fontWeight: 800, color: '#0f172a' }}>{m.judulKartu}</div>
+                  <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>{pct}% selesai ({doneCount}/{m.jumlahBab} Bab)</div>
+                  <div style={{ height: 6, borderRadius: 999, background: '#f1f5f9', overflow: 'hidden' }}>
+                    <div style={{ width: `${Math.max(pct, doneCount > 0 ? 12 : 0)}%`, height: '100%', background: m.warna }} />
                   </div>
-
-                  <div style={{ marginTop: 'auto', paddingTop: 6 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 700, color: '#475569', marginBottom: 6 }}>
-                      <span>{pct}% selesai</span>
-                      <span style={{ color: m.warna }}>{doneCount}/{m.jumlahBab} Bab</span>
-                    </div>
-                    <div style={{ height: 7, borderRadius: 999, background: '#f1f5f9', overflow: 'hidden', marginBottom: 12 }}>
-                      <div style={{
-                        width: `${Math.max(pct, doneCount > 0 ? 12 : 0)}%`,
-                        height: '100%',
-                        background: m.warna,
-                        borderRadius: 999,
-                      }} />
-                    </div>
-
-                    {teacherCount > 0 && (
-                      <div style={{ fontSize: 11.5, fontWeight: 700, color: '#4f46e5', marginBottom: 10 }}>
-                        📝 +{teacherCount} Tugas/Kuis Kelas tersedia
-                      </div>
-                    )}
-
-                    <button
-                      type="button"
-                      style={{
-                        width: '100%',
-                        padding: '10px 14px',
-                        borderRadius: 12,
-                        border: 'none',
-                        background: '#2563eb',
-                        color: '#ffffff',
-                        fontSize: 13,
-                        fontWeight: 800,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 6,
-                      }}
-                    >
-                      Lanjut Belajar <ArrowRight size={15} />
-                    </button>
+                  <div style={{
+                    marginTop: 'auto', paddingTop: 6,
+                    fontSize: 12.5, fontWeight: 800, color: '#2563eb',
+                    display: 'inline-flex', alignItems: 'center', gap: 4,
+                  }}>
+                    {isSelected ? 'Sedang Dibuka' : 'Buka Jalur'} <ArrowRight size={14} />
                   </div>
                 </div>
               </div>
@@ -1229,127 +1075,40 @@ export default function ElearningRegulerSmp7({
   );
 }
 
-// =========================================================================
-// STYLES HELPERS
-// =========================================================================
+const babTabBtnStyle = (active, color) => ({
+  flexShrink: 0,
+  padding: '8px 14px',
+  borderRadius: 11,
+  border: active ? `1.5px solid ${color}` : '1px solid #e2e8f0',
+  background: active ? color : '#f8fafc',
+  color: active ? '#ffffff' : '#475569',
+  fontSize: 12.5,
+  fontWeight: 800,
+  cursor: 'pointer',
+  whiteSpace: 'nowrap',
+});
+
 const kpiCardStyle = {
   background: '#ffffff',
   borderRadius: 16,
   border: '1px solid #e2e8f0',
-  padding: '14px 16px',
+  padding: '13px 15px',
   display: 'flex',
   alignItems: 'center',
   gap: 12,
-  boxShadow: '0 2px 10px rgba(15,23,42,0.03)',
 };
 
 const kpiIconBox = (bg, color) => ({
-  width: 42,
-  height: 42,
-  borderRadius: 12,
-  background: bg,
-  color,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  flexShrink: 0,
+  width: 40, height: 40, borderRadius: 12, background: bg, color,
+  display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
 });
 
-const kpiValueStyle = {
-  fontSize: 20,
-  fontWeight: 900,
-  color: '#0f172a',
-  lineHeight: 1.15,
-};
-
-const kpiLabelStyle = {
-  fontSize: 11.5,
-  fontWeight: 600,
-  color: '#64748b',
-  marginTop: 2,
-};
-
-const filterPillStyle = (active) => ({
-  flexShrink: 0,
-  padding: '7px 15px',
-  borderRadius: 999,
-  border: active ? 'none' : '1px solid #e2e8f0',
-  background: active ? '#2563eb' : '#ffffff',
-  color: active ? '#ffffff' : '#475569',
-  fontSize: 12.5,
-  fontWeight: 700,
-  cursor: 'pointer',
-  whiteSpace: 'nowrap',
-  boxShadow: active ? '0 4px 12px rgba(37,99,235,0.28)' : 'none',
-});
-
-const tabBtnStyle = (active, color) => ({
-  padding: '9px 15px',
-  borderRadius: 10,
-  border: 'none',
-  cursor: 'pointer',
-  fontSize: 12.5,
-  fontWeight: 800,
-  background: active ? '#ffffff' : 'transparent',
-  color: active ? color : '#64748b',
-  boxShadow: active ? '0 2px 8px rgba(15,23,42,0.08)' : 'none',
-});
-
-const semBadgeStyle = (sem) => ({
-  fontSize: 11,
-  fontWeight: 700,
-  padding: '3px 9px',
-  borderRadius: 999,
-  background: sem === 1 ? '#eff6ff' : '#f5f3ff',
-  color: sem === 1 ? '#1d4ed8' : '#6d28d9',
-});
-
-const statusBadgeStyle = (done, inProg) => ({
-  fontSize: 11,
-  fontWeight: 700,
-  padding: '3px 9px',
-  borderRadius: 999,
-  background: done ? '#ecfdf5' : inProg ? '#fef3c7' : '#f1f5f9',
-  color: done ? '#059669' : inProg ? '#b45309' : '#64748b',
-});
-
-const subbabBtnStyle = () => ({
-  width: '100%',
-  display: 'flex',
-  alignItems: 'center',
-  gap: 10,
-  padding: '9px 10px',
-  borderRadius: 12,
-  border: '1px solid #f1f5f9',
-  background: '#f8fafc',
-  cursor: 'pointer',
-  transition: 'background 0.15s ease',
-});
-
-const subbabBadgeStyle = (bg, color) => ({
-  width: 28,
-  height: 28,
-  borderRadius: 8,
-  background: bg,
-  color,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  fontSize: 12,
-  fontWeight: 800,
-  flexShrink: 0,
-});
+const kpiValueStyle = { fontSize: 19, fontWeight: 900, color: '#0f172a', lineHeight: 1.1 };
+const kpiLabelStyle = { fontSize: 11.5, fontWeight: 600, color: '#64748b', marginTop: 2 };
 
 const toastStyle = {
-  position: 'fixed',
-  top: 20,
-  right: 20,
-  zIndex: 9999,
-  background: '#0f172a',
-  color: '#ffffff',
-  padding: '12px 18px',
-  borderRadius: 14,
-  fontSize: 13,
-  fontWeight: 700,
+  position: 'fixed', top: 20, right: 20, zIndex: 9999,
+  background: '#0f172a', color: '#ffffff', padding: '12px 18px',
+  borderRadius: 14, fontSize: 13, fontWeight: 700,
   boxShadow: '0 10px 28px rgba(15,23,42,0.28)',
 };
