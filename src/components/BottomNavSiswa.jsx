@@ -15,6 +15,7 @@ import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Home, Rocket, GraduationCap, Calendar, UserCheck, Camera } from 'lucide-react';
 import { DAFTAR_MENU_BAWAH, menuAktifBawah, navBawahSembunyiDiRute } from '../utils/menuBawahSiswa';
+import { isSiswaSmpKelas7 } from '../data/elearningRegulerSmp7Data';
 
 const IKON = { Home, Rocket, GraduationCap, Calendar, UserCheck, Camera };
 
@@ -57,23 +58,31 @@ export default function BottomNavSiswa() {
           const Ikon = IKON[m.icon] || Home;
           if (m.tengah) {
             const on = aktif === m.id;
+            const isSmp7 = typeof window !== 'undefined' && isSiswaSmpKelas7(localStorage.getItem('studentKelas') || '');
+            const targetRute = isSmp7 ? '/siswa/elearning' : m.rute;
             return (
               <button
                 key={m.id}
                 type="button"
-                onClick={() => navigate(m.rute)}
-                title="Modul Belajar UTBK 2027 — 7 Subtes AmbisPTN"
+                onClick={() => navigate(targetRute)}
+                title={isSmp7 ? 'E-Learning Reguler SMP Kelas 7' : 'Modul Belajar UTBK 2027 — 7 Subtes AmbisPTN'}
                 style={{
                   width: 64, height: 64, borderRadius: '50%', marginTop: -36,
-                  background: 'linear-gradient(135deg,#0d9488,#0f766e)',
+                  background: isSmp7
+                    ? 'linear-gradient(135deg,#2563eb,#0284c7)'
+                    : 'linear-gradient(135deg,#0d9488,#0f766e)',
                   color: '#fff', border: '4px solid #fff',
-                  boxShadow: on ? '0 8px 22px rgba(13,148,136,0.55)' : '0 6px 16px rgba(13,148,136,0.38)',
+                  boxShadow: on
+                    ? (isSmp7 ? '0 8px 22px rgba(37,99,235,0.55)' : '0 8px 22px rgba(13,148,136,0.55)')
+                    : (isSmp7 ? '0 6px 16px rgba(37,99,235,0.38)' : '0 6px 16px rgba(13,148,136,0.38)'),
                   display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
                   cursor: 'pointer', flexShrink: 0,
                 }}
               >
                 <GraduationCap size={22} />
-                <span style={{ fontSize: 7.5, fontWeight: 800, marginTop: 1, letterSpacing: 0.2 }}>MODUL</span>
+                <span style={{ fontSize: 7.5, fontWeight: 800, marginTop: 1, letterSpacing: 0.2 }}>
+                  {isSmp7 ? 'BELAJAR' : 'MODUL'}
+                </span>
               </button>
             );
           }

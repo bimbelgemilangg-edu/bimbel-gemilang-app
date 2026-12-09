@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import StudentModuleView from './StudentModuleView';
 import StudentQuizView from './StudentQuizView';
+import ElearningRegulerSmp7 from './elearning/ElearningRegulerSmp7';
+import { isSiswaSmpKelas7 } from '../../data/elearningRegulerSmp7Data';
 
 // ============================================================
 // CONSTANTS
@@ -1016,6 +1018,22 @@ const StudentElearning = () => {
           />
         )}
       </div>
+    );
+  }
+
+  // ============================================================
+  // TAMPILAN KHUSUS E-LEARNING REGULER SMP KELAS 7 (KURIKULUM MERDEKA)
+  // Menampilkan 5 Mapel & 28 Bab PDF HD dari Supabase + Tab Tugas & Kuis Kelas
+  // ============================================================
+  if (isSiswaSmpKelas7(studentData.kelas)) {
+    return (
+      <ElearningRegulerSmp7
+        studentData={studentData}
+        modules={modules}
+        quizSubmissions={quizSubmissions}
+        onOpenTeacherItem={handleModuleClick}
+        isMobile={isMobile}
+      />
     );
   }
 
