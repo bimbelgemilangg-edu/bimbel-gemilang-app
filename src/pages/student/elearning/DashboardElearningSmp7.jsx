@@ -24,8 +24,14 @@ import {
   ELEARNING_SMP8_ALL_BABS,
   cocokMapelSmp8,
 } from '../../../data/elearningRegulerSmp8Data';
+import {
+  ELEARNING_SMP9_MAPEL,
+  ELEARNING_SMP9_ALL_BABS,
+  cocokMapelSmp9,
+} from '../../../data/elearningRegulerSmp9Data';
 import { hitungStatistikBankSoalSmp7 } from '../../../data/bankSoalSmp7Data';
 import { hitungStatistikBankSoalSmp8 } from '../../../data/bankSoalSmp8Data';
+import { hitungStatistikBankSoalSmp9 } from '../../../data/bankSoalSmp9Data';
 
 const GEMINI_ASSETS = {
   heroBanner: 'https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/assets/elearning-smp7/hero-astronaut-gemilang.webp',
@@ -126,11 +132,11 @@ export default function DashboardElearningSmp7({
   tasksCount = 0,
   extraXp = 0,
 }) {
-  const isKelas8 = Number(kelas) === 8;
-  const MAPEL_LIST = isKelas8 ? ELEARNING_SMP8_MAPEL : ELEARNING_SMP7_MAPEL;
-  const ALL_BABS = isKelas8 ? ELEARNING_SMP8_ALL_BABS : ELEARNING_SMP7_ALL_BABS;
-  const cocokMapelFn = isKelas8 ? cocokMapelSmp8 : cocokMapelSmp7;
-  const hitungStatFn = isKelas8 ? hitungStatistikBankSoalSmp8 : hitungStatistikBankSoalSmp7;
+  const kelasNum = Number(kelas) === 9 ? 9 : (Number(kelas) === 8 ? 8 : 7);
+  const MAPEL_LIST = kelasNum === 9 ? ELEARNING_SMP9_MAPEL : (kelasNum === 8 ? ELEARNING_SMP8_MAPEL : ELEARNING_SMP7_MAPEL);
+  const ALL_BABS = kelasNum === 9 ? ELEARNING_SMP9_ALL_BABS : (kelasNum === 8 ? ELEARNING_SMP8_ALL_BABS : ELEARNING_SMP7_ALL_BABS);
+  const cocokMapelFn = kelasNum === 9 ? cocokMapelSmp9 : (kelasNum === 8 ? cocokMapelSmp8 : cocokMapelSmp7);
+  const hitungStatFn = kelasNum === 9 ? hitungStatistikBankSoalSmp9 : (kelasNum === 8 ? hitungStatistikBankSoalSmp8 : hitungStatistikBankSoalSmp7);
   const navigate = useNavigate();
   const [progress, setProgress] = useState(() => loadLocalProgress(studentId) || DEFAULT_PROGRESS);
 
@@ -240,10 +246,10 @@ export default function DashboardElearningSmp7({
   const missions = [
     {
       id: 'baca',
-      title: 'Pelajari Modul PDF HD',
+      title: continueBab?.bab?.pdfUrl ? 'Pelajari Modul PDF HD' : 'Jelajahi Subbab & Materi',
       desc: continueBab ? `${continueBab.mapel.nama} · Bab ${continueBab.bab.babNomor}` : 'Buka materi resmi Gemilang',
       done: stats.touchedBabs > 0,
-      btnLabel: 'Buka Modul',
+      btnLabel: continueBab?.bab?.pdfUrl ? 'Buka Modul' : 'Buka Bab',
       onClick: () => goToElearning({ mapel: continueBab?.mapel?.kode, bab: continueBab?.bab?.babId, tab: continueBab?.bab?.pdfUrl ? 'pdf' : 'subbab' }),
     },
     {
@@ -312,7 +318,7 @@ export default function DashboardElearningSmp7({
             background: 'rgba(255,255,255,0.2)', backdropFilter: 'blur(6px)',
             fontSize: 11.5, fontWeight: 700, marginBottom: 8,
           }}>
-            <Sparkles size={13} /> Halo, {firstName}! · E-Learning SMP Kelas {isKelas8 ? 8 : 7}
+            <Sparkles size={13} /> Halo, {firstName}! · E-Learning SMP Kelas {kelasNum}
           </div>
           <h2 style={{ margin: '0 0 6px', fontSize: isMobile ? 20 : 26, fontWeight: 900, letterSpacing: '-0.02em', lineHeight: 1.2 }}>
             E-Learning Bimbel Gemilang
@@ -348,6 +354,22 @@ export default function DashboardElearningSmp7({
             >
               <Zap size={14} /> Latihan Cepat
             </button>
+            {kelasNum === 9 && (
+              <button
+                type="button"
+                onClick={() => navigate('/siswa/modul-belajar')}
+                style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 6,
+                  padding: '10px 15px', borderRadius: 999,
+                  border: '1.5px solid rgba(255,255,255,0.55)',
+                  background: 'rgba(13,148,136,0.35)', color: '#ffffff',
+                  backdropFilter: 'blur(4px)',
+                  fontSize: 12.5, fontWeight: 800, cursor: 'pointer',
+                }}
+              >
+                <BookOpen size={14} /> Modul TKA SMP
+              </button>
+            )}
           </div>
         </div>
 
@@ -544,7 +566,7 @@ export default function DashboardElearningSmp7({
       }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, gap: 10 }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900, color: '#0f172a' }}>Materi Pembelajaran SMP Kelas {isKelas8 ? 8 : 7}</h3>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900, color: '#0f172a' }}>Materi Pembelajaran SMP Kelas {kelasNum}</h3>
             <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>Pilih mata pelajaran untuk membuka jalur bab, subbab &amp; latihan soal terstruktur</div>
           </div>
           <button

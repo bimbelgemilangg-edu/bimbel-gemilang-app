@@ -25,6 +25,11 @@ import {
   cocokMapelSmp8,
 } from '../../../data/elearningRegulerSmp8Data';
 import {
+  ELEARNING_SMP9_MAPEL,
+  ELEARNING_SMP9_ALL_BABS,
+  cocokMapelSmp9,
+} from '../../../data/elearningRegulerSmp9Data';
+import {
   rakitPaketLatihanSmp7,
   hitungStatistikBankSoalSmp7,
   hitungSoalPerSubbabSmp7,
@@ -34,6 +39,11 @@ import {
   hitungStatistikBankSoalSmp8,
   hitungSoalPerSubbabSmp8,
 } from '../../../data/bankSoalSmp8Data';
+import {
+  rakitPaketLatihanSmp9,
+  hitungStatistikBankSoalSmp9,
+  hitungSoalPerSubbabSmp9,
+} from '../../../data/bankSoalSmp9Data';
 import PdfModulBabReader from './PdfModulBabReader';
 import LatihanInteraktifSmp7 from './LatihanInteraktifSmp7';
 
@@ -154,13 +164,13 @@ export default function ElearningRegulerSmp7({
   onOpenTeacherItem,
   isMobile = false,
 }) {
-  const isKelas8 = Number(kelas) === 8;
-  const MAPEL_LIST = isKelas8 ? ELEARNING_SMP8_MAPEL : ELEARNING_SMP7_MAPEL;
-  const ALL_BABS = isKelas8 ? ELEARNING_SMP8_ALL_BABS : ELEARNING_SMP7_ALL_BABS;
-  const cocokMapelFn = isKelas8 ? cocokMapelSmp8 : cocokMapelSmp7;
-  const rakitPaketFn = isKelas8 ? rakitPaketLatihanSmp8 : rakitPaketLatihanSmp7;
-  const hitungStatFn = isKelas8 ? hitungStatistikBankSoalSmp8 : hitungStatistikBankSoalSmp7;
-  const hitungPerSubbabFn = isKelas8 ? hitungSoalPerSubbabSmp8 : hitungSoalPerSubbabSmp7;
+  const kelasNum = Number(kelas) === 9 ? 9 : (Number(kelas) === 8 ? 8 : 7);
+  const MAPEL_LIST = kelasNum === 9 ? ELEARNING_SMP9_MAPEL : (kelasNum === 8 ? ELEARNING_SMP8_MAPEL : ELEARNING_SMP7_MAPEL);
+  const ALL_BABS = kelasNum === 9 ? ELEARNING_SMP9_ALL_BABS : (kelasNum === 8 ? ELEARNING_SMP8_ALL_BABS : ELEARNING_SMP7_ALL_BABS);
+  const cocokMapelFn = kelasNum === 9 ? cocokMapelSmp9 : (kelasNum === 8 ? cocokMapelSmp8 : cocokMapelSmp7);
+  const rakitPaketFn = kelasNum === 9 ? rakitPaketLatihanSmp9 : (kelasNum === 8 ? rakitPaketLatihanSmp8 : rakitPaketLatihanSmp7);
+  const hitungStatFn = kelasNum === 9 ? hitungStatistikBankSoalSmp9 : (kelasNum === 8 ? hitungStatistikBankSoalSmp8 : hitungStatistikBankSoalSmp7);
+  const hitungPerSubbabFn = kelasNum === 9 ? hitungSoalPerSubbabSmp9 : (kelasNum === 8 ? hitungSoalPerSubbabSmp8 : hitungSoalPerSubbabSmp7);
 
   const studentId = studentData?.id || studentData?.nim || localStorage.getItem('studentId') || '';
   const location = useLocation();
@@ -553,7 +563,7 @@ export default function ElearningRegulerSmp7({
             backdropFilter: 'blur(6px)',
             fontSize: 11.5, fontWeight: 700, marginBottom: 8,
           }}>
-            <Sparkles size={13} /> Halo, {firstName}! · Khusus SMP Kelas {isKelas8 ? 8 : 7}
+            <Sparkles size={13} /> Halo, {firstName}! · Khusus SMP Kelas {kelasNum}
           </div>
           <h1 style={{ margin: '0 0 6px', fontSize: isMobile ? 21 : 28, fontWeight: 900, letterSpacing: '-0.02em', lineHeight: 1.18, textShadow: '0 2px 10px rgba(15,23,42,0.18)' }}>
             E-Learning Bimbel Gemilang
@@ -679,7 +689,7 @@ export default function ElearningRegulerSmp7({
             >
               {visibleMapels.map((m) => (
                 <option key={m.kode} value={m.kode}>
-                  {m.emoji} {m.nama} Kelas {isKelas8 ? 8 : 7} ({m.jumlahBab} Bab)
+                  {m.emoji} {m.nama} Kelas {kelasNum} ({m.jumlahBab} Bab)
                 </option>
               ))}
             </select>
@@ -833,7 +843,7 @@ export default function ElearningRegulerSmp7({
               </div>
               <div>
                 <div style={{ fontSize: 11.5, fontWeight: 800, color: activeMapel.warna }}>
-                  {activeMapel.nama} · SMP Kelas {isKelas8 ? 8 : 7} · Semester {activeBab.semester}
+                  {activeMapel.nama} · SMP Kelas {kelasNum} · Semester {activeBab.semester}
                 </div>
                 <h2 style={{ margin: '2px 0 4px', fontSize: isMobile ? 17.5 : 21, fontWeight: 900, color: '#0f172a', lineHeight: 1.25 }}>
                   Bab {activeBab.babNomor}: {activeBab.judulBab}
@@ -1150,7 +1160,7 @@ export default function ElearningRegulerSmp7({
       {/* HEADER PENCARIAN + KARTU 5 MAPEL SMP KELAS 7 */}
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
         <h2 style={{ margin: 0, fontSize: 17.5, fontWeight: 800, color: '#0f172a' }}>
-          Semua Mata Pelajaran SMP Kelas {isKelas8 ? 8 : 7}
+          Semua Mata Pelajaran SMP Kelas {kelasNum}
         </h2>
         <div style={{
           display: 'flex', alignItems: 'center', gap: 8,

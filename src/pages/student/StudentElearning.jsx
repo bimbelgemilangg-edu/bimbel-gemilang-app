@@ -19,6 +19,7 @@ import StudentQuizView from './StudentQuizView';
 import ElearningRegulerSmp7 from './elearning/ElearningRegulerSmp7';
 import { isSiswaSmpKelas7 } from '../../data/elearningRegulerSmp7Data';
 import { isSiswaSmpKelas8 } from '../../data/elearningRegulerSmp8Data';
+import { isSiswaSmpKelas9 } from '../../data/elearningRegulerSmp9Data';
 
 // ============================================================
 // CONSTANTS
@@ -1023,10 +1024,10 @@ const StudentElearning = () => {
   }
 
   // ============================================================
-  // TAMPILAN KHUSUS E-LEARNING REGULER SMP KELAS 7 & KELAS 8 (KURIKULUM MERDEKA)
+  // TAMPILAN KHUSUS E-LEARNING REGULER SMP KELAS 7, 8 & 9 (KURIKULUM MERDEKA)
   // ============================================================
-  if (isSiswaSmpKelas7(studentData.kelas) || isSiswaSmpKelas8(studentData.kelas)) {
-    const kelasReguler = isSiswaSmpKelas8(studentData.kelas) ? 8 : 7;
+  if (isSiswaSmpKelas7(studentData.kelas) || isSiswaSmpKelas8(studentData.kelas) || isSiswaSmpKelas9(studentData.kelas)) {
+    const kelasReguler = isSiswaSmpKelas9(studentData.kelas) ? 9 : (isSiswaSmpKelas8(studentData.kelas) ? 8 : 7);
     return (
       <ElearningRegulerSmp7
         kelas={kelasReguler}

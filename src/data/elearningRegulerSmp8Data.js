@@ -1210,7 +1210,8 @@ export const ELEARNING_SMP8_ALL_BABS = ELEARNING_SMP8_MAPEL.flatMap((m) =>
 export function isSiswaSmpKelas8(kelasRaw = '') {
   const s = String(kelasRaw || '').toLowerCase().trim();
   if (!s) return false;
-  if (/\b8\b/.test(s) && !s.includes('sd') && !s.includes('sma') && !s.includes('smk')) return true;
+  if (s.includes('sd') || s.includes('sma') || s.includes('smk') || s.includes('utbk') || s.includes('snbt')) return false;
+  if (/(?:^|[^0-9])8[a-z]?(?:$|[^a-z0-9])/.test(s)) return true;
   if (s.includes('viii') && (s.includes('smp') || s.includes('mts') || s.includes('kelas'))) return true;
   return false;
 }
