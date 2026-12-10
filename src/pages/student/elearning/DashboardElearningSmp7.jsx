@@ -240,10 +240,10 @@ export default function DashboardElearningSmp7({
   const missions = [
     {
       id: 'baca',
-      title: isKelas8 ? 'Jelajahi Subbab & Materi' : 'Pelajari Modul PDF HD',
+      title: 'Pelajari Modul PDF HD',
       desc: continueBab ? `${continueBab.mapel.nama} · Bab ${continueBab.bab.babNomor}` : 'Buka materi resmi Gemilang',
       done: stats.touchedBabs > 0,
-      btnLabel: isKelas8 ? 'Buka Bab' : 'Buka Modul',
+      btnLabel: 'Buka Modul',
       onClick: () => goToElearning({ mapel: continueBab?.mapel?.kode, bab: continueBab?.bab?.babId, tab: continueBab?.bab?.pdfUrl ? 'pdf' : 'subbab' }),
     },
     {
