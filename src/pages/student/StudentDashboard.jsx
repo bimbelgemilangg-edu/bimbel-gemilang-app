@@ -15,6 +15,7 @@ import { useTargetKampusSiswa } from '../../services/targetKampusService';
 import PusatAmbisGemilang from '../../components/dashboard/PusatAmbisGemilang';
 import DashboardElearningSmp7 from './elearning/DashboardElearningSmp7';
 import { isSiswaSmpKelas7 } from '../../data/elearningRegulerSmp7Data';
+import { isSiswaSmpKelas8 } from '../../data/elearningRegulerSmp8Data';
 import StudentDigitalCard from '../../components/StudentDigitalCard';
 import MaskotAstronot from '../../components/MaskotAstronot';
 import { deteksiJenjangUjianAkhir } from '../../utils/jalurUjianAiConfig';
@@ -942,9 +943,10 @@ const StudentDashboard = () => {
 
         {(() => {
           const kCheck7 = studentProfile?.kelas || studentProfile?.kelasSekolah || studentKelas || (typeof localStorage !== 'undefined' ? localStorage.getItem('studentGrade') || localStorage.getItem('studentKelas') : '');
-          if (isSiswaSmpKelas7(kCheck7)) {
+          if (isSiswaSmpKelas7(kCheck7) || isSiswaSmpKelas8(kCheck7)) {
             return (
               <DashboardElearningSmp7
+                kelas={isSiswaSmpKelas8(kCheck7) ? 8 : 7}
                 studentId={studentId}
                 studentName={studentName}
                 studentProfile={studentProfile || {}}
@@ -1115,8 +1117,8 @@ const StudentDashboard = () => {
           );
         })()}
 
-        {/* 🔥 PUSAT AMBIS GEMILANG (BENCHMARK AMBISPTN 1:1 — disembunyikan untuk SMP 7 karena sudah diganti Dashboard E-Learning Terpadu) */}
-        {!isSiswaSmpKelas7(studentProfile?.kelas || studentProfile?.kelasSekolah || studentKelas || '') && (
+        {/* 🔥 PUSAT AMBIS GEMILANG (BENCHMARK AMBISPTN 1:1 — disembunyikan untuk SMP 7 & 8 karena sudah diganti Dashboard E-Learning Terpadu) */}
+        {!isSiswaSmpKelas7(studentProfile?.kelas || studentProfile?.kelasSekolah || studentKelas || '') && !isSiswaSmpKelas8(studentProfile?.kelas || studentProfile?.kelasSekolah || studentKelas || '') && (
           <PusatAmbisGemilang
             studentProfile={studentProfile || {}}
             progresStreak={progresStreak}

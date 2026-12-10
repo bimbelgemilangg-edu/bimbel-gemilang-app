@@ -20,9 +20,20 @@ import {
   cocokMapelSmp7,
 } from '../../../data/elearningRegulerSmp7Data';
 import {
+  ELEARNING_SMP8_MAPEL,
+  ELEARNING_SMP8_ALL_BABS,
+  cocokMapelSmp8,
+} from '../../../data/elearningRegulerSmp8Data';
+import {
   rakitPaketLatihanSmp7,
   hitungStatistikBankSoalSmp7,
+  hitungSoalPerSubbabSmp7,
 } from '../../../data/bankSoalSmp7Data';
+import {
+  rakitPaketLatihanSmp8,
+  hitungStatistikBankSoalSmp8,
+  hitungSoalPerSubbabSmp8,
+} from '../../../data/bankSoalSmp8Data';
 import PdfModulBabReader from './PdfModulBabReader';
 import LatihanInteraktifSmp7 from './LatihanInteraktifSmp7';
 
@@ -136,20 +147,29 @@ function getLevelInfo(xp = 0) {
 }
 
 export default function ElearningRegulerSmp7({
+  kelas = 7,
   studentData = {},
   modules = [],
   quizSubmissions = {},
   onOpenTeacherItem,
   isMobile = false,
 }) {
+  const isKelas8 = Number(kelas) === 8;
+  const MAPEL_LIST = isKelas8 ? ELEARNING_SMP8_MAPEL : ELEARNING_SMP7_MAPEL;
+  const ALL_BABS = isKelas8 ? ELEARNING_SMP8_ALL_BABS : ELEARNING_SMP7_ALL_BABS;
+  const cocokMapelFn = isKelas8 ? cocokMapelSmp8 : cocokMapelSmp7;
+  const rakitPaketFn = isKelas8 ? rakitPaketLatihanSmp8 : rakitPaketLatihanSmp7;
+  const hitungStatFn = isKelas8 ? hitungStatistikBankSoalSmp8 : hitungStatistikBankSoalSmp7;
+  const hitungPerSubbabFn = isKelas8 ? hitungSoalPerSubbabSmp8 : hitungSoalPerSubbabSmp7;
+
   const studentId = studentData?.id || studentData?.nim || localStorage.getItem('studentId') || '';
   const location = useLocation();
   const deepLinkAppliedRef = useRef('');
 
   const [progress, setProgress] = useState(() => loadLocalProgress(studentId) || DEFAULT_PROGRESS);
   const [searchTerm, setSearchTerm] = useState('');
-  const [activeMapelKode, setActiveMapelKode] = useState('ipa');
-  const [activeBabId, setActiveBabId] = useState('smp7-ipa-bab-01');
+  const [activeMapelKode, setActiveMapelKode] = useState(MAPEL_LIST[0]?.kode || 'mtk');
+  const [activeBabId, setActiveBabId] = useState(MAPEL_LIST[0]?.babs?.[0]?.babId || null);
   const [babTab, setBabTab] = useState('subbab'); // 'subbab' | 'pdf' | 'evaluasi' | 'berkala' | 'kelas'
   const [pdfJumpPage, setPdfJumpPage] = useState(1);
   const [activeSession, setActiveSession] = useState(null); // { mode, mapelKode, mapelNama, babId, babJudul, subbabHuruf, subbabLabel, soalList }
@@ -158,9 +178,9 @@ export default function ElearningRegulerSmp7({
   // Daftar mapel sesuai enrolledSubjects siswa
   const visibleMapels = useMemo(() => {
     const enrolled = studentData?.enrolledSubjects || [];
-    const filtered = ELEARNING_SMP7_MAPEL.filter((m) => cocokMapelSmp7(m, enrolled));
-    return filtered.length > 0 ? filtered : ELEARNING_SMP7_MAPEL;
-  }, [studentData?.enrolledSubjects]);
+    const filtered = MAPEL_LIST.filter((m) => cocokMapelFn(m, enrolled));
+    return filtered.length > 0 ? filtered : MAPEL_LIST;
+  }, [studentData?.enrolledSubjects, MAPEL_LIST, cocokMapelFn]);
 
   // Pastikan activeMapelKode & activeBabId valid terhadap visibleMapels
   useEffect(() => {
@@ -215,7 +235,7 @@ export default function ElearningRegulerSmp7({
         setProgress(merged);
         saveLocalProgress(studentId, merged);
         if (merged.lastBabId) {
-          const found = ELEARNING_SMP7_ALL_BABS.find((b) => b.babId === merged.lastBabId);
+          const found = ALL_BABS.find((b) => b.babId === merged.lastBabId);
           if (found && visibleMapels.some((m) => m.kode === found.mapelKode)) {
             setActiveMapelKode(found.mapelKode);
             setActiveBabId(found.babId);
@@ -224,7 +244,7 @@ export default function ElearningRegulerSmp7({
       } catch (_e) { /* fallback localStorage */ }
     })();
     return () => { alive = false; };
-  }, [studentId, visibleMapels]);
+  }, [studentId, visibleMapels, ALL_BABS]);
 
   const persistProgress = useCallback((updater) => {
     setProgress((prev) => {
@@ -250,14 +270,14 @@ export default function ElearningRegulerSmp7({
 
   const teacherItemsByMapel = useMemo(() => {
     const map = {};
-    ELEARNING_SMP7_MAPEL.forEach((m) => { map[m.kode] = []; });
+    MAPEL_LIST.forEach((m) => { map[m.kode] = []; });
     (modules || []).forEach((item) => {
       const subj = String(item.subject || item.mapel || '').toLowerCase();
-      const match = ELEARNING_SMP7_MAPEL.find((m) => m.matchKeys.some((k) => subj.includes(k)));
+      const match = MAPEL_LIST.find((m) => m.matchKeys.some((k) => subj.includes(k)));
       if (match) map[match.kode].push(item);
     });
     return map;
-  }, [modules]);
+  }, [modules, MAPEL_LIST]);
 
   const activeMapel = useMemo(
     () => visibleMapels.find((m) => m.kode === activeMapelKode) || visibleMapels[0],
@@ -280,7 +300,7 @@ export default function ElearningRegulerSmp7({
 
   // Mulai sesi latihan interaktif (4 Mode)
   const startLatihan = useCallback(({ mode, mapel, bab, subbab = null }) => {
-    const soalList = rakitPaketLatihanSmp7({
+    const soalList = rakitPaketFn({
       mode,
       mapelKode: mapel.kode,
       babId: mode === 'berkala' ? null : bab?.babId,
@@ -299,7 +319,7 @@ export default function ElearningRegulerSmp7({
       soalList,
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [progress.babs, progress.soalSudahDikerjakan]);
+  }, [progress.babs, progress.soalSudahDikerjakan, rakitPaketFn]);
 
   // Terapkan deep-link dari Dashboard (?mapel=...&bab=...&tab=...&mode=...)
   useEffect(() => {
@@ -404,7 +424,7 @@ export default function ElearningRegulerSmp7({
       : null;
     const totalXp = (progress.xp || 0) + Object.keys(quizSubmissions || {}).length * 15;
     const levelInfo = getLevelInfo(totalXp);
-    const bankStats = hitungStatistikBankSoalSmp7();
+    const bankStats = hitungStatFn();
     return {
       totalBabs: allBabs.length,
       completedBabs,
@@ -413,7 +433,7 @@ export default function ElearningRegulerSmp7({
       levelInfo,
       bankStats,
     };
-  }, [visibleMapels, progress, quizSubmissions]);
+  }, [visibleMapels, progress, quizSubmissions, hitungStatFn]);
 
   const searchResults = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -464,7 +484,8 @@ export default function ElearningRegulerSmp7({
         )))
     : 0;
   const activeMapelTeacherItems = activeMapel ? (teacherItemsByMapel[activeMapel.kode] || []) : [];
-  const activeMapelBankStats = activeMapel ? hitungStatistikBankSoalSmp7(activeMapel.kode) : { total: 0, bergambar: 0 };
+  const activeMapelBankStats = activeMapel ? hitungStatFn(activeMapel.kode) : { total: 0, bergambar: 0 };
+  const soalPerSubbabMap = activeBab ? hitungPerSubbabFn(activeBab.babId) : {};
 
   return (
     <div style={{
@@ -532,19 +553,19 @@ export default function ElearningRegulerSmp7({
             backdropFilter: 'blur(6px)',
             fontSize: 11.5, fontWeight: 700, marginBottom: 8,
           }}>
-            <Sparkles size={13} /> Halo, {firstName}! · Khusus SMP Kelas 7
+            <Sparkles size={13} /> Halo, {firstName}! · Khusus SMP Kelas {isKelas8 ? 8 : 7}
           </div>
           <h1 style={{ margin: '0 0 6px', fontSize: isMobile ? 21 : 28, fontWeight: 900, letterSpacing: '-0.02em', lineHeight: 1.18, textShadow: '0 2px 10px rgba(15,23,42,0.18)' }}>
             E-Learning Bimbel Gemilang
           </h1>
           <p style={{ margin: '0 0 16px', fontSize: isMobile ? 12.5 : 14, color: 'rgba(255,255,255,0.95)', lineHeight: 1.5, maxWidth: 440 }}>
-            Jelajahi {summaryStats.totalBabs} bab modul HD &amp; {summaryStats.bankStats.total} bank soal interaktif ({summaryStats.bankStats.bergambar} soal bergambar), taklukkan setiap tantangan!
+            Jelajahi {summaryStats.totalBabs} bab kurikulum &amp; {summaryStats.bankStats.total} bank soal interaktif ({summaryStats.bankStats.bergambar} soal bergambar), taklukkan setiap tantangan!
           </p>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <button
               type="button"
               onClick={() => {
-                setBabTab('pdf');
+                setBabTab(activeBab?.pdfUrl ? 'pdf' : 'subbab');
                 document.getElementById('ruang-bab-smp7')?.scrollIntoView({ behavior: 'smooth' });
               }}
               style={{
@@ -658,7 +679,7 @@ export default function ElearningRegulerSmp7({
             >
               {visibleMapels.map((m) => (
                 <option key={m.kode} value={m.kode}>
-                  {m.emoji} {m.nama} Kelas 7 ({m.jumlahBab} Bab)
+                  {m.emoji} {m.nama} Kelas {isKelas8 ? 8 : 7} ({m.jumlahBab} Bab)
                 </option>
               ))}
             </select>
@@ -812,13 +833,13 @@ export default function ElearningRegulerSmp7({
               </div>
               <div>
                 <div style={{ fontSize: 11.5, fontWeight: 800, color: activeMapel.warna }}>
-                  {activeMapel.nama} · SMP Kelas 7 · Semester {activeBab.semester}
+                  {activeMapel.nama} · SMP Kelas {isKelas8 ? 8 : 7} · Semester {activeBab.semester}
                 </div>
                 <h2 style={{ margin: '2px 0 4px', fontSize: isMobile ? 17.5 : 21, fontWeight: 900, color: '#0f172a', lineHeight: 1.25 }}>
                   Bab {activeBab.babNomor}: {activeBab.judulBab}
                 </h2>
                 <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>
-                  {activeBab.subbab?.length || 5} Subbab · {activeBab.jumlahHalaman} halaman HD · {activeMapelBankStats.total} soal tersedia ({activeMapelBankStats.bergambar} bergambar)
+                  {activeBab.subbab?.length || 5} Subbab{activeBab.jumlahHalaman > 0 ? ` · ${activeBab.jumlahHalaman} halaman HD` : ''} · {activeMapelBankStats.total} soal tersedia ({activeMapelBankStats.bergambar} bergambar)
                 </div>
               </div>
             </div>
@@ -858,9 +879,11 @@ export default function ElearningRegulerSmp7({
             <button type="button" onClick={() => setBabTab('subbab')} style={babTabBtnStyle(babTab === 'subbab', activeMapel.warna)}>
               📑 Subbab &amp; Latihan ({activeBab.subbab?.length || 5})
             </button>
-            <button type="button" onClick={() => setBabTab('pdf')} style={babTabBtnStyle(babTab === 'pdf', activeMapel.warna)}>
-              📖 Modul PDF HD ({activeBab.jumlahHalaman} hal)
-            </button>
+            {activeBab.pdfUrl && (
+              <button type="button" onClick={() => setBabTab('pdf')} style={babTabBtnStyle(babTab === 'pdf', activeMapel.warna)}>
+                📖 Modul PDF HD ({activeBab.jumlahHalaman} hal)
+              </button>
+            )}
             <button type="button" onClick={() => setBabTab('evaluasi')} style={babTabBtnStyle(babTab === 'evaluasi', '#059669')}>
               🎯 Evaluasi Bab (20 Soal)
             </button>
@@ -875,7 +898,11 @@ export default function ElearningRegulerSmp7({
           {/* ISI TAB 1: DAFTAR SUBBAB (MATERI + LATIHAN PEMAHAMAN + TANTANGAN SUBBAB) */}
           {babTab === 'subbab' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {(activeBab.subbab || []).map((sb) => (
+              {(activeBab.subbab || []).map((sb) => {
+                const jmlSoalSb = soalPerSubbabMap[sb.huruf] || 0;
+                const jmlLatihan = Math.min(5, jmlSoalSb || 5);
+                const jmlTantangan = Math.min(10, jmlSoalSb >= 5 ? jmlSoalSb : 10);
+                return (
                 <div
                   key={sb.huruf}
                   style={{
@@ -892,11 +919,11 @@ export default function ElearningRegulerSmp7({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 }}>
                     <div style={{
-                      width: 36, height: 36, borderRadius: 11, flexShrink: 0,
+                      minWidth: 42, height: 36, padding: '0 6px', borderRadius: 11, flexShrink: 0,
                       background: activeMapel.badgeBg, color: activeMapel.warna,
                       border: `1px solid ${activeMapel.border}`,
                       display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: 13.5, fontWeight: 900,
+                      fontSize: 12.5, fontWeight: 900,
                     }}>
                       {activeBab.babNomor}.{sb.huruf}
                     </div>
@@ -904,23 +931,29 @@ export default function ElearningRegulerSmp7({
                       <div style={{ fontSize: 14, fontWeight: 800, color: '#0f172a', lineHeight: 1.35 }}>
                         {sb.judul}
                       </div>
-                      <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600, marginTop: 2 }}>
-                        Modul Hal. {sb.halaman} · Latihan 5 soal (+10 XP) · Tantangan 10 soal (+20 XP)
+                      <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600, marginTop: 3, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                        <span style={{ padding: '2px 8px', borderRadius: 999, background: activeMapel.badgeBg, color: activeMapel.warna, fontWeight: 800, fontSize: 10.5 }}>
+                          {jmlSoalSb} soal subbab
+                        </span>
+                        {sb.halaman && <span>Modul Hal. {sb.halaman} ·</span>}
+                        <span>Pemahaman (+10 XP) · Tantangan (+20 XP)</span>
                       </div>
                     </div>
                   </div>
 
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      onClick={() => { setPdfJumpPage(sb.halaman); setBabTab('pdf'); }}
-                      style={{
-                        padding: '8px 12px', borderRadius: 10, border: '1px solid #cbd5e1',
-                        background: '#ffffff', color: '#334155', fontSize: 12, fontWeight: 700, cursor: 'pointer',
-                      }}
-                    >
-                      📖 Materi
-                    </button>
+                    {activeBab.pdfUrl && (
+                      <button
+                        type="button"
+                        onClick={() => { setPdfJumpPage(sb.halaman || 1); setBabTab('pdf'); }}
+                        style={{
+                          padding: '8px 12px', borderRadius: 10, border: '1px solid #cbd5e1',
+                          background: '#ffffff', color: '#334155', fontSize: 12, fontWeight: 700, cursor: 'pointer',
+                        }}
+                      >
+                        📖 Materi
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => startLatihan({ mode: 'pemahaman', mapel: activeMapel, bab: activeBab, subbab: sb })}
@@ -929,7 +962,7 @@ export default function ElearningRegulerSmp7({
                         background: '#2563eb', color: '#ffffff', fontSize: 12, fontWeight: 800, cursor: 'pointer',
                       }}
                     >
-                      ⚡ Latihan (5)
+                      ⚡ Latihan ({jmlLatihan})
                     </button>
                     <button
                       type="button"
@@ -939,16 +972,17 @@ export default function ElearningRegulerSmp7({
                         background: '#7c3aed', color: '#ffffff', fontSize: 12, fontWeight: 800, cursor: 'pointer',
                       }}
                     >
-                      🏆 Tantangan (10)
+                      🏆 Tantangan ({jmlTantangan})
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
           {/* ISI TAB 2: PEMBACA MODUL PDF HD */}
-          {babTab === 'pdf' && (
+          {babTab === 'pdf' && activeBab.pdfUrl && (
             <PdfModulBabReader
               bab={activeBab}
               accentColor={activeMapel.warna}
@@ -1116,7 +1150,7 @@ export default function ElearningRegulerSmp7({
       {/* HEADER PENCARIAN + KARTU 5 MAPEL SMP KELAS 7 */}
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
         <h2 style={{ margin: 0, fontSize: 17.5, fontWeight: 800, color: '#0f172a' }}>
-          Semua Mata Pelajaran SMP Kelas 7
+          Semua Mata Pelajaran SMP Kelas {isKelas8 ? 8 : 7}
         </h2>
         <div style={{
           display: 'flex', alignItems: 'center', gap: 8,

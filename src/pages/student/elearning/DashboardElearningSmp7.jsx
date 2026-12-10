@@ -19,7 +19,13 @@ import {
   ELEARNING_SMP7_ALL_BABS,
   cocokMapelSmp7,
 } from '../../../data/elearningRegulerSmp7Data';
+import {
+  ELEARNING_SMP8_MAPEL,
+  ELEARNING_SMP8_ALL_BABS,
+  cocokMapelSmp8,
+} from '../../../data/elearningRegulerSmp8Data';
 import { hitungStatistikBankSoalSmp7 } from '../../../data/bankSoalSmp7Data';
+import { hitungStatistikBankSoalSmp8 } from '../../../data/bankSoalSmp8Data';
 
 const GEMINI_ASSETS = {
   heroBanner: 'https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/assets/elearning-smp7/hero-astronaut-gemilang.webp',
@@ -111,6 +117,7 @@ function MapelMiniIcon({ kode, size = 40 }) {
 }
 
 export default function DashboardElearningSmp7({
+  kelas = 7,
   studentId = '',
   studentName = 'Sobat Gemilang',
   studentProfile = {},
@@ -119,6 +126,11 @@ export default function DashboardElearningSmp7({
   tasksCount = 0,
   extraXp = 0,
 }) {
+  const isKelas8 = Number(kelas) === 8;
+  const MAPEL_LIST = isKelas8 ? ELEARNING_SMP8_MAPEL : ELEARNING_SMP7_MAPEL;
+  const ALL_BABS = isKelas8 ? ELEARNING_SMP8_ALL_BABS : ELEARNING_SMP7_ALL_BABS;
+  const cocokMapelFn = isKelas8 ? cocokMapelSmp8 : cocokMapelSmp7;
+  const hitungStatFn = isKelas8 ? hitungStatistikBankSoalSmp8 : hitungStatistikBankSoalSmp7;
   const navigate = useNavigate();
   const [progress, setProgress] = useState(() => loadLocalProgress(studentId) || DEFAULT_PROGRESS);
 
@@ -155,9 +167,9 @@ export default function DashboardElearningSmp7({
 
   const visibleMapels = useMemo(() => {
     const enrolled = studentProfile?.enrolledSubjects || [];
-    const filtered = ELEARNING_SMP7_MAPEL.filter((m) => cocokMapelSmp7(m, enrolled));
-    return filtered.length > 0 ? filtered : ELEARNING_SMP7_MAPEL;
-  }, [studentProfile?.enrolledSubjects]);
+    const filtered = MAPEL_LIST.filter((m) => cocokMapelFn(m, enrolled));
+    return filtered.length > 0 ? filtered : MAPEL_LIST;
+  }, [studentProfile?.enrolledSubjects, MAPEL_LIST, cocokMapelFn]);
 
   const stats = useMemo(() => {
     const allBabs = visibleMapels.flatMap((m) => m.babs);
@@ -174,7 +186,7 @@ export default function DashboardElearningSmp7({
       : null;
     const totalXp = (progress.xp || 0) + (extraXp || 0);
     const levelInfo = getLevelInfo(totalXp);
-    const bankStats = hitungStatistikBankSoalSmp7();
+    const bankStats = hitungStatFn();
     const todayIso = new Date().toISOString().slice(0, 10);
     const latihanHariIni = (progress.riwayatSkor || []).filter((r) => {
       if (!r?.ts) return false;
@@ -191,12 +203,12 @@ export default function DashboardElearningSmp7({
       bankStats,
       latihanHariIni,
     };
-  }, [visibleMapels, progress, extraXp]);
+  }, [visibleMapels, progress, extraXp, hitungStatFn]);
 
   // Bab terakhir yang sedang dipelajari (atau Bab 1 Mapel pertama)
   const continueBab = useMemo(() => {
     if (progress.lastBabId) {
-      const found = ELEARNING_SMP7_ALL_BABS.find((b) => b.babId === progress.lastBabId);
+      const found = ALL_BABS.find((b) => b.babId === progress.lastBabId);
       if (found) {
         const m = visibleMapels.find((x) => x.kode === found.mapelKode);
         if (m) return { mapel: m, bab: found };
@@ -204,7 +216,7 @@ export default function DashboardElearningSmp7({
     }
     const firstMapel = visibleMapels[0];
     return firstMapel ? { mapel: firstMapel, bab: firstMapel.babs[0] } : null;
-  }, [progress.lastBabId, visibleMapels]);
+  }, [progress.lastBabId, visibleMapels, ALL_BABS]);
 
   const continuePct = useMemo(() => {
     if (!continueBab?.bab) return 0;
@@ -228,11 +240,11 @@ export default function DashboardElearningSmp7({
   const missions = [
     {
       id: 'baca',
-      title: 'Pelajari Modul PDF HD',
+      title: isKelas8 ? 'Jelajahi Subbab & Materi' : 'Pelajari Modul PDF HD',
       desc: continueBab ? `${continueBab.mapel.nama} · Bab ${continueBab.bab.babNomor}` : 'Buka materi resmi Gemilang',
       done: stats.touchedBabs > 0,
-      btnLabel: 'Buka Modul',
-      onClick: () => goToElearning({ mapel: continueBab?.mapel?.kode, bab: continueBab?.bab?.babId, tab: 'pdf' }),
+      btnLabel: isKelas8 ? 'Buka Bab' : 'Buka Modul',
+      onClick: () => goToElearning({ mapel: continueBab?.mapel?.kode, bab: continueBab?.bab?.babId, tab: continueBab?.bab?.pdfUrl ? 'pdf' : 'subbab' }),
     },
     {
       id: 'pemahaman',
@@ -300,13 +312,13 @@ export default function DashboardElearningSmp7({
             background: 'rgba(255,255,255,0.2)', backdropFilter: 'blur(6px)',
             fontSize: 11.5, fontWeight: 700, marginBottom: 8,
           }}>
-            <Sparkles size={13} /> Halo, {firstName}! · E-Learning SMP Kelas 7
+            <Sparkles size={13} /> Halo, {firstName}! · E-Learning SMP Kelas {isKelas8 ? 8 : 7}
           </div>
           <h2 style={{ margin: '0 0 6px', fontSize: isMobile ? 20 : 26, fontWeight: 900, letterSpacing: '-0.02em', lineHeight: 1.2 }}>
             E-Learning Bimbel Gemilang
           </h2>
           <p style={{ margin: '0 0 15px', fontSize: isMobile ? 12.5 : 13.5, color: 'rgba(255,255,255,0.95)', lineHeight: 1.5, maxWidth: 420 }}>
-            Belajar lebih terarah dengan {stats.totalBabs} bab modul HD &amp; {stats.bankStats.total} bank soal interaktif 5 mapel!
+            Belajar lebih terarah dengan {stats.totalBabs} bab kurikulum &amp; {stats.bankStats.total} bank soal interaktif 5 mapel!
           </p>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <button
@@ -449,7 +461,7 @@ export default function DashboardElearningSmp7({
             </div>
             <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
               <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>
-                {continueBab.bab.subbab?.length || 5} subbab · {continueBab.bab.jumlahHalaman} hal PDF HD
+                {continueBab.bab.subbab?.length || 5} subbab{continueBab.bab.jumlahHalaman > 0 ? ` · ${continueBab.bab.jumlahHalaman} hal PDF HD` : ' · Bank Soal Master TKA'}
               </span>
               <button
                 type="button"
@@ -532,8 +544,8 @@ export default function DashboardElearningSmp7({
       }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, gap: 10 }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900, color: '#0f172a' }}>Materi Pembelajaran SMP Kelas 7</h3>
-            <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>Pilih mata pelajaran untuk membuka jalur bab, modul PDF HD &amp; latihan soal</div>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900, color: '#0f172a' }}>Materi Pembelajaran SMP Kelas {isKelas8 ? 8 : 7}</h3>
+            <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>Pilih mata pelajaran untuk membuka jalur bab, subbab &amp; latihan soal terstruktur</div>
           </div>
           <button
             type="button"
@@ -554,7 +566,7 @@ export default function DashboardElearningSmp7({
           {visibleMapels.map((m) => {
             const doneCount = m.babs.filter((b) => progress.babs?.[b.babId]?.completed).length;
             const pct = Math.round((doneCount / Math.max(1, m.babs.length)) * 100);
-            const mBank = hitungStatistikBankSoalSmp7(m.kode);
+            const mBank = hitungStatFn(m.kode);
             return (
               <button
                 key={m.kode}

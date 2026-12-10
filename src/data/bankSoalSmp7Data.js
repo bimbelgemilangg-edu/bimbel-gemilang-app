@@ -1,5 +1,5 @@
 // src/data/bankSoalSmp7Data.js
-// Bank Soal Master Resmi E-Learning Reguler SMP Kelas 7 — 5 Mapel Lengkap (837 soal · DOM-parsed & teraudit 100%)
+// Bank Soal Master Resmi E-Learning Reguler SMP Kelas 7 — 5 Mapel Lengkap (837 soal · Strict Subbab & Bab Selector)
 import { BANK_SOAL_SMP7_MTK } from './bankSoalSmp7/mtk.js';
 import { BANK_SOAL_SMP7_IPA } from './bankSoalSmp7/ipa.js';
 import { BANK_SOAL_SMP7_IPS } from './bankSoalSmp7/ips.js';
@@ -14,9 +14,6 @@ export const BANK_SOAL_SMP7 = [
   ...BANK_SOAL_SMP7_BING,
 ];
 
-// ============================================================
-// MESIN PEMILIH SOAL OTOMATIS — 4 MODE LATIHAN GEMILANG
-// ============================================================
 function acakArray(arr = []) {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i -= 1) {
@@ -26,7 +23,7 @@ function acakArray(arr = []) {
   return copy;
 }
 
-export function rakitPaketLatihanSmp7({
+function rakitPaketStrict(poolAll, {
   mode = 'pemahaman',
   mapelKode,
   babId = null,
@@ -41,7 +38,7 @@ export function rakitPaketLatihanSmp7({
     10;
 
   const sudahSet = new Set(soalSudahDikerjakan || []);
-  const semuaMapel = BANK_SOAL_SMP7.filter((q) => !mapelKode || q.mapelKode === mapelKode);
+  const semuaMapel = poolAll.filter((q) => !mapelKode || q.mapelKode === mapelKode);
   if (semuaMapel.length === 0) return [];
 
   const urutkanSegar = (list) => [
@@ -49,36 +46,76 @@ export function rakitPaketLatihanSmp7({
     ...acakArray(list.filter((q) => sudahSet.has(q.id))),
   ];
 
-  let hasil = [];
-  const terpakai = new Set();
-  const tambah = (list) => {
-    for (const q of list) {
+  // Mode Berkala: sengaja campur lintas bab, utamakan bab yang skornya < 80
+  if (mode === 'berkala') {
+    const lemah = semuaMapel.filter((q) => (riwayatPenguasaan?.[q.babId]?.skorTerakhir ?? 0) < 80);
+    const terpakai = new Set();
+    const hasil = [];
+    for (const q of [...urutkanSegar(lemah), ...urutkanSegar(semuaMapel)]) {
       if (hasil.length >= targetJumlah) break;
       if (terpakai.has(q.id)) continue;
       terpakai.add(q.id);
       hasil.push(q);
     }
-  };
-
-  if (mode === 'berkala') {
-    const lemah = semuaMapel.filter((q) => (riwayatPenguasaan?.[q.babId]?.skorTerakhir ?? 0) < 80);
-    tambah(urutkanSegar(lemah));
-    tambah(urutkanSegar(semuaMapel));
-  } else {
-    if (babId && subbabHuruf) {
-      tambah(urutkanSegar(semuaMapel.filter((q) => q.babId === babId && q.subbabHuruf === subbabHuruf)));
-    }
-    if (babId) {
-      tambah(urutkanSegar(semuaMapel.filter((q) => q.babId === babId)));
-    }
-    tambah(urutkanSegar(semuaMapel));
+    return hasil;
   }
 
-  return hasil.slice(0, targetJumlah);
+  // Mode Subbab (Latihan Pemahaman / Tantangan Subbab): STRICTLY jaga kemurnian subbab!
+  if (babId && subbabHuruf) {
+    const exactSubbab = urutkanSegar(
+      semuaMapel.filter((q) => q.babId === babId && q.subbabHuruf === subbabHuruf)
+    );
+    if (exactSubbab.length > 0) {
+      // Latihan Pemahaman: 100% murni dari subbab ini (tidak pernah campur subbab lain!)
+      if (mode === 'pemahaman') {
+        return exactSubbab.slice(0, targetJumlah);
+      }
+      // Tantangan Subbab: jika subbab punya >= 5 soal, tetap 100% murni subbab tersebut!
+      if (exactSubbab.length >= 5) {
+        return exactSubbab.slice(0, targetJumlah);
+      }
+      // Jika subbab < 5 soal (kasus langka), lengkapi secukupnya hanya dari BAB YANG SAMA (tidak lintas bab)
+      const sameBabOther = urutkanSegar(
+        semuaMapel.filter((q) => q.babId === babId && q.subbabHuruf !== subbabHuruf)
+      );
+      return [...exactSubbab, ...sameBabOther].slice(0, Math.min(targetJumlah, exactSubbab.length + sameBabOther.length));
+    }
+  }
+
+  // Mode Evaluasi Bab (atau latihan tingkat Bab): STRICTLY dari BAB YANG SAMA, seimbang per subbab (round-robin)!
+  if (babId) {
+    const sameBab = semuaMapel.filter((q) => q.babId === babId);
+    if (sameBab.length > 0) {
+      const bySub = {};
+      sameBab.forEach((q) => {
+        const k = q.subbabHuruf || 'A';
+        if (!bySub[k]) bySub[k] = [];
+        bySub[k].push(q);
+      });
+      const subKeys = Object.keys(bySub).sort();
+      const queues = subKeys.map((k) => urutkanSegar(bySub[k]));
+      const hasil = [];
+      let round = 0;
+      while (hasil.length < targetJumlah) {
+        let addedAny = false;
+        for (const qList of queues) {
+          if (round < qList.length && hasil.length < targetJumlah) {
+            hasil.push(qList[round]);
+            addedAny = true;
+          }
+        }
+        if (!addedAny) break;
+        round += 1;
+      }
+      return hasil;
+    }
+  }
+
+  return urutkanSegar(semuaMapel).slice(0, targetJumlah);
 }
 
-export function hitungStatistikBankSoalSmp7(mapelKode = null) {
-  const list = mapelKode ? BANK_SOAL_SMP7.filter((q) => q.mapelKode === mapelKode) : BANK_SOAL_SMP7;
+function hitungStatistikPool(poolAll, mapelKode = null) {
+  const list = mapelKode ? poolAll.filter((q) => q.mapelKode === mapelKode) : poolAll;
   return {
     total: list.length,
     bergambar: list.filter((q) => Boolean(q.gambarUrl) || (Array.isArray(q.opsiGambar) && q.opsiGambar.length > 0)).length,
@@ -86,6 +123,25 @@ export function hitungStatistikBankSoalSmp7(mapelKode = null) {
     sedang: list.filter((q) => q.kesulitan === 'sedang').length,
     sulit: list.filter((q) => q.kesulitan === 'sulit' || q.kesulitan === 'sangat-sulit').length,
   };
+}
+
+export function rakitPaketLatihanSmp7(opts = {}) {
+  return rakitPaketStrict(BANK_SOAL_SMP7, opts);
+}
+
+export function hitungStatistikBankSoalSmp7(mapelKode = null) {
+  return hitungStatistikPool(BANK_SOAL_SMP7, mapelKode);
+}
+
+export function hitungSoalPerSubbabSmp7(babId) {
+  const map = {};
+  BANK_SOAL_SMP7.forEach((q) => {
+    if (q.babId === babId) {
+      const k = q.subbabHuruf || 'A';
+      map[k] = (map[k] || 0) + 1;
+    }
+  });
+  return map;
 }
 
 export default BANK_SOAL_SMP7;

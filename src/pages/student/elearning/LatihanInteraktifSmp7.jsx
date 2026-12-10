@@ -467,6 +467,15 @@ export default function LatihanInteraktifSmp7({
               }}>
                 {currentSoal.kesulitan.replace('-', ' ')} · {currentSoal.levelKognitif}
               </span>
+              {currentSoal.subbabHuruf && (
+                <span style={{
+                  padding: '3px 9px', borderRadius: 999, fontSize: 11, fontWeight: 700,
+                  background: '#f1f5f9', color: '#334155', maxWidth: isMobile ? 210 : 340,
+                  whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                }}>
+                  Subbab {currentSoal.subbabHuruf}: {currentSoal.subbabJudul}
+                </span>
+              )}
             </div>
             <span style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
               {currentSoal.jenisSoal === 'pg_kompleks'
