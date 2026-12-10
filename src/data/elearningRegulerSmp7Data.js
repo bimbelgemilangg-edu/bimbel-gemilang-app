@@ -1313,10 +1313,15 @@ export function cocokMapelSmp7(mapelMeta, enrolledSubjects = []) {
     return [x?.kode, x?.code, x?.id, x?.nama, x?.name, x?.mapel]
       .filter(Boolean)
       .join(' ')
-      .toLowerCase();
-  });
+      .toLowerCase()
+      .trim();
+  }).filter(Boolean);
+  if (tokens.length === 0) return true;
+  const joined = tokens.join(' | ');
+  if (joined.includes('paket lengkap') || joined.includes('semua') || joined.includes('reguler smp')) return true;
+  const kode = String(mapelMeta?.kode || '').toLowerCase();
   return tokens.some((tok) =>
-    mapelMeta.matchKeys.some((k) => tok === k || tok.includes(k))
+    (kode && tok === kode) || (mapelMeta.matchKeys || []).some((k) => tok === k || tok.includes(k))
   );
 }
 

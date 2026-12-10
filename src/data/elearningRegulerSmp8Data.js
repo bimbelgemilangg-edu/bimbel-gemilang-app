@@ -507,10 +507,18 @@ export const ELEARNING_SMP8_MAPEL = [
     "badgeBg": "#fff7ed",
     "border": "#fed7aa",
     "matchKeys": [
+      "bind",
       "bahasa indonesia",
       "b. indonesia",
+      "b.indonesia",
+      "b. indo",
+      "b.indo",
+      "b_indo",
       "bindo",
-      "literasi"
+      "indonesia",
+      "indo",
+      "literasi",
+      "lit"
     ],
     "jumlahBab": 6,
     "babs": [
@@ -781,9 +789,14 @@ export const ELEARNING_SMP8_MAPEL = [
     "badgeBg": "#ecfeff",
     "border": "#a5f3fc",
     "matchKeys": [
-      "bahasa inggris",
-      "b. inggris",
       "bing",
+      "bahasa inggris",
+      "inggris",
+      "b. inggris",
+      "b.inggris",
+      "b_inggris",
+      "binggris",
+      "big",
       "english"
     ],
     "jumlahBab": 5,
@@ -1204,7 +1217,19 @@ export function isSiswaSmpKelas8(kelasRaw = '') {
 
 export function cocokMapelSmp8(mapelObj, enrolledSubjects = []) {
   if (!Array.isArray(enrolledSubjects) || enrolledSubjects.length === 0) return true;
-  const joined = enrolledSubjects.map((x) => String(x || '').toLowerCase()).join(' | ');
+  const tokens = enrolledSubjects.map((x) => {
+    if (typeof x === 'string') return x.toLowerCase().trim();
+    return [x?.kode, x?.code, x?.id, x?.nama, x?.name, x?.mapel]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase()
+      .trim();
+  }).filter(Boolean);
+  if (tokens.length === 0) return true;
+  const joined = tokens.join(' | ');
   if (joined.includes('paket lengkap') || joined.includes('semua') || joined.includes('reguler smp')) return true;
-  return mapelObj.matchKeys.some((k) => joined.includes(k));
+  const kode = String(mapelObj?.kode || '').toLowerCase();
+  return tokens.some((tok) =>
+    (kode && tok === kode) || (mapelObj.matchKeys || []).some((k) => tok === k || tok.includes(k))
+  );
 }
