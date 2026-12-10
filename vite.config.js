@@ -22,7 +22,7 @@ export default defineConfig({
       includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'mask-icon.svg'],
       workbox: {
         maximumFileSizeToCacheInBytes: 12000000,
-        globIgnores: ['**/ekstraksi-buku/**', '**/modul-pdf/**'],
+        globIgnores: ['**/ekstraksi-buku/**', '**/modul-pdf/**', '**/data-bank-*.js'],
         // PENTING: jangan pernah intercept file PDF atau API dengan fallback index.html!
         // Tanpa denylist ini, link Unduh PDF di PWA malah mengunduh file .html (index.html).
         navigateFallbackDenylist: [/^\/api\//, /^\/modul-pdf\//, /^\/ekstraksi-buku\//, /\.pdf($|\?)/i],
@@ -81,7 +81,22 @@ export default defineConfig({
         // Yang boleh dipisah HANYA library besar & berdiri sendiri yang
         // TIDAK bergantung ke React sama sekali secara langsung.
         manualChunks(id) {
-          // Dataset PTN & Soal Mandiri dipisah ke chunk sendiri
+          // Pecah Bank Soal E-Learning per jenjang/kelas agar tidak menumpuk di satu
+          // chunk raksasa (>12 MB) yang membuat build PWA Workbox gagal & memperlambat load.
+          const bankMatch = id.match(/src\/data\/bankSoal([A-Za-z0-9]+)(?:\/|Data\.js)/);
+          if (bankMatch) {
+            return `data-bank-${bankMatch[1].toLowerCase()}`;
+          }
+          if (id.includes('src/data/elearningReguler')) {
+            return 'data-elearning-catalog';
+          }
+          if (id.includes('src/data/tka2026Sd') || id.includes('src/data/tkaSd')) {
+            return 'data-tka-sd';
+          }
+          if (id.includes('src/data/tkaSmp') || id.includes('src/data/tka2026Diy')) {
+            return 'data-tka-smp';
+          }
+          // Dataset PTN & Soal Mandiri lainnya dipisah ke chunk sendiri
           if (id.includes('src/data/') || id.includes('ambisPtnData') || id.includes('imporPtnData')) {
             return 'vendor-ptn-data';
           }
