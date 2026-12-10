@@ -48,12 +48,13 @@ export function deteksiTingkatSiswa(profil = {}) {
 
   const isKelas12Spesifik =
     isAlumniUtbk ||
-    (/\b(12|XII)\b/i.test(gabungan) &&
-      (hasSma || /\b(12\s*SMA|SMA\s*12|KELAS\s*12|XII\s*SMA|12\s*SMK)\b/i.test(gabungan) || (!hasSmp && !hasSd)));
+    (/(?:^|[^0-9])12[a-z]?(?:$|[^a-z0-9])/i.test(gabungan) &&
+      (hasSma || /\b(12\s*SMA|SMA\s*12|KELAS\s*12|XII\s*SMA|12\s*SMK)\b/i.test(gabungan) || (!hasSmp && !hasSd))) ||
+    (/\bXII\b/i.test(gabungan) && (hasSma || (!hasSmp && !hasSd)));
 
   // Deteksi Kelas 10 & 11 SMA
   const isSmaBawah =
-    (hasSma || /\b(10|11|X|XI)\b/i.test(gabungan)) &&
+    (hasSma || /(?:^|[^0-9])(10|11)[a-z]?(?:$|[^a-z0-9])|\b(X|XI)\b/i.test(gabungan)) &&
     !isKelas12Spesifik &&
     !hasSmp &&
     !hasSd;
@@ -119,8 +120,9 @@ export function deteksiTingkatSiswa(profil = {}) {
     bisaAksesUtbk,
     bisaAksesTkaSd,
     bisaAksesTkaSma,
-    bisaAksesTargetKampus: bisaAksesUtbk, // HANYA Kelas 12 SMA (target UTBK SNBT)
-    bisaAksesFiturUtbk: bisaAksesUtbk,     // HANYA Kelas 12 SMA (UTBK penuh)
+    bisaAksesTargetKampus: Boolean(isSma), // Semua jenjang SMA/SMK/MA (Kelas 10, 11, 12 & Alumni) — Peminatan & Daftar Universitas
+    bisaAksesPeminatan: Boolean(isSma),    // Peminatan Universitas (RIASEC) untuk seluruh SMA (Kelas 10, 11, 12)
+    bisaAksesFiturUtbk: bisaAksesUtbk,     // HANYA Kelas 12 SMA (Pendampingan TKA/SNBT & UTBK penuh)
     bisaAksesModulUjian: bisaAksesTkaSd || bisaAksesTkaSmp || bisaAksesUtbk, // HANYA 6 SD, 9 SMP & 12 SMA
   };
 }

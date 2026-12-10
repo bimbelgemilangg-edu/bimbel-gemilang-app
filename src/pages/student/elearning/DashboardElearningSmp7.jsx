@@ -12,7 +12,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../../firebase';
 import {
   ArrowRight, BookOpen, CheckCircle2, Flame, Trophy, Sparkles,
-  Zap, Compass, Calendar, ClipboardCheck, Award, Target, Play
+  Zap, Compass, Calendar, ClipboardCheck, Award, Target, Play, GraduationCap
 } from 'lucide-react';
 import {
   ELEARNING_SMP7_MAPEL,
@@ -29,9 +29,15 @@ import {
   ELEARNING_SMP9_ALL_BABS,
   cocokMapelSmp9,
 } from '../../../data/elearningRegulerSmp9Data';
+import {
+  ELEARNING_SMA10_MAPEL,
+  ELEARNING_SMA10_ALL_BABS,
+  cocokMapelSma10,
+} from '../../../data/elearningRegulerSma10Data';
 import { hitungStatistikBankSoalSmp7 } from '../../../data/bankSoalSmp7Data';
 import { hitungStatistikBankSoalSmp8 } from '../../../data/bankSoalSmp8Data';
 import { hitungStatistikBankSoalSmp9 } from '../../../data/bankSoalSmp9Data';
+import { hitungStatistikBankSoalSma10 } from '../../../data/bankSoalSma10Data';
 
 const GEMINI_ASSETS = {
   heroBanner: 'https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/assets/elearning-smp7/hero-astronaut-gemilang.webp',
@@ -132,11 +138,12 @@ export default function DashboardElearningSmp7({
   tasksCount = 0,
   extraXp = 0,
 }) {
-  const kelasNum = Number(kelas) === 9 ? 9 : (Number(kelas) === 8 ? 8 : 7);
-  const MAPEL_LIST = kelasNum === 9 ? ELEARNING_SMP9_MAPEL : (kelasNum === 8 ? ELEARNING_SMP8_MAPEL : ELEARNING_SMP7_MAPEL);
-  const ALL_BABS = kelasNum === 9 ? ELEARNING_SMP9_ALL_BABS : (kelasNum === 8 ? ELEARNING_SMP8_ALL_BABS : ELEARNING_SMP7_ALL_BABS);
-  const cocokMapelFn = kelasNum === 9 ? cocokMapelSmp9 : (kelasNum === 8 ? cocokMapelSmp8 : cocokMapelSmp7);
-  const hitungStatFn = kelasNum === 9 ? hitungStatistikBankSoalSmp9 : (kelasNum === 8 ? hitungStatistikBankSoalSmp8 : hitungStatistikBankSoalSmp7);
+  const kelasNum = Number(kelas) === 10 ? 10 : (Number(kelas) === 9 ? 9 : (Number(kelas) === 8 ? 8 : 7));
+  const jenjangLabel = kelasNum >= 10 ? 'SMA' : 'SMP';
+  const MAPEL_LIST = kelasNum === 10 ? ELEARNING_SMA10_MAPEL : (kelasNum === 9 ? ELEARNING_SMP9_MAPEL : (kelasNum === 8 ? ELEARNING_SMP8_MAPEL : ELEARNING_SMP7_MAPEL));
+  const ALL_BABS = kelasNum === 10 ? ELEARNING_SMA10_ALL_BABS : (kelasNum === 9 ? ELEARNING_SMP9_ALL_BABS : (kelasNum === 8 ? ELEARNING_SMP8_ALL_BABS : ELEARNING_SMP7_ALL_BABS));
+  const cocokMapelFn = kelasNum === 10 ? cocokMapelSma10 : (kelasNum === 9 ? cocokMapelSmp9 : (kelasNum === 8 ? cocokMapelSmp8 : cocokMapelSmp7));
+  const hitungStatFn = kelasNum === 10 ? hitungStatistikBankSoalSma10 : (kelasNum === 9 ? hitungStatistikBankSoalSmp9 : (kelasNum === 8 ? hitungStatistikBankSoalSmp8 : hitungStatistikBankSoalSmp7));
   const navigate = useNavigate();
   const [progress, setProgress] = useState(() => loadLocalProgress(studentId) || DEFAULT_PROGRESS);
 
@@ -242,7 +249,8 @@ export default function DashboardElearningSmp7({
     navigate(qs ? `/siswa/elearning?${qs}` : '/siswa/elearning');
   };
 
-  // Misi harian terkoneksi nyata ke E-Learning SMP 7
+  // Misi harian terkoneksi nyata ke E-Learning
+  const hasBankSoal = (stats.bankStats?.total || 0) > 0;
   const missions = [
     {
       id: 'baca',
@@ -252,21 +260,35 @@ export default function DashboardElearningSmp7({
       btnLabel: continueBab?.bab?.pdfUrl ? 'Buka Modul' : 'Buka Bab',
       onClick: () => goToElearning({ mapel: continueBab?.mapel?.kode, bab: continueBab?.bab?.babId, tab: continueBab?.bab?.pdfUrl ? 'pdf' : 'subbab' }),
     },
-    {
+    hasBankSoal ? {
       id: 'pemahaman',
       title: 'Latihan Pemahaman (5 Soal)',
       desc: 'Pembahasan langsung + Trik Cepat Gemilang',
       done: stats.latihanHariIni >= 1,
       btnLabel: 'Mulai ⚡',
       onClick: () => goToElearning({ mapel: continueBab?.mapel?.kode, bab: continueBab?.bab?.babId, mode: 'pemahaman' }),
+    } : {
+      id: 'peminatan',
+      title: 'Tes Peminatan Universitas (RIASEC)',
+      desc: 'Temukan jurusan kuliah & rumpun prodi paling cocok',
+      done: false,
+      btnLabel: 'Mulai 🧭',
+      onClick: () => navigate('/siswa/minat-bakat'),
     },
-    {
+    hasBankSoal ? {
       id: 'berkala',
       title: 'Latihan Berkala Lintas Bab',
       desc: 'Perkuat ingatan & raih bonus +15 XP',
       done: stats.latihanHariIni >= 2,
       btnLabel: 'Latihan 🎯',
       onClick: () => goToElearning({ mapel: continueBab?.mapel?.kode, bab: continueBab?.bab?.babId, mode: 'berkala' }),
+    } : {
+      id: 'katalog-ptn',
+      title: 'Jelajahi Daftar 173 Universitas & Target PTN',
+      desc: 'Simpan kampus & jurusan impianmu sejak Kelas 10',
+      done: false,
+      btnLabel: 'Buka 🎓',
+      onClick: () => navigate('/siswa/katalog-ptn'),
     },
   ];
   const missionDoneCount = missions.filter((m) => m.done).length;
@@ -318,13 +340,15 @@ export default function DashboardElearningSmp7({
             background: 'rgba(255,255,255,0.2)', backdropFilter: 'blur(6px)',
             fontSize: 11.5, fontWeight: 700, marginBottom: 8,
           }}>
-            <Sparkles size={13} /> Halo, {firstName}! · E-Learning SMP Kelas {kelasNum}
+            <Sparkles size={13} /> Halo, {firstName}! · E-Learning {jenjangLabel} Kelas {kelasNum}
           </div>
           <h2 style={{ margin: '0 0 6px', fontSize: isMobile ? 20 : 26, fontWeight: 900, letterSpacing: '-0.02em', lineHeight: 1.2 }}>
             E-Learning Bimbel Gemilang
           </h2>
-          <p style={{ margin: '0 0 15px', fontSize: isMobile ? 12.5 : 13.5, color: 'rgba(255,255,255,0.95)', lineHeight: 1.5, maxWidth: 420 }}>
-            Belajar lebih terarah dengan {stats.totalBabs} bab kurikulum &amp; {stats.bankStats.total} bank soal interaktif 5 mapel!
+          <p style={{ margin: '0 0 15px', fontSize: isMobile ? 12.5 : 13.5, color: 'rgba(255,255,255,0.95)', lineHeight: 1.5, maxWidth: 440 }}>
+            {hasBankSoal
+              ? `Belajar lebih terarah dengan ${stats.totalBabs} bab kurikulum & ${stats.bankStats.total} bank soal interaktif!`
+              : `Belajar lebih terarah dengan ${stats.totalBabs} bab Modul PDF HD Kurikulum Merdeka Fase E, Peminatan & Daftar 173 PTN!`}
           </p>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <button
@@ -340,20 +364,22 @@ export default function DashboardElearningSmp7({
             >
               Mulai Belajar <ArrowRight size={15} />
             </button>
-            <button
-              type="button"
-              onClick={() => goToElearning({ mapel: continueBab?.mapel?.kode, bab: continueBab?.bab?.babId, mode: 'pemahaman' })}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6,
-                padding: '10px 15px', borderRadius: 999,
-                border: '1.5px solid rgba(255,255,255,0.55)',
-                background: 'rgba(15,23,42,0.22)', color: '#ffffff',
-                backdropFilter: 'blur(4px)',
-                fontSize: 12.5, fontWeight: 800, cursor: 'pointer',
-              }}
-            >
-              <Zap size={14} /> Latihan Cepat
-            </button>
+            {hasBankSoal && (
+              <button
+                type="button"
+                onClick={() => goToElearning({ mapel: continueBab?.mapel?.kode, bab: continueBab?.bab?.babId, mode: 'pemahaman' })}
+                style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 6,
+                  padding: '10px 15px', borderRadius: 999,
+                  border: '1.5px solid rgba(255,255,255,0.55)',
+                  background: 'rgba(15,23,42,0.22)', color: '#ffffff',
+                  backdropFilter: 'blur(4px)',
+                  fontSize: 12.5, fontWeight: 800, cursor: 'pointer',
+                }}
+              >
+                <Zap size={14} /> Latihan Cepat
+              </button>
+            )}
             {kelasNum === 9 && (
               <button
                 type="button"
@@ -369,6 +395,38 @@ export default function DashboardElearningSmp7({
               >
                 <BookOpen size={14} /> Modul TKA SMP
               </button>
+            )}
+            {kelasNum >= 10 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => navigate('/siswa/minat-bakat')}
+                  style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 6,
+                    padding: '10px 15px', borderRadius: 999,
+                    border: '1.5px solid rgba(255,255,255,0.55)',
+                    background: 'rgba(124,58,237,0.38)', color: '#ffffff',
+                    backdropFilter: 'blur(4px)',
+                    fontSize: 12.5, fontWeight: 800, cursor: 'pointer',
+                  }}
+                >
+                  <Compass size={14} /> Peminatan Universitas
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/siswa/katalog-ptn')}
+                  style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 6,
+                    padding: '10px 15px', borderRadius: 999,
+                    border: '1.5px solid rgba(255,255,255,0.55)',
+                    background: 'rgba(13,148,136,0.38)', color: '#ffffff',
+                    backdropFilter: 'blur(4px)',
+                    fontSize: 12.5, fontWeight: 800, cursor: 'pointer',
+                  }}
+                >
+                  <GraduationCap size={14} /> Daftar 173 PTN
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -566,7 +624,7 @@ export default function DashboardElearningSmp7({
       }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, gap: 10 }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900, color: '#0f172a' }}>Materi Pembelajaran SMP Kelas {kelasNum}</h3>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900, color: '#0f172a' }}>Materi Pembelajaran {jenjangLabel} Kelas {kelasNum}</h3>
             <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>Pilih mata pelajaran untuk membuka jalur bab, subbab &amp; latihan soal terstruktur</div>
           </div>
           <button

@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
-  LogOut, X, Home, BarChart2, BookOpen, Wallet, Trophy, TrendingUp, GraduationCap, Calendar, ClipboardCheck, Hash, Library, Target, Rocket, Flame, Camera,
+  LogOut, X, Home, BarChart2, BookOpen, Wallet, Trophy, TrendingUp, GraduationCap, Calendar, ClipboardCheck, Hash, Library, Target, Rocket, Flame, Camera, Compass,
 } from 'lucide-react';
 import { useProfilSiswa } from '../utils/profilSiswa';
 import { useDataTargetKampus } from '../services/dataTargetKampus';
@@ -64,12 +64,13 @@ const SidebarSiswa = ({ activeMenu, setActiveMenu, isOpen, setIsOpen }) => {
         { id: 'dashboard', label: 'Dashboard', icon: <Home size={18} />, path: '/siswa/dashboard', color: '#3b82f6' },
       ],
     },
-    // 🎯 TARGET PTN: HANYA untuk jenjang SMA (Kelas 10, 11, 12). SD & SMP TIDAK MELIHAT.
+    // 🎯 TARGET PTN & PEMINATAN: Terbuka untuk seluruh jenjang SMA (Kelas 10, 11, 12). Pendampingan TKA/SNBT tetap khusus Kelas 12.
     ...(infoTingkat.bisaAksesTargetKampus ? [{
-      label: 'TARGET PTN 2027',
+      label: 'PEMINATAN & UNIVERSITAS',
       items: [
-        { id: 'target-kampus', label: 'Target Kampusku', icon: <Target size={18} />, path: '/siswa/target-kampus', color: '#0d9488', badge: 'SNBT' },
-        { id: 'katalog-ptn', label: 'Katalog 173 PTN', icon: <GraduationCap size={18} />, path: '/siswa/katalog-ptn', color: '#0f766e' },
+        { id: 'target-kampus', label: 'Target Kampusku', icon: <Target size={18} />, path: '/siswa/target-kampus', color: '#0d9488', badge: 'PTN' },
+        { id: 'katalog-ptn', label: 'Daftar Universitas', icon: <GraduationCap size={18} />, path: '/siswa/katalog-ptn', color: '#0f766e', badge: '173 PTN' },
+        { id: 'minat-bakat', label: 'Peminatan Universitas', icon: <Compass size={18} />, path: '/siswa/minat-bakat', color: '#7c3aed', badge: 'RIASEC' },
       ],
     }] : []),
     {
