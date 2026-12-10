@@ -81,8 +81,8 @@ export default defineConfig({
         // Yang boleh dipisah HANYA library besar & berdiri sendiri yang
         // TIDAK bergantung ke React sama sekali secara langsung.
         manualChunks(id) {
-          // Pecah Bank Soal E-Learning per jenjang/kelas agar tidak menumpuk di satu
-          // chunk raksasa (>12 MB) yang membuat build PWA Workbox gagal & memperlambat load.
+          // Pecah Bank Soal E-Learning per jenjang/kelas (leaf module murni, 0 circular import)
+          // agar tidak menumpuk di satu chunk raksasa (>12 MB) yang membuat build PWA Workbox gagal.
           const bankMatch = id.match(/src\/data\/bankSoal([A-Za-z0-9]+)(?:\/|Data\.js)/);
           if (bankMatch) {
             return `data-bank-${bankMatch[1].toLowerCase()}`;
@@ -90,13 +90,8 @@ export default defineConfig({
           if (id.includes('src/data/elearningReguler')) {
             return 'data-elearning-catalog';
           }
-          if (id.includes('src/data/tka2026Sd') || id.includes('src/data/tkaSd')) {
-            return 'data-tka-sd';
-          }
-          if (id.includes('src/data/tkaSmp') || id.includes('src/data/tka2026Diy')) {
-            return 'data-tka-smp';
-          }
-          // Dataset PTN & Soal Mandiri lainnya dipisah ke chunk sendiri
+          // Dataset PTN, TKA, UTBK & modul terkait tetap dalam SATU chunk agar
+          // tidak terjadi circular chunk dependency (TDZ ReferenceError saat load).
           if (id.includes('src/data/') || id.includes('ambisPtnData') || id.includes('imporPtnData')) {
             return 'vendor-ptn-data';
           }
