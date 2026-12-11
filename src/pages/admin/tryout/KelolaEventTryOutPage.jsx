@@ -9,7 +9,7 @@ import { Link } from 'react-router-dom';
 import {
   Key, Copy, Check, Edit3, Lock, Unlock,
   Layers, Search, BookOpen, PlusCircle, Eye, Printer, FileCheck2,
-  AlertTriangle, CheckCircle2, X
+  AlertTriangle, CheckCircle2, X, Calendar, RotateCcw
 } from 'lucide-react';
 import 'katex/dist/katex.min.css';
 import katexCssInline from 'katex/dist/katex.min.css?inline';
@@ -19,7 +19,10 @@ import {
   DAFTAR_EVENT_TRYOUT_SMP,
   DAFTAR_EVENT_TRYOUT_SD,
   ambilOverrideEventMap,
+  setOverrideEventMapCache,
   simpanOverrideEvent,
+  terapkanOverrideEvent,
+  formatTanggalInd,
 } from '../../../data/eventTryoutTerjadwalData';
 import { SOAL_PRESET_UTBK } from '../../../data/utbk2026KatkielData';
 import { htmlPaketSiswa, htmlKunciTentor } from '../../../utils/cetakLatihan';
@@ -35,7 +38,29 @@ import {
 } from '../../../utils/perbaikiSoalTerbitan';
 import { barisBenarSalah } from '../../../utils/naskahSoal';
 import { db } from '../../../firebase';
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, setDoc } from 'firebase/firestore';
+
+const NAMA_BULAN_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+function geserTanggalIso(isoStr, deltaHari) {
+  const m = String(isoStr || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const base = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
+  base.setDate(base.getDate() + deltaHari);
+  const y = base.getFullYear();
+  const mo = String(base.getMonth() + 1).padStart(2, '0');
+  const d = String(base.getDate()).padStart(2, '0');
+  return `${y}-${mo}-${d}`;
+}
+
+function hariIniIsoLokal() {
+  const n = new Date();
+  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+}
+
+function ekstrakJamHHMM(str, fallback = '08:00') {
+  const m = String(str || '').match(/(\d{2}:\d{2})/);
+  return m ? m[1] : fallback;
+}
 
 const DAFTAR_BULAN = [
   { id: 'semua', label: 'Semua Bulan', prefix: '' },
@@ -234,6 +259,14 @@ export default function KelolaEventTryOutPage() {
   const [modalEditToken, setModalEditToken] = useState(null);
   const [tokenInput, setTokenInput] = useState('');
 
+  // Modal Geser / Ubah Jadwal Event
+  const [modalEditJadwal, setModalEditJadwal] = useState(null);
+  const [jadwalTglInput, setJadwalTglInput] = useState('');
+  const [jadwalJamMulaiInput, setJadwalJamMulaiInput] = useState('08:00');
+  const [jadwalJamSelesaiInput, setJadwalJamSelesaiInput] = useState('23:59');
+  const [jadwalJudulInput, setJadwalJudulInput] = useState('');
+  const [sedangSimpanJadwal, setSedangSimpanJadwal] = useState(false);
+
   // Modal Pengelolaan Soal
   const [modalKelolaSoal, setModalKelolaSoal] = useState(null);
   const [paketBankSoal, setPaketBankSoal] = useState([]);
@@ -258,27 +291,67 @@ export default function KelolaEventTryOutPage() {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // Muat daftar paket bank soal dari Firestore
+  // Muat daftar paket bank soal & sinkronkan override event dari Firestore
   useEffect(() => {
-    async function muatPaket() {
+    async function muatAwal() {
       try {
-        const snap = await getDocs(collection(db, 'tryout_paket'));
-        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        const [snapPaket, snapOv] = await Promise.all([
+          getDocs(collection(db, 'tryout_paket')),
+          getDoc(doc(db, 'pengaturan_event_tryout', 'overrides')),
+        ]);
+        const list = snapPaket.docs.map((d) => ({ id: d.id, ...d.data() }));
         setPaketBankSoal(list);
+        if (snapOv.exists()) {
+          const remoteData = snapOv.data() || {};
+          const merged = setOverrideEventMapCache(remoteData);
+          setOverrides(merged);
+        }
       } catch (err) {
-        console.warn('Gagal muat tryout_paket:', err);
+        console.warn('Gagal muat data awal event tryout:', err);
       }
     }
-    muatPaket();
+    muatAwal();
   }, []);
+
+  // Helper simpan override ke localStorage + Firestore (sinkron ke seluruh siswa)
+  const simpanOverrideTerpadu = async (eventId, partialData) => {
+    const updatedEntry = simpanOverrideEvent(eventId, partialData);
+    const mapTerbaru = ambilOverrideEventMap();
+    setOverrides(mapTerbaru);
+    try {
+      await setDoc(
+        doc(db, 'pengaturan_event_tryout', 'overrides'),
+        { [eventId]: updatedEntry || mapTerbaru[eventId] },
+        { merge: true }
+      );
+      return true;
+    } catch (err) {
+      console.warn('Override tersimpan lokal, gagal sinkron Firestore:', err);
+      return false;
+    }
+  };
 
   // Gabungkan semua event (SMP + SD + SMA) dengan override admin
   const semuaEventDenganOverride = useMemo(() => {
-    return SEMUA_EVENT_MASTER.map((ev) => {
-      const ov = overrides[ev.id];
-      return ov ? { ...ev, ...ov } : ev;
-    }).sort((a, b) => String(a.tanggalIso || '').localeCompare(String(b.tanggalIso || '')));
+    return SEMUA_EVENT_MASTER.map((ev) => terapkanOverrideEvent(ev, overrides))
+      .sort((a, b) => String(a.tanggalIso || '').localeCompare(String(b.tanggalIso || '')));
   }, [overrides]);
+
+  // Daftar bulan dinamis (otomatis mencakup bulan baru jika admin menggeser jadwal ke bulan lain)
+  const daftarBulanDinamis = useMemo(() => {
+    const map = new Map();
+    DAFTAR_BULAN.forEach((b) => map.set(b.id, b));
+    semuaEventDenganOverride.forEach((ev) => {
+      const ym = String(ev.tanggalIso || '').slice(0, 7);
+      if (/^\d{4}-\d{2}$/.test(ym) && !map.has(ym)) {
+        const [thn, bln] = ym.split('-');
+        const label = `${NAMA_BULAN_ID[Number(bln) - 1] || bln} ${thn}`;
+        map.set(ym, { id: ym, label, prefix: ym });
+      }
+    });
+    const list = Array.from(map.values());
+    return [list[0], ...list.slice(1).sort((a, b) => a.id.localeCompare(b.id))];
+  }, [semuaEventDenganOverride]);
 
   // Hitung jumlah event per jenjang (menghormati filter bulan)
   const hitunganJenjang = useMemo(() => {
@@ -374,7 +447,7 @@ export default function KelolaEventTryOutPage() {
   };
 
   // Handler simpan token baru
-  const handleSimpanTokenBaru = () => {
+  const handleSimpanTokenBaru = async () => {
     if (!modalEditToken?.event) return;
     const ev = modalEditToken.event;
     const tokenBersih = (tokenInput || '').trim().toUpperCase();
@@ -383,17 +456,73 @@ export default function KelolaEventTryOutPage() {
       return;
     }
 
-    simpanOverrideEvent(ev.id, { token: tokenBersih });
-    setOverrides(ambilOverrideEventMap());
+    await simpanOverrideTerpadu(ev.id, { token: tokenBersih });
     setModalEditToken(null);
-    tampilkanNotif(`✅ Token event "${ev.judul}" berhasil diubah menjadi: ${tokenBersih}`);
+    tampilkanNotif(`✅ Token event "${ev.judul}" berhasil diubah menjadi: ${tokenBersih} (tersinkron ke semua siswa)`);
+  };
+
+  // Handler buka modal geser/ubah jadwal
+  const handleBukaModalJadwal = (ev) => {
+    setModalEditJadwal(ev);
+    setJadwalTglInput(ev.tanggalIso || hariIniIsoLokal());
+    setJadwalJamMulaiInput(ekstrakJamHHMM(ev.jamMulai, '08:00'));
+    setJadwalJamSelesaiInput(ekstrakJamHHMM(ev.jamSelesai, '23:59'));
+    setJadwalJudulInput(ev.judul || '');
+  };
+
+  // Handler simpan jadwal baru (sinkron ke localStorage + Firestore)
+  const handleSimpanJadwalBaru = async () => {
+    if (!modalEditJadwal) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(jadwalTglInput)) {
+      alert('Pilih tanggal pelaksanaan yang valid!');
+      return;
+    }
+    setSedangSimpanJadwal(true);
+    const jamMulaiBersih = ekstrakJamHHMM(jadwalJamMulaiInput, '08:00');
+    const jamSelesaiBersih = `${ekstrakJamHHMM(jadwalJamSelesaiInput, '23:59')} WIB`;
+    const judulBersih = (jadwalJudulInput || '').trim() || modalEditJadwal.judul;
+    const hariBaru = formatTanggalInd(jadwalTglInput);
+
+    const synced = await simpanOverrideTerpadu(modalEditJadwal.id, {
+      tanggalIso: jadwalTglInput,
+      hariFormatted: hariBaru,
+      jamMulai: jamMulaiBersih,
+      jamSelesai: jamSelesaiBersih,
+      judul: judulBersih,
+      jadwalDiubah: true,
+    });
+    setSedangSimpanJadwal(false);
+    setModalEditJadwal(null);
+    tampilkanNotif(
+      synced
+        ? `✅ Jadwal "${judulBersih}" berhasil digeser ke ${hariBaru} (${jamMulaiBersih} - ${jamSelesaiBersih}) & langsung aktif di seluruh akun siswa!`
+        : `✅ Jadwal "${judulBersih}" diubah ke ${hariBaru} (tersimpan di perangkat ini).`
+    );
+  };
+
+  // Handler reset jadwal ke bawaan master
+  const handleResetJadwalBawaan = async () => {
+    if (!modalEditJadwal) return;
+    const asli = SEMUA_EVENT_MASTER.find((e) => e.id === modalEditJadwal.id);
+    if (!asli) return;
+    setSedangSimpanJadwal(true);
+    await simpanOverrideTerpadu(asli.id, {
+      tanggalIso: asli.tanggalIso,
+      hariFormatted: asli.hariFormatted,
+      jamMulai: asli.jamMulai,
+      jamSelesai: asli.jamSelesai,
+      judul: asli.judul,
+      jadwalDiubah: false,
+    });
+    setSedangSimpanJadwal(false);
+    setModalEditJadwal(null);
+    tampilkanNotif(`↩️ Jadwal "${asli.judul}" dikembalikan ke jadwal bawaan (${asli.hariFormatted}).`);
   };
 
   // Handler toggle aktif/nonaktif token
-  const handleToggleAktifToken = (ev) => {
+  const handleToggleAktifToken = async (ev) => {
     const statusBaru = !(ev.tokenAktif !== undefined ? ev.tokenAktif : true);
-    simpanOverrideEvent(ev.id, { tokenAktif: statusBaru });
-    setOverrides(ambilOverrideEventMap());
+    await simpanOverrideTerpadu(ev.id, { tokenAktif: statusBaru });
     tampilkanNotif(
       statusBaru
         ? `🔓 Token untuk "${ev.judul}" telah DIAKTIFKAN. Siswa dapat memasukkan token di ruang ujian CBT.`
@@ -426,7 +555,7 @@ export default function KelolaEventTryOutPage() {
   };
 
   // Handler simpan pengelolaan paket soal event
-  const handleSimpanPaketSoal = () => {
+  const handleSimpanPaketSoal = async () => {
     if (!modalKelolaSoal) return;
     const ev = modalKelolaSoal;
 
@@ -449,8 +578,7 @@ export default function KelolaEventTryOutPage() {
       };
     }
 
-    simpanOverrideEvent(ev.id, payload);
-    setOverrides(ambilOverrideEventMap());
+    await simpanOverrideTerpadu(ev.id, payload);
     setModalKelolaSoal(null);
     tampilkanNotif(`✅ Konfigurasi paket soal untuk "${ev.judul}" berhasil diperbarui!`);
   };
@@ -572,7 +700,7 @@ export default function KelolaEventTryOutPage() {
             {/* Baris 2: Pilihan Bulan + Pencarian */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
               <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
-                {DAFTAR_BULAN.map((bln) => {
+                {daftarBulanDinamis.map((bln) => {
                   const isActive = bln.id === bulanTerpilih.id;
                   return (
                     <button
@@ -644,6 +772,26 @@ export default function KelolaEventTryOutPage() {
                           <span style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
                             🗓️ {ev.hariFormatted} ({ev.jamMulai} - {ev.jamSelesai})
                           </span>
+                          {ev.jadwalDiubah && (
+                            <span style={{
+                              padding: '2px 8px', borderRadius: 999, fontSize: 10, fontWeight: 800,
+                              background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a',
+                            }}>
+                              Jadwal Digeser
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleBukaModalJadwal(ev)}
+                            style={{
+                              padding: '3px 9px', borderRadius: 8, border: '1px solid #bfdbfe',
+                              background: '#eff6ff', color: '#1d4ed8', fontSize: 11, fontWeight: 800,
+                              cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4,
+                            }}
+                          >
+                            <Calendar size={12} />
+                            <span>Ubah Jadwal</span>
+                          </button>
                         </div>
 
                         <h3 style={{ margin: '4px 0 2px', fontSize: 15.5, fontWeight: 800, color: '#0f172a' }}>
@@ -1174,6 +1322,167 @@ export default function KelolaEventTryOutPage() {
               >
                 Simpan Token Baru
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL GESER / UBAH JADWAL EVENT */}
+      {modalEditJadwal && (
+        <div
+          onClick={() => setModalEditJadwal(null)}
+          style={{
+            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+            background: 'rgba(15, 23, 42, 0.6)', backdropFilter: 'blur(3px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            zIndex: 9999, padding: 16,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ background: 'white', borderRadius: 16, maxWidth: 480, width: '100%', padding: 22, boxShadow: '0 20px 25px -5px rgba(0,0,0,0.15)' }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Calendar size={18} color="#2563eb" />
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900, color: '#0f172a' }}>
+                  Geser / Ubah Jadwal Event TryOut
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalEditJadwal(null)}
+                style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#64748b', padding: 4 }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <p style={{ margin: '0 0 14px', fontSize: 12, color: '#64748b' }}>
+              Perubahan jadwal otomatis tersinkron ke seluruh akun siswa (kalender, agenda, dan info WA).
+            </p>
+
+            {/* Judul Event (opsional diubah jika bergeser bulan) */}
+            <div style={{ marginBottom: 12 }}>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 800, color: '#334155', marginBottom: 4 }}>
+                Nama / Judul Event
+              </label>
+              <input
+                type="text"
+                value={jadwalJudulInput}
+                onChange={(e) => setJadwalJudulInput(e.target.value)}
+                style={{
+                  width: '100%', boxSizing: 'border-box', padding: '9px 12px', borderRadius: 9,
+                  border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 700, color: '#0f172a', outline: 'none',
+                }}
+              />
+            </div>
+
+            {/* Tanggal Pelaksanaan + Tombol Geser Cepat */}
+            <div style={{ marginBottom: 12 }}>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 800, color: '#334155', marginBottom: 4 }}>
+                Tanggal Pelaksanaan Baru
+              </label>
+              <input
+                type="date"
+                value={jadwalTglInput}
+                onChange={(e) => setJadwalTglInput(e.target.value)}
+                style={{
+                  width: '100%', boxSizing: 'border-box', padding: '9px 12px', borderRadius: 9,
+                  border: '1.5px solid #2563eb', fontSize: 13.5, fontWeight: 800, color: '#0f172a', outline: 'none',
+                }}
+              />
+              {jadwalTglInput && (
+                <div style={{ fontSize: 12, color: '#1d4ed8', fontWeight: 800, marginTop: 6 }}>
+                  🗓️ Pratinjau: {formatTanggalInd(jadwalTglInput)}
+                </div>
+              )}
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                {[
+                  { label: '-7 Hari', fn: () => setJadwalTglInput(geserTanggalIso(jadwalTglInput, -7)) },
+                  { label: '-1 Hari', fn: () => setJadwalTglInput(geserTanggalIso(jadwalTglInput, -1)) },
+                  { label: 'Hari Ini', fn: () => setJadwalTglInput(hariIniIsoLokal()) },
+                  { label: '+1 Hari', fn: () => setJadwalTglInput(geserTanggalIso(jadwalTglInput, 1)) },
+                  { label: '+7 Hari', fn: () => setJadwalTglInput(geserTanggalIso(jadwalTglInput, 7)) },
+                ].map((btn) => (
+                  <button
+                    key={btn.label}
+                    type="button"
+                    onClick={btn.fn}
+                    style={{
+                      padding: '5px 10px', borderRadius: 8, border: '1px solid #cbd5e1',
+                      background: '#f8fafc', color: '#334155', fontSize: 11.5, fontWeight: 700, cursor: 'pointer',
+                    }}
+                  >
+                    {btn.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Jam Buka & Jam Tutup */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 800, color: '#334155', marginBottom: 4 }}>
+                  Jam Buka (WIB)
+                </label>
+                <input
+                  type="time"
+                  value={jadwalJamMulaiInput}
+                  onChange={(e) => setJadwalJamMulaiInput(e.target.value)}
+                  style={{
+                    width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 9,
+                    border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 700, color: '#0f172a', outline: 'none',
+                  }}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 800, color: '#334155', marginBottom: 4 }}>
+                  Jam Tutup (WIB)
+                </label>
+                <input
+                  type="time"
+                  value={jadwalJamSelesaiInput}
+                  onChange={(e) => setJadwalJamSelesaiInput(e.target.value)}
+                  style={{
+                    width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 9,
+                    border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 700, color: '#0f172a', outline: 'none',
+                  }}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <button
+                type="button"
+                disabled={sedangSimpanJadwal}
+                onClick={handleResetJadwalBawaan}
+                style={{
+                  padding: '8px 12px', borderRadius: 8, border: '1px solid #fecaca',
+                  background: '#fef2f2', color: '#b91c1c', fontSize: 11.5, fontWeight: 700,
+                  cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5,
+                }}
+              >
+                <RotateCcw size={13} />
+                <span>Reset Bawaan</span>
+              </button>
+
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={() => setModalEditJadwal(null)}
+                  style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #cbd5e1', background: 'white', color: '#64748b', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={sedangSimpanJadwal}
+                  onClick={handleSimpanJadwalBaru}
+                  style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#2563eb', color: 'white', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
+                >
+                  {sedangSimpanJadwal ? 'Menyimpan...' : 'Simpan Jadwal Baru'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

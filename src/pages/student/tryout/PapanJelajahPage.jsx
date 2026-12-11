@@ -17,7 +17,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { db } from '../../../firebase';
-import { collection, documentId, getDocs, query, where, deleteDoc } from 'firebase/firestore';
+import { collection, doc, documentId, getDoc, getDocs, query, where, deleteDoc } from 'firebase/firestore';
 import {
   CalendarDays, Sparkles, Target, Timer, Rocket, Gem,
   ChevronLeft, ChevronRight, Lock, Play, CheckCircle2, Hourglass, Bookmark,
@@ -38,6 +38,9 @@ import {
   DAFTAR_EVENT_TRYOUT_SMA,
   DAFTAR_EVENT_TRYOUT_SMP,
   DAFTAR_EVENT_TRYOUT_SD,
+  ambilOverrideEventMap,
+  setOverrideEventMapCache,
+  terapkanOverrideEvent,
   getEventByTanggal,
   getEventByBulan,
   getStatusEventTerhadapWaktu,
@@ -77,6 +80,22 @@ export default function PapanJelajahPage({ studentId: studentIdProp = '' }) {
   const [tab, setTab] = useState('misi'); // 'misi' | 'agenda' | 'analitik'
   const [filterAgenda, setFilterAgenda] = useState('bulan_ini'); // 'bulan_ini' | 'semua' | 'mendatang'
   const [muat, setMuat] = useState(true);
+  const [eventOverrides, setEventOverrides] = useState(() => ambilOverrideEventMap());
+
+  // Sinkronkan jadwal & token event tryout terbaru dari Admin (Firestore)
+  useEffect(() => {
+    let aktif = true;
+    (async () => {
+      try {
+        const snap = await getDoc(doc(db, 'pengaturan_event_tryout', 'overrides'));
+        if (aktif && snap.exists()) {
+          const merged = setOverrideEventMapCache(snap.data() || {});
+          setEventOverrides(merged);
+        }
+      } catch (_e) { /* fallback localStorage */ }
+    })();
+    return () => { aktif = false; };
+  }, []);
 
   const kini = WAKTU_MUAT;
   const [bulan, setBulan] = useState(() => ({ y: new Date(kini).getFullYear(), m: new Date(kini).getMonth() }));
@@ -205,8 +224,8 @@ export default function PapanJelajahPage({ studentId: studentIdProp = '' }) {
     return Array.from({ length: jumlahHari }, (_, i) => {
       const key = `${bulan.y}-${String(bulan.m + 1).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`;
       const dokManual = dokumenPerTanggal.get(key) || [];
-      // Event try out terjadwal sesuai jenjang siswa (SMP, SD, atau SMA)
-      const eventJenjang = getEventByTanggal(key, jenjangAktif);
+      // Event try out terjadwal sesuai jenjang siswa (SMP, SD, atau SMA) — hormati jadwal override admin
+      const eventJenjang = getEventByTanggal(key, jenjangAktif, eventOverrides);
       const adaEvent = dokManual.length > 0 || eventJenjang.length > 0;
       return {
         key,
@@ -216,24 +235,27 @@ export default function PapanJelajahPage({ studentId: studentIdProp = '' }) {
         hariIni: key === kunciTanggal(kini),
       };
     });
-  }, [bulan, dokumenPerTanggal, kini, jenjangAktif]);
+  }, [bulan, dokumenPerTanggal, kini, jenjangAktif, eventOverrides]);
 
   // Event & Misi yang terjadwal di tanggal terpilih sesuai jenjang
   const eventHariIni = useMemo(() => {
-    return getEventByTanggal(tanggal, jenjangAktif);
-  }, [tanggal, jenjangAktif]);
+    return getEventByTanggal(tanggal, jenjangAktif, eventOverrides);
+  }, [tanggal, jenjangAktif, eventOverrides]);
 
   const misiManualHariIni = useMemo(() => {
     return dokumenPerTanggal.get(tanggal) || [];
   }, [dokumenPerTanggal, tanggal]);
 
-  // Daftar agenda event terjadwal per jenjang
+  // Daftar agenda event terjadwal per jenjang (terapkan jadwal/token override dari Admin)
   const agendaEventList = useMemo(() => {
-    const masterList = jenjangAktif === 'SMP'
+    const rawMasterList = jenjangAktif === 'SMP'
       ? DAFTAR_EVENT_TRYOUT_SMP
       : jenjangAktif === 'SD'
       ? DAFTAR_EVENT_TRYOUT_SD
       : DAFTAR_EVENT_TRYOUT_SMA;
+    const masterList = rawMasterList
+      .map((ev) => terapkanOverrideEvent(ev, eventOverrides))
+      .sort((a, b) => String(a.tanggalIso || '').localeCompare(String(b.tanggalIso || '')));
     const bulanIniPrefix = `${bulan.y}-${String(bulan.m + 1).padStart(2, '0')}`;
     const hariIniIso = new Date(kini).toISOString().slice(0, 10);
 
@@ -243,7 +265,7 @@ export default function PapanJelajahPage({ studentId: studentIdProp = '' }) {
       return masterList.filter((e) => e.tanggalIso >= hariIniIso);
     }
     return masterList;
-  }, [bulan, filterAgenda, kini, jenjangAktif]);
+  }, [bulan, filterAgenda, kini, jenjangAktif, eventOverrides]);
 
   // Analitik Skor & Evaluasi
   const paketUntukAnalitik = useMemo(() => [...paket, ...paketRiwayat], [paket, paketRiwayat]);

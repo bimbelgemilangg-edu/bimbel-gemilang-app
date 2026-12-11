@@ -37,9 +37,13 @@ import { SOAL_TKA_2026_SD_MTK, SOAL_TKA_2026_SD_BINDO } from './tka2026SdData.js
 const BULAN_IND = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 const HARI_IND = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
-function formatTanggalInd(tglStr) {
-  const d = new Date(tglStr);
-  if (isNaN(d.getTime())) return tglStr;
+export function formatTanggalInd(tglStr) {
+  if (!tglStr) return '';
+  const mIso = String(tglStr).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const d = mIso
+    ? new Date(Number(mIso[1]), Number(mIso[2]) - 1, Number(mIso[3]))
+    : new Date(tglStr);
+  if (isNaN(d.getTime())) return String(tglStr);
   const hari = HARI_IND[d.getDay()];
   const tgl = d.getDate();
   const bln = BULAN_IND[d.getMonth()];
@@ -451,42 +455,73 @@ export function ambilOverrideEventMap() {
 }
 
 /**
- * Menyimpan konfigurasi override event dari admin
+ * Menggabungkan override dari Firestore ke cache localStorage lokal
+ */
+export function setOverrideEventMapCache(remoteMap = {}) {
+  if (!remoteMap || typeof remoteMap !== 'object') return ambilOverrideEventMap();
+  const merged = { ...ambilOverrideEventMap(), ...remoteMap };
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(KUNCI_OVERRIDE_EVENT_TRYOUT, JSON.stringify(merged));
+    } catch { /* ignore */ }
+  }
+  return merged;
+}
+
+/**
+ * Menyimpan konfigurasi override event dari admin (localStorage + return object baru untuk disinkronkan ke Firestore)
  */
 export function simpanOverrideEvent(eventId, partialData) {
-  if (typeof localStorage === 'undefined' || !eventId) return;
+  if (!eventId) return null;
   try {
     const current = ambilOverrideEventMap();
-    current[eventId] = { ...(current[eventId] || {}), ...partialData, updatedAt: new Date().toISOString() };
-    localStorage.setItem(KUNCI_OVERRIDE_EVENT_TRYOUT, JSON.stringify(current));
+    const updatedEntry = { ...(current[eventId] || {}), ...partialData, updatedAt: new Date().toISOString() };
+    // Hapus key yang secara eksplisit di-set undefined/null saat reset jadwal
+    Object.keys(updatedEntry).forEach((k) => {
+      if (updatedEntry[k] === undefined) delete updatedEntry[k];
+    });
+    current[eventId] = updatedEntry;
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(KUNCI_OVERRIDE_EVENT_TRYOUT, JSON.stringify(current));
 
-    // Sinkronkan juga ke gemilang_tobk_events_backup
-    const rawBackup = localStorage.getItem('gemilang_tobk_events_backup');
-    let eventsList = rawBackup ? JSON.parse(rawBackup) : [];
-    const idx = eventsList.findIndex((e) => e.id === eventId);
-    if (idx >= 0) {
-      eventsList[idx] = { ...eventsList[idx], ...partialData };
-      localStorage.setItem('gemilang_tobk_events_backup', JSON.stringify(eventsList));
+      // Sinkronkan juga ke gemilang_tobk_events_backup
+      const rawBackup = localStorage.getItem('gemilang_tobk_events_backup');
+      let eventsList = rawBackup ? JSON.parse(rawBackup) : [];
+      const idx = eventsList.findIndex((e) => e.id === eventId);
+      if (idx >= 0) {
+        eventsList[idx] = { ...eventsList[idx], ...updatedEntry };
+        localStorage.setItem('gemilang_tobk_events_backup', JSON.stringify(eventsList));
+      }
     }
+    return updatedEntry;
   } catch (err) {
     console.warn('Gagal simpan override event:', err);
+    return null;
   }
 }
 
 /**
- * Terapkan data override admin pada suatu objek event
+ * Terapkan data override admin pada suatu objek event (termasuk jadwal yang digeser/diubah)
  */
-export function terapkanOverrideEvent(event) {
+export function terapkanOverrideEvent(event, overrideMapOpt = null) {
   if (!event || !event.id) return event;
-  const overrides = ambilOverrideEventMap();
+  const overrides = overrideMapOpt || ambilOverrideEventMap();
   const ov = overrides[event.id];
-  return ov ? { ...event, ...ov } : event;
+  if (!ov) return event;
+  const merged = { ...event, ...ov };
+  if (ov.tanggalIso) {
+    merged.hariFormatted = formatTanggalInd(ov.tanggalIso);
+    if (event.liveReviewJadwal) {
+      merged.liveReviewJadwal = `${merged.hariFormatted} • 19:30 - 21:00 WIB via Google Meet`;
+    }
+  }
+  return merged;
 }
 
 /**
  * Mengambil seluruh event yang dijadwalkan pada tanggal tertentu (YYYY-MM-DD) sesuai jenjang siswa
  */
-export function getEventByTanggal(tanggalIso, jenjang = 'SMA') {
+export function getEventByTanggal(tanggalIso, jenjang = 'SMA', overrideMapOpt = null) {
   if (!tanggalIso) return [];
   const j = String(jenjang || 'SMA').toUpperCase();
   let masterList = DAFTAR_EVENT_TRYOUT_SMA;
@@ -496,14 +531,14 @@ export function getEventByTanggal(tanggalIso, jenjang = 'SMA') {
     masterList = DAFTAR_EVENT_TRYOUT_SD;
   }
   return masterList
-    .filter((ev) => ev.tanggalIso === tanggalIso)
-    .map(terapkanOverrideEvent);
+    .map((ev) => terapkanOverrideEvent(ev, overrideMapOpt))
+    .filter((ev) => ev.tanggalIso === tanggalIso);
 }
 
 /**
  * Mengambil seluruh event dalam satu bulan (tahun YYYY, bulan 0-11) sesuai jenjang siswa
  */
-export function getEventByBulan(tahun, bulanIndex, jenjang = 'SMA') {
+export function getEventByBulan(tahun, bulanIndex, jenjang = 'SMA', overrideMapOpt = null) {
   const prefix = `${tahun}-${String(bulanIndex + 1).padStart(2, '0')}`;
   const j = String(jenjang || 'SMA').toUpperCase();
   let masterList = DAFTAR_EVENT_TRYOUT_SMA;
@@ -513,8 +548,8 @@ export function getEventByBulan(tahun, bulanIndex, jenjang = 'SMA') {
     masterList = DAFTAR_EVENT_TRYOUT_SD;
   }
   return masterList
-    .filter((ev) => ev.tanggalIso.startsWith(prefix))
-    .map(terapkanOverrideEvent);
+    .map((ev) => terapkanOverrideEvent(ev, overrideMapOpt))
+    .filter((ev) => ev.tanggalIso.startsWith(prefix));
 }
 
 /**
