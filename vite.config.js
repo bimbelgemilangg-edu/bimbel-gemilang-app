@@ -19,7 +19,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate', // Otomatis update di HP siswa/guru saat Anda push kode baru
-      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'mask-icon.svg'],
+      includeAssets: ['pwa-192x192.png', 'pwa-512x512.png', 'apple-touch-icon.png'],
       workbox: {
         maximumFileSizeToCacheInBytes: 12000000,
         globIgnores: ['**/ekstraksi-buku/**', '**/modul-pdf/**', '**/data-bank-*.js'],
@@ -28,30 +28,35 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api\//, /^\/modul-pdf\//, /^\/ekstraksi-buku\//, /\.pdf($|\?)/i],
       },
       manifest: {
-        name: 'Gemilang Super App',
-        short_name: 'Gemilang App',
-        description: 'Aplikasi Pembelajaran Bimbel Gemilang',
+        id: '/',
+        name: 'Bimbel Gemilang',
+        short_name: 'Gemilang',
+        description: 'Aplikasi E-Learning, Modul PDF HD & Pendampingan Belajar Siswa Bimbel Gemilang',
         start_url: '/login-siswa', // Memastikan PWA selalu langsung terbuka di halaman login siswa
+        scope: '/',
         theme_color: '#2563eb', // Warna tema bar aplikasi (Biru)
         background_color: '#ffffff',
-        display: 'standalone', // Menghilangkan kotak URL browser agar full screen seperti APK asli
-        orientation: 'portrait',
+        display: 'standalone', // Menghilangkan kotak URL browser agar full screen seperti aplikasi asli
+        orientation: 'any',
+        lang: 'id',
         icons: [
           {
-            src: 'pwa-192x192.png',
+            src: '/pwa-192x192.png',
             sizes: '192x192',
-            type: 'image/png'
+            type: 'image/png',
+            purpose: 'any'
           },
           {
-            src: 'pwa-512x512.png',
-            sizes: '512x512',
-            type: 'image/png'
-          },
-          {
-            src: 'pwa-512x512.png',
+            src: '/pwa-512x512.png',
             sizes: '512x512',
             type: 'image/png',
-            purpose: 'any maskable'
+            purpose: 'any'
+          },
+          {
+            src: '/pwa-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable'
           }
         ]
       }

@@ -8,6 +8,7 @@ import { useProfilSiswa } from '../utils/profilSiswa';
 import { useDataTargetKampus } from '../services/dataTargetKampus';
 import { deteksiJenjangUjianAkhir } from '../utils/jalurUjianAiConfig';
 import { deteksiTingkatSiswa } from '../utils/tingkatSiswa';
+import TombolInstallPwa from './TombolInstallPwa';
 
 // Logo dari folder public
 const LogoBimbel = "/logo-gemilang.png";
@@ -266,6 +267,9 @@ const SidebarSiswa = ({ activeMenu, setActiveMenu, isOpen, setIsOpen }) => {
             </div>
           ))}
         </div>
+
+        {/* TOMBOL PASANG APLIKASI DI HP/LAPTOP (OTOMATIS SEMBUNYI JIKA SUDAH TERPASANG) */}
+        <TombolInstallPwa variant="sidebar" />
 
         {/* FOOTER — cuma tombol Keluar. Tombol "Profil" (upload foto)
             dihapus: fiturnya memang tidak diperlukan, dan sebelumnya

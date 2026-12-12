@@ -7,6 +7,7 @@ import { isAkunBelajarAktif, pesanBlokir } from '../utils/statusAkunSiswa';
 import { isAkunTrialKadaluarsa } from '../utils/akunTrialUtils';
 import { hapusSatuAkunTrialPermanen } from '../utils/bersihkanAkunTrial';
 import { normalisasiKelasDanJenjang } from '../utils/normalisasiKelasJenjang';
+import TombolInstallPwa from '../components/TombolInstallPwa';
 import { 
   User, Lock, Eye, EyeOff, LogIn, BookOpen, 
   Sparkles, Shield, CheckCircle, AlertCircle, 
@@ -681,6 +682,9 @@ const LoginSiswa = () => {
             </button>
           </div>
         </form>
+
+        {/* TOMBOL PASANG APLIKASI BIMBEL GEMILANG (PWA 100% GRATIS) */}
+        <TombolInstallPwa variant="card" />
 
         {/* ===== GAME SECTION ===== */}
         {showGame && (
