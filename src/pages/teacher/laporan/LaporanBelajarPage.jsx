@@ -146,11 +146,12 @@ export default function LaporanBelajarPage() {
   const [filterKelas, setFilterKelas] = useState('Semua');
   const [urutSiswa, setUrutSiswa] = useState('nama'); // 'nama' | 'nilai_tinggi' | 'perlu_perhatian' | 'belum_rapor'
 
-  // Profil siswa terpilih (panel kanan)
+  // Profil siswa terpilih (panel kanan — 1 alur berurutan: Langkah 1 Tracker Nilai -> Langkah 2 Capaian Rapor)
   const [terpilih, setTerpilih] = useState(null);
-  const [tabProfil, setTabProfil] = useState('tracker'); // 'tracker' | 'rapor'
   const [filterKategori, setFilterKategori] = useState('semua');
   const [selectedUids, setSelectedUids] = useState(() => new Set());
+  const bagianCapaianRef = useRef(null);
+  const formTouchedRef = useRef(false);
 
   // Form Input Nilai Tambahan (grades)
   const [bukaFormNilai, setBukaFormNilai] = useState(false);
@@ -390,8 +391,8 @@ export default function LaporanBelajarPage() {
 
   // Buka profil 1 siswa
   const bukaSiswa = useCallback((s) => {
+    formTouchedRef.current = false;
     setTerpilih(s);
-    setTabProfil('tracker');
     setFilterKategori('semua');
     setBukaFormNilai(false);
     const tracker = petaTracker[s.id];
@@ -523,9 +524,10 @@ export default function LaporanBelajarPage() {
     }
   };
 
-  // Terapkan analisis nilai terpilih ke Form Rapor + pindah ke Tab Rapor
-  const terapkanNilaiTerpilihKeRapor = ({ pindahTab = true, timpaCatatan = false } = {}) => {
+  // Terapkan analisis nilai terpilih ke Langkah 2 (Form Capaian Rapor) + gulir halus ke bawah
+  const terapkanNilaiTerpilihKeRapor = ({ gulirKeCapaian = true, timpaCatatan = false } = {}) => {
     if (!terpilih || !form) return;
+    formTouchedRef.current = true;
     const draf = susunDrafCatatanDariTracker({
       namaSiswa: terpilih.nama,
       namaMapel: namaMapelAktif,
@@ -548,7 +550,11 @@ export default function LaporanBelajarPage() {
       catatanGuru: (timpaCatatan || !String(f.catatanGuru || '').trim()) ? draf.catatanGuru : f.catatanGuru,
       pengayaan: (timpaCatatan || !String(f.pengayaan || '').trim()) ? draf.pengayaan : f.pengayaan,
     }));
-    if (pindahTab) setTabProfil('rapor');
+    if (gulirKeCapaian) {
+      setTimeout(() => {
+        bagianCapaianRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
   };
 
   // Simpan Capaian Rapor (`laporan_belajar`)
@@ -601,15 +607,16 @@ export default function LaporanBelajarPage() {
     }
   }, [guru, terpilih, periodeAktif, periodeLabel, kodeMapelAktif, namaMapelAktif, analisisTerpilih, aktivitasTerpilih]);
 
-  // Auto-draft simpan saat di tab rapor
+  // Auto-draft simpan hanya setelah form disentuh tentor (hemat write Firestore & tetap aman)
   useEffect(() => {
-    if (!form || !terpilih || tabProfil !== 'rapor') return undefined;
+    if (!form || !terpilih || !formTouchedRef.current) return undefined;
     if (simpanTimer.current) clearTimeout(simpanTimer.current);
     simpanTimer.current = setTimeout(() => { simpan(form, { senyap: true }); }, 1500);
     return () => { if (simpanTimer.current) clearTimeout(simpanTimer.current); };
-  }, [form, terpilih, tabProfil, simpan]);
+  }, [form, terpilih, simpan]);
 
   const ubahPredikat = (key, huruf) => {
+    formTouchedRef.current = true;
     setForm((f) => ({
       ...f,
       capaian: {
@@ -620,11 +627,23 @@ export default function LaporanBelajarPage() {
   };
 
   const toggleDeskriptor = (key, id) => {
+    formTouchedRef.current = true;
     setForm((f) => {
       const cur = f.capaian[key].deskriptor || [];
       const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
       return { ...f, capaian: { ...f.capaian, [key]: { ...f.capaian[key], deskriptor: next } } };
     });
+  };
+
+  const simpanDanLanjutBerikutnya = async () => {
+    if (!form || !terpilih) return;
+    await simpan(form);
+    const idx = siswaTampil.findIndex((s) => s.id === terpilih.id);
+    const berikutnya = idx >= 0 && idx + 1 < siswaTampil.length ? siswaTampil[idx + 1] : null;
+    if (berikutnya) {
+      bukaSiswa(berikutnya);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   if (!guru) return null;
@@ -967,38 +986,19 @@ export default function LaporanBelajarPage() {
                   );
                 })()}
 
-                {/* SUB-TAB PROFIL: TRACKER & ANALISIS vs INPUT CAPAIAN RAPOR */}
-                <div style={{ display: 'flex', gap: 6, borderBottom: '1.5px solid #e2e8f0', marginBottom: 14 }}>
-                  <button
-                    type="button"
-                    onClick={() => setTabProfil('tracker')}
-                    style={{
-                      padding: '9px 14px', border: 'none', background: 'none', cursor: 'pointer',
-                      fontSize: 13, fontWeight: 800,
-                      color: tabProfil === 'tracker' ? '#4338ca' : '#64748b',
-                      borderBottom: tabProfil === 'tracker' ? '2.5px solid #4338ca' : '2.5px solid transparent',
-                      marginBottom: -1.5,
-                    }}
-                  >
-                    📊 Tracker &amp; Analisis Nilai ({trackerTerpilih?.aktivitas?.length || 0})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTabProfil('rapor')}
-                    style={{
-                      padding: '9px 14px', border: 'none', background: 'none', cursor: 'pointer',
-                      fontSize: 13, fontWeight: 800,
-                      color: tabProfil === 'rapor' ? '#4338ca' : '#64748b',
-                      borderBottom: tabProfil === 'rapor' ? '2.5px solid #4338ca' : '2.5px solid transparent',
-                      marginBottom: -1.5,
-                    }}
-                  >
-                    📝 Input Capaian &amp; Rapor Siswa {statusSiswa(terpilih) === 'selesai' ? '✅' : ''}
-                  </button>
-                </div>
-
-                {/* ==================== TAB 1: TRACKER & ANALISIS ==================== */}
-                {tabProfil === 'tracker' && (
+                {/* ==================== LANGKAH 1: TRACKER & ANALISIS NILAI ==================== */}
+                <div style={{ marginBottom: 20, paddingBottom: 18, borderBottom: '2px dashed #e2e8f0' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ width: 24, height: 24, borderRadius: 99, background: '#4338ca', color: '#fff', fontSize: 12, fontWeight: 900, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>1</span>
+                      <span style={{ fontSize: 14.5, fontWeight: 900, color: '#0f172a' }}>
+                        Tracker, Analisis &amp; Pilih Nilai ({trackerTerpilih?.aktivitas?.length || 0})
+                      </span>
+                    </div>
+                    <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>
+                      Langkah 1 dari 2 · Centang nilai yang masuk analisis rapor
+                    </span>
+                  </div>
                   <div>
                     <GrafikTrenMini aktivitas={trackerTerpilih?.aktivitas || []} />
 
@@ -1167,22 +1167,46 @@ export default function LaporanBelajarPage() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => terapkanNilaiTerpilihKeRapor({ pindahTab: true, timpaCatatan: false })}
+                        onClick={() => terapkanNilaiTerpilihKeRapor({ gulirKeCapaian: true, timpaCatatan: false })}
                         style={{
                           padding: '9px 16px', borderRadius: 10, border: 'none',
                           background: '#4338ca', color: '#fff', fontSize: 12.5, fontWeight: 800,
                           cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
                         }}
                       >
-                        <Award size={15} /> Input Analisis ke Rapor Siswa <ArrowRight size={14} />
+                        <Award size={15} /> Terapkan ke Form Capaian di Bawah ↓
                       </button>
                     </div>
                   </div>
-                )}
+                </div>
 
-                {/* ==================== TAB 2: INPUT CAPAIAN & RAPOR ==================== */}
-                {tabProfil === 'rapor' && form && (
-                  <div>
+                {/* ==================== LANGKAH 2: INPUT CAPAIAN & RAPOR (BERURUTAN LANGSUNG DI BAWAH) ==================== */}
+                {form && (
+                  <div ref={bagianCapaianRef} style={{ scrollMarginTop: 16 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{
+                          width: 24, height: 24, borderRadius: 99,
+                          background: statusPengisianSiswa({ capaian: form.capaian, catatanGuru: form.catatanGuru, pengayaan: form.pengayaan }) === 'selesai' ? '#16a34a' : '#7c3aed',
+                          color: '#fff', fontSize: 12, fontWeight: 900,
+                          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                        }}>2</span>
+                        <span style={{ fontSize: 14.5, fontWeight: 900, color: '#0f172a' }}>
+                          Input Capaian &amp; Rapor Siswa
+                        </span>
+                      </div>
+                      <span style={{
+                        fontSize: 11, fontWeight: 800, padding: '3px 10px', borderRadius: 99,
+                        background: statusPengisianSiswa({ capaian: form.capaian, catatanGuru: form.catatanGuru, pengayaan: form.pengayaan }) === 'selesai' ? '#dcfce7' : '#fef3c7',
+                        color: statusPengisianSiswa({ capaian: form.capaian, catatanGuru: form.catatanGuru, pengayaan: form.pengayaan }) === 'selesai' ? '#166534' : '#92400e',
+                        border: `1px solid ${statusPengisianSiswa({ capaian: form.capaian, catatanGuru: form.catatanGuru, pengayaan: form.pengayaan }) === 'selesai' ? '#86efac' : '#fcd34d'}`,
+                      }}>
+                        {statusPengisianSiswa({ capaian: form.capaian, catatanGuru: form.catatanGuru, pengayaan: form.pengayaan }) === 'selesai'
+                          ? '✅ Langkah 2 Selesai · Siap Cetak Rapor'
+                          : '⏳ Langkah 2 dari 2 · Lengkapi 4 Dimensi di Bawah'}
+                      </span>
+                    </div>
+
                     {/* Ringkasan dasar nilai terpilih + tombol isi otomatis */}
                     <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: '10px 12px', marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                       <div style={{ fontSize: 12, color: '#166534' }}>
@@ -1197,10 +1221,10 @@ export default function LaporanBelajarPage() {
                       {analisisTerpilih.jumlah > 0 && (
                         <button
                           type="button"
-                          onClick={() => terapkanNilaiTerpilihKeRapor({ pindahTab: false, timpaCatatan: true })}
+                          onClick={() => terapkanNilaiTerpilihKeRapor({ gulirKeCapaian: false, timpaCatatan: true })}
                           style={{ padding: '5px 11px', borderRadius: 99, border: '1px solid #86efac', background: '#fff', color: '#15803d', fontSize: 11, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                         >
-                          <Sparkles size={12} /> Isi Ulang Predikat &amp; Draf Catatan dari Nilai Terpilih
+                          <Sparkles size={12} /> Isi Otomatis Predikat &amp; Draf Catatan dari Nilai Terpilih
                         </button>
                       )}
                     </div>
@@ -1261,7 +1285,7 @@ export default function LaporanBelajarPage() {
                       <div style={{ fontSize: 12, fontWeight: 700, color: '#475569', marginBottom: 4 }}>Catatan untuk orang tua (otomatis tercetak di PDF Rapor)</div>
                       <textarea
                         value={form.catatanGuru}
-                        onChange={(e) => setForm((f) => ({ ...f, catatanGuru: e.target.value }))}
+                        onChange={(e) => { formTouchedRef.current = true; setForm((f) => ({ ...f, catatanGuru: e.target.value })); }}
                         rows={3}
                         placeholder="Contoh: Pada mapel Matematika, Ananda menunjukkan perkembangan sangat baik pada materi aljabar dan aktif bertanya di kelas."
                         style={{ width: '100%', padding: 9, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12.5, resize: 'vertical', boxSizing: 'border-box' }}
@@ -1272,7 +1296,7 @@ export default function LaporanBelajarPage() {
                       <div style={{ fontSize: 12, fontWeight: 700, color: '#475569', marginBottom: 4 }}>Rencana pengayaan periode depan (opsional)</div>
                       <textarea
                         value={form.pengayaan}
-                        onChange={(e) => setForm((f) => ({ ...f, pengayaan: e.target.value }))}
+                        onChange={(e) => { formTouchedRef.current = true; setForm((f) => ({ ...f, pengayaan: e.target.value })); }}
                         rows={2}
                         placeholder="Contoh: Fokus penguatan pada soal cerita perbandingan & variasi soal HOTS."
                         style={{ width: '100%', padding: 9, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12.5, resize: 'vertical', boxSizing: 'border-box' }}
@@ -1288,13 +1312,16 @@ export default function LaporanBelajarPage() {
                       >
                         {menyimpan ? <Loader2 size={15} className="spin" /> : <Save size={15} />} Simpan Rapor Siswa
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setTabProfil('tracker')}
-                        style={{ padding: '9px 14px', borderRadius: 9, border: '1px solid #cbd5e1', background: '#fff', color: '#475569', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}
-                      >
-                        ← Kembali ke Tracker
-                      </button>
+                      {siswaTampil.findIndex((s) => s.id === terpilih.id) < siswaTampil.length - 1 && (
+                        <button
+                          type="button"
+                          onClick={simpanDanLanjutBerikutnya}
+                          disabled={menyimpan}
+                          style={{ padding: '9px 15px', borderRadius: 9, border: '1.5px solid #0d9488', background: '#f0fdfa', color: '#0f766e', fontWeight: 800, fontSize: 12.5, cursor: menyimpan ? 'default' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                        >
+                          Simpan &amp; Lanjut Siswa Berikutnya <ArrowRight size={14} />
+                        </button>
+                      )}
                       <span style={{ fontSize: 11.5, color: '#64748b' }}>
                         {statusPengisianSiswa({ capaian: form.capaian, catatanGuru: form.catatanGuru, pengayaan: form.pengayaan }) === 'selesai'
                           ? '✅ Semua 4 dimensi terisi — siap dicetak ke PDF Rapor Admin.'
