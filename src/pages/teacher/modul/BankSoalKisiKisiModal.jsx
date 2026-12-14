@@ -333,12 +333,29 @@ const BankSoalKisiKisiModal = ({
       setLoadingFs(false);
       return;
     }
+    // HEMAT KUOTA: pakai cache localStorage bersama (60 menit) sebelum menyapu seluruh koleksi bank_soal
+    try {
+      const ts = Number(localStorage.getItem('gemilang_cached_bank_soal_ts') || 0);
+      if (ts > 0 && Date.now() - ts < 60 * 60 * 1000) {
+        const cached = JSON.parse(localStorage.getItem('gemilang_cached_bank_soal') || '[]');
+        if (Array.isArray(cached) && cached.length > 0) {
+          _cacheFirestoreBankSoal = cached;
+          setFirestoreSoal(cached);
+          setLoadingFs(false);
+          return;
+        }
+      }
+    } catch {}
     let aktif = true;
     (async () => {
       try {
         const snap = await getDocs(collection(db, 'bank_soal'));
         const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         _cacheFirestoreBankSoal = rows;
+        try {
+          localStorage.setItem('gemilang_cached_bank_soal', JSON.stringify(rows));
+          localStorage.setItem('gemilang_cached_bank_soal_ts', String(Date.now()));
+        } catch {}
         if (aktif) setFirestoreSoal(rows);
       } catch (err) {
         console.warn('Bank soal Firestore tidak termuat (pakai bank master lokal):', err?.message);

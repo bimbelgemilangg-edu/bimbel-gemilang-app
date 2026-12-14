@@ -33,6 +33,7 @@ import { bangunDokumenTryOut } from '../../../utils/dokumenTryOut.js';
 import { saringPaketUntukSiswa } from '../../../utils/cocokkanTargetPaket.js';
 import { hitungTotalSkor } from '../../../utils/skorSoalTryOut.js';
 import { isPaketManual, deteksiJenjangUjianAkhir } from '../../../utils/jalurUjianAiConfig.js';
+import { kurasAntreanHasilTryOut } from '../../../utils/tryoutCadanganStore';
 import { deteksiTingkatSiswa } from '../../../utils/tingkatSiswa.js';
 import {
   DAFTAR_EVENT_TRYOUT_SMA,
@@ -82,10 +83,11 @@ export default function PapanJelajahPage({ studentId: studentIdProp = '' }) {
   const [muat, setMuat] = useState(true);
   const [eventOverrides, setEventOverrides] = useState(() => ambilOverrideEventMap());
 
-  // Sinkronkan jadwal & token event tryout terbaru dari Admin (Firestore)
+  // Sinkronkan jadwal & token event tryout terbaru dari Admin (Firestore) + kuras antrean hasil tryout cadangan bila ada
   useEffect(() => {
     let aktif = true;
     (async () => {
+      kurasAntreanHasilTryOut(db).catch(() => null);
       try {
         const snap = await getDoc(doc(db, 'pengaturan_event_tryout', 'overrides'));
         if (aktif && snap.exists()) {

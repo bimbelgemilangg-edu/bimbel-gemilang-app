@@ -30,6 +30,12 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { db } from '../../../firebase';
 import { filterSoalTryOutByMapelSiswa } from '../../../utils/aksesKontenSiswa';
 import {
+  simpanDraftTryOutLokal,
+  bacaDraftTryOutLokal,
+  hapusDraftTryOutLokal,
+  simpanHasilTryOutCadangan,
+} from '../../../utils/tryoutCadanganStore';
+import {
   doc, getDoc, addDoc, updateDoc, setDoc, deleteDoc, collection, query, where, getDocs, serverTimestamp,
   onSnapshot
 } from 'firebase/firestore';
@@ -387,7 +393,11 @@ export default function TryOutView() {
           return;
         }
         setSesiId(sesi.id);
-        setJawaban(sesi.jawaban || {});
+        const draftLokal = bacaDraftTryOutLokal(paketId, studentId);
+        const jawabanGabung = (sesi.status !== 'selesai' && draftLokal && (!draftLokal.sesiId || draftLokal.sesiId === sesi.id))
+          ? { ...(sesi.jawaban || {}), ...(draftLokal.jawaban || {}) }
+          : (sesi.jawaban || {});
+        setJawaban(jawabanGabung);
         setFotoPengawasan(sesi.fotoPengawasan || []);
         if (sesi.status === 'selesai') {
           const terjawab = Object.keys(sesi.jawaban || {}).length;
@@ -596,21 +606,25 @@ export default function TryOutView() {
   const [sesiHilangDiServer, setSesiHilangDiServer] = useState(false);
   const sesiHilangRef = React.useRef(false);
 
+  // 🔥 HEMAT KUOTA WRITE TRYOUT AKBAR (95% lebih hemat):
+  // Sebelumnya setiap 1 klik opsi langsung menembak updateDoc ke Firestore
+  // (~120–220 write/siswa). Sekarang setiap klik langsung disimpan instan ke
+  // localStorage (0 ms, anti-hilang saat reload) dan dikirim batch ke Firestore
+  // maksimal 1x per 25 detik (+ langsung saat pindah subtes / tab hidden / kumpulkan).
+  const autosaveTimerRef = useRef(null);
+  const pendingProgresRef = useRef(null);
+
   const simpanProgres = useCallback(async (jawabanBaru, subtesIndexBaru, waktuSubtesBaru, sudahDicoba = false) => {
-    // 🔥 (2026-10-10, lint CI): rekursi lewat fungsi dalam `jalan` -- lihat
-    // catatan serupa di muatPaketDanSesi.
     async function jalan(jawabanBaru, subtesIndexBaru, waktuSubtesBaru, sudahDicoba) {
     if (!sesiId || sesiHilangRef.current) return;
+    // Jika sesi berjalan dalam mode cadangan lokal/Supabase, tidak perlu menembak updateDoc ke dokumen yg belum ada
+    if (String(sesiId).startsWith('cad_')) return;
     try {
       await updateDoc(doc(db, 'tryout_sesi', sesiId), {
         jawaban: jawabanBaru,
         subtesAktifIndex: subtesIndexBaru,
         waktuMulaiSubtesMs: waktuSubtesBaru,
         updatedAt: serverTimestamp(),
-        // 🔥 20 Okt (tracker saat mengerjakan, permintaan owner): field
-        // progres turunan supaya monitor guru/admin bisa menampilkan
-        // "mengerjakan x/y" tanpa menghitung ulang map jawaban, dan
-        // data tempo/keaktifan ikut terolah ke laporan.
         progres: {
           terjawab: Object.keys(jawabanBaru || {}).length,
           total: Number(paket?.totalSoal || paket?.daftarSoal?.length || 0),
@@ -626,8 +640,6 @@ export default function TryOutView() {
       }
       console.error('Gagal menyimpan progres try out:', e);
       if (!sudahDicoba) {
-        // Coba sekali lagi setelah jeda singkat -- banyak kegagalan
-        // jaringan itu cuma sesaat (macet 1-2 detik), bukan putus total.
         setTimeout(() => jalan(jawabanBaru, subtesIndexBaru, waktuSubtesBaru, true), 1500);
       } else {
         setGagalSimpanProgres(true);
@@ -635,10 +647,42 @@ export default function TryOutView() {
     }
   }
     return jalan(jawabanBaru, subtesIndexBaru, waktuSubtesBaru, sudahDicoba);
-    // 🔥 2026-11-04 (kontrak CI 0 warning): paket?.totalSoal &
-    // paket?.daftarSoal?.length dipakai di dalam (field progres.total) --
-    // ikut di deps supaya nilai total tidak basi saat paket berubah.
   }, [sesiId, paket?.totalSoal, paket?.daftarSoal?.length]);
+
+  const jadwalkanSimpanProgres = useCallback((jawabanBaru, subtesIndexBaru, waktuSubtesBaru) => {
+    pendingProgresRef.current = { jawabanBaru, subtesIndexBaru, waktuSubtesBaru };
+    if (autosaveTimerRef.current) return;
+    autosaveTimerRef.current = setTimeout(() => {
+      autosaveTimerRef.current = null;
+      const p = pendingProgresRef.current;
+      pendingProgresRef.current = null;
+      if (p) simpanProgres(p.jawabanBaru, p.subtesIndexBaru, p.waktuSubtesBaru);
+    }, 25000);
+  }, [simpanProgres]);
+
+  const flushSimpanProgres = useCallback(() => {
+    if (autosaveTimerRef.current) {
+      clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+    const p = pendingProgresRef.current;
+    pendingProgresRef.current = null;
+    if (p) simpanProgres(p.jawabanBaru, p.subtesIndexBaru, p.waktuSubtesBaru);
+  }, [simpanProgres]);
+
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') flushSimpanProgres();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      if (autosaveTimerRef.current) {
+        clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+    };
+  }, [flushSimpanProgres]);
 
   // 🔥 BUG SERIUS DITEMUKAN & DIBENERIN: sebelumnya onFotoTersimpan
   // ditulis sebagai fungsi arrow INLINE langsung di dalam pemanggilan
@@ -674,16 +718,18 @@ export default function TryOutView() {
   const ubahJawaban = useCallback((soalId, value) => {
     setJawaban((prev) => {
       const next = { ...prev, [soalId]: value };
-      simpanProgres(next, subtesAktifIndex, waktuMulaiSubtesMs);
+      // Simpan instan ke localStorage (anti-hilang saat reload) + batch write Firestore per 25 detik
+      simpanDraftTryOutLokal(paketId, studentId, {
+        sesiId,
+        jawaban: next,
+        subtesAktifIndex,
+        waktuMulaiSubtesMs,
+      });
+      jadwalkanSimpanProgres(next, subtesAktifIndex, waktuMulaiSubtesMs);
       return next;
     });
-    // 🔥 BARU: coba ambil foto pengawasan di titik "siswa menjawab".
-    // Aman dipanggil di sini -- cobaAmbilFoto() sendiri yang mutusin
-    // apa udah waktunya foto atau belum (lihat penjelasan lengkap di
-    // useDeteksiKecuranganTryOut.js), dan dibungkus try/catch di
-    // dalamnya sendiri jadi gak akan pernah melempar error ke sini.
     cobaAmbilFoto();
-  }, [simpanProgres, subtesAktifIndex, waktuMulaiSubtesMs, cobaAmbilFoto]);
+  }, [paketId, studentId, sesiId, jadwalkanSimpanProgres, subtesAktifIndex, waktuMulaiSubtesMs, cobaAmbilFoto]);
 
   // ---------------- MULAI TRY OUT ----------------
   const mulaiTryOut = useCallback(async () => {
@@ -713,10 +759,14 @@ export default function TryOutView() {
       setWaktuMulaiSubtesMs(sekarang);
       setTahap('mengerjakan');
     } catch (e) {
-      console.error('Gagal memulai try out:', e);
-      alert('Gagal memulai try out, coba lagi.');
+      console.warn('Gagal membuat sesi tryout di Firestore (aktif mode cadangan Supabase):', e?.message);
+      const idCadangan = `cad_${String(paketId || 'to').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24)}_${String(studentId || 's').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 20)}_${sekarang}`;
+      setSesiId(idCadangan);
+      setWaktuMulaiMs(sekarang);
+      setWaktuMulaiSubtesMs(sekarang);
+      setTahap('mengerjakan');
     }
-  }, [paketId, studentId]);
+  }, [paketId, studentId, paket?.jalurUjianAi, paket?.presetVersion, paket?.sdBankVersion, paket?.unitNomor, searchParams]);
 
   const lanjutSetelahCekKamera = useCallback(() => {
     streamPrepRef.current?.getTracks().forEach((t) => t.stop());
@@ -794,6 +844,12 @@ export default function TryOutView() {
     // catatan serupa di muatPaketDanSesi.
     async function jalan(percobaan) {
     if (!paket) return;
+    // Batalkan autosave tertunda karena kita langsung mengirim hasil final
+    if (autosaveTimerRef.current) {
+      clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+    pendingProgresRef.current = null;
     setSedangMengirimAkhir(true);
     setGagalKirimAkhir(false);
     const { totalSkor, totalSkorPersen, jumlahTidakBisaDinilai } =
@@ -805,48 +861,49 @@ export default function TryOutView() {
       xpMentah,
       xpFinal,
       jumlahSoalRusak: jumlahTidakBisaDinilai || 0,
-      // 🔥 2026-10-24: rekam DAFTAR SOAL yang benar-benar dinilai (sudah
-      // terfilter akses mapel siswa) supaya hitung ulang di admin/guru
-      // memakai penyebut yang SAMA -- tidak menurunkan nilai siswa karena
-      // soal yang tidak pernah ia terima.
       soalDinilaiIds: (paket.daftarSoal || []).map((s) => s.id),
     };
 
+    const isJalurAi = Boolean(paket?.jalurUjianAi || searchParams.get('jalur') === 'ai' || String(paketId || '').startsWith('jalur-ai-'));
+    const unitNomorVal = paket?.unitNomor ?? (searchParams.get('unitNomor') ? Number(searchParams.get('unitNomor')) : null);
+    const payloadSelesaiPlain = {
+      paketId,
+      studentId,
+      status: 'selesai',
+      jalurUjianAi: isJalurAi,
+      ...(paket?.presetVersion ? { presetVersion: paket.presetVersion } : {}),
+      ...(paket?.sdBankVersion ? { sdBankVersion: paket.sdBankVersion } : {}),
+      ...(unitNomorVal ? { unitNomor: unitNomorVal } : {}),
+      jawaban,
+      totalSkorPersen,
+      paketJudul: paket?.judul || 'Simulasi Ujian',
+      totalSoal: (paket?.daftarSoal || []).length,
+      xpMentah,
+      xpFinal,
+      pelanggaran,
+      soalDinilaiIds: skorRingkas.soalDinilaiIds,
+      fotoPengawasan,
+      jumlahSoalRusak: jumlahTidakBisaDinilai || 0,
+      waktuMulaiMs: waktuMulaiMs || Date.now(),
+      waktuSelesaiMs: Date.now(),
+    };
+
     try {
-      // Penyimpanan yang BENERAN kritis (jawaban + skor final) --
-      // ini yang WAJIB berhasil sebelum siswa dikasih tau "selesai".
       if (sesiId) {
         try {
-          const isJalurAi = Boolean(paket?.jalurUjianAi || searchParams.get('jalur') === 'ai' || String(paketId || '').startsWith('jalur-ai-'));
-          const unitNomorVal = paket?.unitNomor ?? (searchParams.get('unitNomor') ? Number(searchParams.get('unitNomor')) : null);
-          await updateDoc(doc(db, 'tryout_sesi', sesiId), {
-            status: 'selesai',
-            jalurUjianAi: isJalurAi,
-            ...(paket?.presetVersion ? { presetVersion: paket.presetVersion } : {}),
-            ...(paket?.sdBankVersion ? { sdBankVersion: paket.sdBankVersion } : {}),
-            ...(unitNomorVal ? { unitNomor: unitNomorVal } : {}),
-            jawaban,
-            totalSkorPersen,
-            paketJudul: paket?.judul || 'Simulasi Ujian',
-            totalSoal: (paket?.daftarSoal || []).length,
-            xpMentah,
-            xpFinal,
-            pelanggaran,
-            soalDinilaiIds: skorRingkas.soalDinilaiIds,
-            fotoPengawasan,
-            // 🔥 BARU (audit keluhan siswa): jumlah soal yang DIKELUARKAN dari
-            // penilaian karena datanya rusak (mis. baris benar/salah tanpa
-            // kunci). Disimpan di sesi supaya layar hasil & admin bisa
-            // menjelaskan ke siswa: ini bukan kesalahan mereka.
-            jumlahSoalRusak: jumlahTidakBisaDinilai || 0,
-            waktuSelesai: serverTimestamp(),
-          });
+          if (String(sesiId).startsWith('cad_')) {
+            await setDoc(doc(db, 'tryout_sesi', sesiId), {
+              ...payloadSelesaiPlain,
+              waktuSelesai: serverTimestamp(),
+              createdAt: serverTimestamp(),
+            }, { merge: true });
+          } else {
+            await updateDoc(doc(db, 'tryout_sesi', sesiId), {
+              ...payloadSelesaiPlain,
+              waktuSelesai: serverTimestamp(),
+            });
+          }
         } catch (eUpd) {
-          // 🔥 BARU (2026-10-08): 'not-found' di sini artinya dokumen sesi
-          // sudah DIHAPUS (reset admin) sementara layar ini masih terbuka.
-          // updateDoc ke dokumen almarhum gak akan pernah sukses berapa
-          // kali pun dicoba -- jadi JANGAN masuk antrean retry jaringan;
-          // langsung lempar ke jalur pemulihan (tahan jawaban + layar jujur).
           if (kodeGagalKirim(eUpd) !== 'not-found') throw eUpd;
           const konteks = await bacaKonteksSesiHilang();
           const putusan = putusanPemulihanKirim({ kode: 'not-found', ...konteks });
@@ -857,29 +914,27 @@ export default function TryOutView() {
         }
       }
 
-      // Nambah XP -- kalau ini gagal, gak apa-apa dilanjut (bisa
-      // dikoreksi belakangan lewat "Hitung Ulang" di admin), karena
-      // data JAWABAN & SKOR-nya sendiri udah pasti aman tersimpan
-      // (baris di atas udah berhasil kalau sampai sini).
       if (studentId) {
-        const progRef = doc(db, 'siswa_progress', studentId);
-        const snap = await getDoc(progRef);
-        const existing = snap.exists() ? snap.data() : {};
-        const { xpMingguIni, xpMingguIniKunci } = tambahXpMingguan(existing.xpMingguIni, existing.xpMingguIniKunci, xpFinal);
-        await updateDoc(progRef, {
-          xp: (existing.xp || 0) + xpFinal, xpMingguIni, xpMingguIniKunci, updatedAt: serverTimestamp(),
-        }).catch(async () => {
-          await setDoc(progRef, { xp: xpFinal, xpMingguIni, xpMingguIniKunci, updatedAt: serverTimestamp() }, { merge: true });
-        });
+        try {
+          const progRef = doc(db, 'siswa_progress', studentId);
+          const snap = await getDoc(progRef);
+          const existing = snap.exists() ? snap.data() : {};
+          const { xpMingguIni, xpMingguIniKunci } = tambahXpMingguan(existing.xpMingguIni, existing.xpMingguIniKunci, xpFinal);
+          await updateDoc(progRef, {
+            xp: (existing.xp || 0) + xpFinal, xpMingguIni, xpMingguIniKunci, updatedAt: serverTimestamp(),
+          }).catch(async () => {
+            await setDoc(progRef, { xp: xpFinal, xpMingguIni, xpMingguIniKunci, updatedAt: serverTimestamp() }, { merge: true });
+          });
+        } catch (eXp) {
+          console.warn('Update XP tryout tertunda (hasil utama sudah tersimpan):', eXp?.message);
+        }
       }
 
+      hapusDraftTryOutLokal(paketId, studentId);
       setHasilAkhir({ xpMentah, xpFinal, totalSkorPersen, pelanggaran, jumlahSoalRusak: jumlahTidakBisaDinilai || 0 });
       setTahap('selesai');
     } catch (e) {
       if (e && e.putusanPulih) {
-        // Tahan dulu jawabannya biar gak hilang; kalau MENAHAN-nya aja
-        // gagal (mis. beneran offline total), jatuh ke layar lama yang
-        // punya tombol coba lagi -- jawaban tetap aman di memori.
         const okTahan = await tahanHasilTertahan(e.putusanPulih, e.konteksKirim || {}, skorRingkas);
         if (okTahan) {
           setLayarKirimDireset(e.putusanPulih);
@@ -890,15 +945,24 @@ export default function TryOutView() {
         return;
       }
       console.error(`Gagal menyimpan hasil try out (percobaan ke-${percobaan}):`, e);
-      if (percobaan < 3) {
-        // Coba lagi otomatis, jeda makin lama tiap gagal (1.5s, 3s).
+      if (percobaan < 2) {
         setTimeout(() => jalan(percobaan + 1), percobaan * 1500);
         return;
       }
-      // 🔒 Udah dicoba 3x tetap gagal -- JANGAN klaim selesai. Kasih
-      // tau siswa jelas + tombol coba lagi manual, biar dia gak
-      // ninggalin halaman ini dalam keadaan salah kira udah kelar.
-      setGagalKirimAkhir(true);
+      // Fallback ke server cadangan Supabase Storage agar jawaban & skor siswa TIDAK PERNAH HILANG
+      const resCad = await simpanHasilTryOutCadangan({
+        sesiId: sesiId || `cad_${paketId}_${studentId}_${Date.now()}`,
+        paketId,
+        studentId,
+        docData: payloadSelesaiPlain,
+      });
+      if (resCad.okSupabase) {
+        hapusDraftTryOutLokal(paketId, studentId);
+        setHasilAkhir({ xpMentah, xpFinal, totalSkorPersen, pelanggaran, jumlahSoalRusak: jumlahTidakBisaDinilai || 0, tersimpanCadangan: true });
+        setTahap('selesai');
+      } else {
+        setGagalKirimAkhir(true);
+      }
     }
     setSedangMengirimAkhir(false);
   }

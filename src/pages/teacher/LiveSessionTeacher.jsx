@@ -115,23 +115,49 @@ export default function LiveSessionTeacher() {
     try { const t = JSON.parse(localStorage.getItem('teacherData') || '{}'); return t.guruId || t.id || ''; } catch { return ''; }
   })();
 
+  // HEMAT KUOTA FIRESTORE: jangan pernah memindai seluruh `buku_digital` & `bank_soal`
+  // saat ClassSession Step 2 baru dibuka. Muat lazy HANYA bila guru benar-benar
+  // memilih mode 'buku' atau 'bank' (+ gunakan cache 60 menit localStorage untuk bank_soal).
   useEffect(() => {
-    (async () => {
-      try { const sn = await getDocs(collection(db, 'buku_digital')); setBukuList(sn.docs.map((d) => ({ id: d.id, ...d.data() }))); } catch { /* fallback offline */ }
-      try {
-        const sn = await getDocs(collection(db, 'bank_soal'));
-        const grup = {};
-        sn.docs.forEach((d) => {
-          const s = { id: d.id, ...d.data() };
-          if (s.status && s.status !== 'aktif') return;
-          const key = (s.mataPelajaran || s.mapel || 'Umum') + '||' + (s.materi || 'Umum');
-          if (!grup[key]) grup[key] = { key, mapel: s.mataPelajaran || s.mapel || 'Umum', materi: s.materi || 'Umum', items: [] };
-          grup[key].items.push(s);
-        });
-        setBankList(Object.values(grup).filter((g) => g.items.length >= 3));
-      } catch { /* fallback offline */ }
-    })();
-  }, []);
+    if (tahap === 'buku' && bukuList.length === 0) {
+      (async () => {
+        try {
+          const sn = await getDocs(collection(db, 'buku_digital'));
+          setBukuList(sn.docs.map((d) => ({ id: d.id, ...d.data() })));
+        } catch { /* fallback offline */ }
+      })();
+    }
+    if (tahap === 'bank' && bankList.length === 0) {
+      (async () => {
+        try {
+          let rows = null;
+          try {
+            const ts = Number(localStorage.getItem('gemilang_cached_bank_soal_ts') || 0);
+            if (ts > 0 && Date.now() - ts < 60 * 60 * 1000) {
+              const cached = JSON.parse(localStorage.getItem('gemilang_cached_bank_soal') || '[]');
+              if (Array.isArray(cached) && cached.length > 0) rows = cached;
+            }
+          } catch {}
+          if (!rows) {
+            const sn = await getDocs(collection(db, 'bank_soal'));
+            rows = sn.docs.map((d) => ({ id: d.id, ...d.data() }));
+            try {
+              localStorage.setItem('gemilang_cached_bank_soal', JSON.stringify(rows));
+              localStorage.setItem('gemilang_cached_bank_soal_ts', String(Date.now()));
+            } catch {}
+          }
+          const grup = {};
+          rows.forEach((s) => {
+            if (s.status && s.status !== 'aktif') return;
+            const key = (s.mataPelajaran || s.mapel || 'Umum') + '||' + (s.materi || 'Umum');
+            if (!grup[key]) grup[key] = { key, mapel: s.mataPelajaran || s.mapel || 'Umum', materi: s.materi || 'Umum', items: [] };
+            grup[key].items.push(s);
+          });
+          setBankList(Object.values(grup).filter((g) => g.items.length >= 3));
+        } catch { /* fallback offline */ }
+      })();
+    }
+  }, [tahap, bukuList.length, bankList.length]);
 
   const muatSesiAktif = async () => {
     try {

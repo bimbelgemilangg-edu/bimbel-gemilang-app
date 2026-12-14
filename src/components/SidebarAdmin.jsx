@@ -51,13 +51,12 @@ const SidebarAdmin = () => {
     const KEY_BADGE = 'gemilang:admin-badges';
     const fetchBadges = async () => {
       try {
-        // HEMAT KUOTA (Turn 27): badge di-cache 5 menit di sessionStorage.
-        // Sebelumnya query students + 2 agregasi jalan tiap 3 menit per
-        // tab admin -> ikut memicu 429 resource-exhausted paket gratis.
+        // HEMAT KUOTA: badge di-cache 30 menit di sessionStorage agar tab Admin
+        // tidak berulang kali menyapu seluruh koleksi `students` setiap beberapa menit.
         const c = sessionStorage.getItem(KEY_BADGE);
         if (c) {
           const b = JSON.parse(c);
-          if (Date.now() - (b.t || 0) < 300000) {
+          if (Date.now() - (b.t || 0) < 1800000) {
             setBadgePiutang(b.piutang || 0);
             setBadgeSiswaBaru(b.baru || 0);
             setBadgePendaftaran(b.pendaftaran || 0);
@@ -102,7 +101,7 @@ const SidebarAdmin = () => {
       } catch { /* silent */ }
     };
     fetchBadges();
-    const interval = setInterval(fetchBadges, 180000);
+    const interval = setInterval(fetchBadges, 1800000);
     return () => clearInterval(interval);
   }, []);
 

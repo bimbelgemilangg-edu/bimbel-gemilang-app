@@ -22,6 +22,7 @@ import StudentDigitalCard from '../../components/StudentDigitalCard';
 import MaskotAstronot from '../../components/MaskotAstronot';
 import { deteksiJenjangUjianAkhir } from '../../utils/jalurUjianAiConfig';
 import { deteksiTingkatSiswa } from '../../utils/tingkatSiswa';
+import { kurasAntreanHasilTryOut } from '../../utils/tryoutCadanganStore';
 import {
   BookOpen, Calendar, ClipboardList, X, Camera, User, MapPin,
   Trophy, ArrowRight, AlertCircle, Award, Bell, Download,
@@ -428,27 +429,75 @@ const StudentDashboard = () => {
           queryDaftar.push({ field: 'namaSiswa', nilai: studentName });
         }
 
+        // Kuras antrean hasil tryout cadangan bila ada (0 read/write Firestore bila kosong)
+        kurasAntreanHasilTryOut(db).catch(() => null);
+
+        // HEMAT KUOTA FIRESTORE (TryOut Akbar & harian):
+        // Cache jadwal hari ini, 60 modul terbaru (dulu 200!), dan 15 survei aktif selama
+        // 15 menit di sessionStorage agar siswa yang bolak-balik Dashboard <-> TryOut
+        // tidak memicu ratusan read ulang.
+        const KEY_DASH_CACHE = `gemilang_dash_shared_v1_${todayStr}`;
+        let cachedShared = null;
+        try {
+          const rawC = sessionStorage.getItem(KEY_DASH_CACHE);
+          if (rawC) {
+            const parsedC = JSON.parse(rawC);
+            if (Date.now() - Number(parsedC?.t || 0) < 15 * 60 * 1000) {
+              cachedShared = parsedC;
+            }
+          }
+        } catch {}
+
         const [
-          schedSnap, modulSnap, raportSnap, notifSnap, surveySnap,
-          respByUserId, respByStudentId, respByRespondentId, respByNim,
+          schedDocsRaw, modulDocsRaw, raportSnap, notifSnap, surveyDocsRaw,
           ...attSnaps
         ] = await Promise.all([
-          getDocs(query(collection(db, "jadwal_bimbel"), where("dateStr", "==", todayStr))).catch(() => ({ docs: [] })),
-          getDocs(query(collection(db, "bimbel_modul"), orderBy("updatedAt", "desc"), limit(200))).catch(() => ({ docs: [] })),
+          cachedShared
+            ? Promise.resolve(cachedShared.sched)
+            : getDocs(query(collection(db, "jadwal_bimbel"), where("dateStr", "==", todayStr)))
+                .then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() })))
+                .catch(() => []),
+          cachedShared
+            ? Promise.resolve(cachedShared.modul)
+            : getDocs(query(collection(db, "bimbel_modul"), orderBy("updatedAt", "desc"), limit(60)))
+                .then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() })))
+                .catch(() => []),
           getDocs(query(collection(db, RAPORT_COLLECTIONS.FINAL), where("studentId", "==", studentId), where("periode", "==", periode), limit(1))).catch(() => ({ docs: [] })),
-          getDocs(query(collection(db, "notifications"), where("recipientId", "==", nimVal), limit(30))).catch(() => ({ docs: [] })),
-          getDocs(query(collection(db, "surveys"), where("status", "==", "aktif"), limit(50))).catch(() => ({ docs: [] })),
-          getDocs(query(collection(db, "survey_responses"), where("userId", "==", nimVal))).catch(() => ({ docs: [] })),
-          getDocs(query(collection(db, "survey_responses"), where("studentId", "==", nimVal))).catch(() => ({ docs: [] })),
-          getDocs(query(collection(db, "survey_responses"), where("respondentId", "==", nimVal))).catch(() => ({ docs: [] })),
-          getDocs(query(collection(db, "survey_responses"), where("nim", "==", nimVal))).catch(() => ({ docs: [] })),
+          getDocs(query(collection(db, "notifications"), where("recipientId", "==", nimVal), limit(25))).catch(() => ({ docs: [] })),
+          cachedShared
+            ? Promise.resolve(cachedShared.surveys)
+            : getDocs(query(collection(db, "surveys"), where("status", "==", "aktif"), limit(15)))
+                .then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() })))
+                .catch(() => []),
           ...queryDaftar.map(q => getDocs(query(collection(db, "attendance"), where(q.field, "==", q.nilai))).catch(() => ({ docs: [] }))),
         ]);
 
+        if (!cachedShared) {
+          try {
+            sessionStorage.setItem(KEY_DASH_CACHE, JSON.stringify({
+              t: Date.now(),
+              sched: schedDocsRaw,
+              modul: modulDocsRaw,
+              surveys: surveyDocsRaw,
+            }));
+          } catch {}
+        }
+
+        // Hanya query survey_responses jika MEMANG ada survei aktif (hemat 4 query per siswa!)
+        const activeSurveys = Array.isArray(surveyDocsRaw) ? surveyDocsRaw : [];
+        let respSnaps = [];
+        if (activeSurveys.length > 0) {
+          respSnaps = await Promise.all([
+            getDocs(query(collection(db, "survey_responses"), where("userId", "==", nimVal))).catch(() => ({ docs: [] })),
+            getDocs(query(collection(db, "survey_responses"), where("studentId", "==", nimVal))).catch(() => ({ docs: [] })),
+            getDocs(query(collection(db, "survey_responses"), where("respondentId", "==", nimVal))).catch(() => ({ docs: [] })),
+            getDocs(query(collection(db, "survey_responses"), where("nim", "==", nimVal))).catch(() => ({ docs: [] })),
+          ]);
+        }
+
         const attList = gabungkanDokUnik(attSnaps.map(s => s.docs));
 
-        const fetchedSchedules = schedSnap.docs
-          .map(d => ({ id: d.id, ...d.data() }))
+        const fetchedSchedules = (Array.isArray(schedDocsRaw) ? schedDocsRaw : [])
           .filter(sch => {
             const matchSiswa = (arr) => Array.isArray(arr) && arr.some(s => 
               s === studentId || s?.id === studentId || s?.studentId === studentId ||
@@ -532,7 +581,8 @@ const StudentDashboard = () => {
         });
         setTodayAttendanceMap(attHariIni);
 
-        const rawModulsData = modulSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+        const rawModulsData = Array.isArray(modulDocsRaw) ? modulDocsRaw : [];
+        const rawModulById = new Map(rawModulsData.map((m) => [m.id, m]));
         const embeddedQuizIds = new Set();
         rawModulsData.forEach(m => {
           (m.blocks || []).forEach(b => {
@@ -549,7 +599,7 @@ const StudentDashboard = () => {
           return { ...modul, __isUpcoming: isUpcoming };
         });
 
-        // Kuis model baru (blok 'quiz' + quizId) -- ambil deadline-nya
+        // Kuis model baru (blok 'quiz' + quizId) -- cek di rawModulById dulu sebelum getDoc ke Firestore!
         const quizIdsToCheck = new Set();
         accessibleModuls.forEach(m => {
           (m.blocks || []).forEach(b => {
@@ -557,9 +607,21 @@ const StudentDashboard = () => {
           });
         });
         const quizDeadlineMap = {};
-        if (quizIdsToCheck.size > 0) {
+        const quizIdsPerluFetch = [];
+        quizIdsToCheck.forEach((qid) => {
+          const lokal = rawModulById.get(qid);
+          if (lokal) {
+            quizDeadlineMap[qid] = {
+              useSchedule: lokal.useSchedule || false,
+              quizCloseDate: lokal.quizCloseDate || null,
+            };
+          } else {
+            quizIdsPerluFetch.push(qid);
+          }
+        });
+        if (quizIdsPerluFetch.length > 0) {
           const quizSnaps = await Promise.all(
-            Array.from(quizIdsToCheck).map(id => getDoc(doc(db, "bimbel_modul", id)).catch(() => null))
+            quizIdsPerluFetch.slice(0, 15).map(id => getDoc(doc(db, "bimbel_modul", id)).catch(() => null))
           );
           quizSnaps.forEach(snap => {
             if (snap?.exists()) {
@@ -650,10 +712,9 @@ const StudentDashboard = () => {
           .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
         setNotifications(notifList);
 
-        const activeSurveys = surveySnap.docs.map(d => ({ id: d.id, ...d.data() }));
         const respondedIds = new Set(
-          [respByUserId, respByStudentId, respByRespondentId, respByNim]
-            .flatMap(snap => snap.docs)
+          respSnaps
+            .flatMap(snap => snap.docs || [])
             .map(d => d.data().surveyId)
         );
         const relevantSurveys = activeSurveys.filter(sv => {
