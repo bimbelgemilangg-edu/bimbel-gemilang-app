@@ -6,6 +6,7 @@ import { db } from '../../firebase';
 import { keteranganAbsensi, kunciDokumenAbsensi } from '../../utils/identitasAbsensi';
 import { identitasPencariJadwal, jadwalMilikGuru } from '../../utils/identitasJadwal';
 import { tanggalLokalStr } from '../../utils/waktuLokal';
+import { simpanAbsensiCadangan } from '../../utils/absensiCadanganStore';
 import { 
   daftarBabSilabus,
   deteksiMapelJadwal,
@@ -244,17 +245,14 @@ const TeacherAttendance = () => {
   const handleSaveAttendance = async () => {
     if (!selectedSchedule) return;
     setSaving(true);
-    try {
-      const dateStr = getDateStr(selectedDate);
-      const teacherId = guru?.guruId || guru?.id;
-
-      const toSave = attendanceList.filter(s => s.status !== 'Belum');
-
-      await Promise.all(toSave.map(s => {
-        const studentDocId = s.id || s.studentId;
-
-        const absenId = kunciDokumenAbsensi(studentDocId, dateStr, selectedSchedule.id);
-        return setDoc(doc(db, "attendance", absenId), {
+    const dateStr = getDateStr(selectedDate);
+    const teacherId = guru?.guruId || guru?.id;
+    const toSave = attendanceList.filter(s => s.status !== 'Belum');
+    const attendanceDocs = toSave.map(s => {
+      const studentDocId = s.id || s.studentId;
+      return {
+        id: kunciDokumenAbsensi(studentDocId, dateStr, selectedSchedule.id),
+        data: {
           studentId: studentDocId,
           studentDocId: s.id || studentDocId,
           nim: s.studentId || studentDocId,
@@ -267,7 +265,6 @@ const TeacherAttendance = () => {
           teacherName: guru?.nama || '',
           date: dateStr,
           tanggal: dateStr,
-          timestamp: serverTimestamp(),
           status: s.status,
           keterangan: keteranganAbsensi(s.note, s.status),
           mapel: selectedSchedule.title || selectedSchedule.mapelName || 'Umum',
@@ -279,8 +276,14 @@ const TeacherAttendance = () => {
           subBab: selectedSubBab || null,
           tingkatPemahaman: s.status === 'Hadir' ? (s.tingkatPemahaman || 'mandiri') : null,
           catatanHarian: s.note || '',
-        }, { merge: true });
-      }));
+        },
+      };
+    });
+
+    try {
+      await Promise.all(attendanceDocs.map(a =>
+        setDoc(doc(db, "attendance", a.id), { ...a.data, timestamp: serverTimestamp() }, { merge: true })
+      ));
       // 🔥 2026-10-26 (keputusan owner): absensi Izin/Sakit yang disimpan
       // tentor OTOMATIS membukakan akses susulan try out tertutup lewat
       // tryout_izin_ulang; admin melihat keterangan & sumber yang sama.
@@ -291,7 +294,7 @@ const TeacherAttendance = () => {
           const dibukakan = await terapkanIzinAbsensiOtomatis({
             siswa: { ...x, studentId: x.studentId || x.id },
             status: x.status,
-            tanggalStr: getDateStr(selectedDate),
+            tanggalStr: dateStr,
             keterangan: keteranganAbsensi(x.note, x.status),
             diberikanOleh: `tentor: ${guru?.nama || guru?.id || ''}`,
           });
@@ -307,8 +310,22 @@ const TeacherAttendance = () => {
       alert("✅ Absensi berhasil disimpan!" + (ringkasan.length ? `\n\n🔓 Akses susulan otomatis (izin/sakit) dibukakan untuk:\n- ${ringkasan.join('\n- ')}\nBerlaku 7 hari. Admin melihat sumber izin ini di Hasil & Ranking Try Out.` : ""));
       setShowModal(false);
     } catch (e) {
-      console.error("Error saving attendance:", e);
-      alert("❌ Gagal menyimpan absensi: " + e.message);
+      console.warn("Simpan absensi Firestore gagal, simpan ke server cadangan Supabase:", e?.message);
+      const resCad = await simpanAbsensiCadangan({
+        syncId: `att_${selectedSchedule.id}_${dateStr}`,
+        tanggal: dateStr,
+        scheduleId: selectedSchedule.id,
+        attendanceDocs,
+        teacherLog: null,
+        jadwalPatch: null,
+        sumber: 'teacher_attendance',
+      });
+      if (resCad.okSupabase) {
+        alert("✅ Absensi Tersimpan Aman di Server Cadangan (Supabase)!\n\nKuota Firebase harian sedang penuh, sehingga data absensi diamankan ke cloud cadangan dan otomatis disinkronkan ke rekap utama begitu kuota pulih.");
+        setShowModal(false);
+      } else {
+        alert("❌ Gagal menyimpan absensi: " + e.message);
+      }
     }
     setSaving(false);
   };

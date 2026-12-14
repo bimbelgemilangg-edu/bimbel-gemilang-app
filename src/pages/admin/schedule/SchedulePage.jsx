@@ -20,6 +20,7 @@ import autoTable from "jspdf-autotable";
 import { normalisasiKodeMapel, namaMapelLengkap, isJadwalJenjangSD } from '../../../utils/silabusKurikulumMerdeka';
 import ModalSiapkanLatihanSesi from '../../../components/guru/ModalSiapkanLatihanSesi';
 import { isOwnerSession } from '../../../utils/roleAkses';
+import { simpanKodeHarianCadangan } from '../../../utils/absensiCadanganStore';
 
 // Modular Sub-Components
 import GemilangExcelTimetableView from './GemilangExcelTimetableView';
@@ -686,25 +687,31 @@ const SchedulePage = () => {
     }
   };
 
-  // Update Kode Absen Harian
+  // Update Kode Absen Harian (Dual-Cloud: Firestore + Supabase cadangan agar guru tetap bisa absen saat Firestore 429)
   const handleUpdateCode = async () => {
     if (!tempCode || tempCode.length !== 4) {
       showAlert("❌ Kode absen harus 4 karakter!");
       return;
     }
+    const todayStr = getSmartDateString(selectedDate);
+    const codeDocId = 'daily_code_' + todayStr;
+    let okFs = false;
     try {
-      const todayStr = getSmartDateString(selectedDate);
-      const codeDocId = 'daily_code_' + todayStr;
       await setDoc(doc(db, "settings", codeDocId), {
         code: tempCode,
         date: todayStr,
         updatedAt: serverTimestamp()
       });
+      okFs = true;
+    } catch (err) {
+      console.warn('Update daily_code Firestore gagal (coba cadangan Supabase):', err);
+    }
+    const resSb = await simpanKodeHarianCadangan(todayStr, tempCode);
+    if (okFs || resSb.ok) {
       setDailyCode(tempCode);
       setIsEditingCode(false);
-      showAlert("✅ Kode absen berhasil diupdate!");
-    } catch (err) {
-      console.error(err);
+      showAlert(okFs ? "✅ Kode absen berhasil diupdate!" : "✅ Kode absen disimpan di server cadangan Supabase (kuota Firebase penuh) — guru tetap bisa absen!");
+    } else {
       showAlert("❌ Gagal update kode!");
     }
   };

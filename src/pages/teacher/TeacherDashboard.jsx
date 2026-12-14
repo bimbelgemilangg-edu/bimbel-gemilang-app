@@ -41,6 +41,11 @@ import {
 import { kebijakanGagalMuat } from '../../utils/keputusanMuat';
 import { hapusSesiGuru } from '../../utils/sesiLoginGuru';
 import { bacaLogMengajar, BATAS_LOG_DASBOR } from '../../services/logMengajarService';
+import {
+  bacaKodeHarianCadangan,
+  simpanCacheJadwalSesi,
+  kurasAntreanAbsensiCadangan,
+} from '../../utils/absensiCadanganStore';
 
 // ============================================================
 // KONSTANTA & FUNGSI MURNI (di luar komponen: tidak ikut render ulang)
@@ -422,29 +427,51 @@ const TeacherDashboard = () => {
     }
   }, [navigate, catatGagal, hapusGagal]);
 
-  // ── Kode absensi harian: SATU dokumen, dibaca ulang tanpa memuat dasbor ──
-  // Keputusan owner D2 (opsi c): kode tetap dibuat admin, tetapi dasbor wajib
-  // JUJUR soal keadaannya dan menyediakan "Coba lagi" yang murah (1 dokumen).
+  // ── Kode absensi harian: Firestore -> fallback Supabase Storage (tahan kuota 429) ──
   const bacaKodeHarian = useCallback(async (tanggalStr, { senyap = false } = {}) => {
     if (!tanggalStr) return;
     if (!senyap) setMemuatKode(true);
     try {
       const snap = await getDoc(doc(db, 'settings', `daily_code_${tanggalStr}`));
       const kode = snap.exists() ? (snap.data().code || '') : '';
-      setKodeAbsen({ status: statusKodeHarian({ adaDokumen: snap.exists(), kode }), kode });
-      setPesanKode('');
-      hapusGagal('kode');
+      if (kode) {
+        setKodeAbsen({ status: statusKodeHarian({ adaDokumen: true, kode }), kode });
+        setPesanKode('');
+        hapusGagal('kode');
+        return;
+      }
+      // Jika dokumen kosong/belum ada di Firestore, cek juga cermin Supabase
+      const kodeSb = await bacaKodeHarianCadangan(tanggalStr);
+      if (kodeSb) {
+        setKodeAbsen({ status: STATUS_KODE.SIAP, kode: kodeSb });
+        setPesanKode('');
+        hapusGagal('kode');
+      } else {
+        setKodeAbsen({ status: statusKodeHarian({ adaDokumen: snap.exists(), kode }), kode });
+        setPesanKode('');
+        hapusGagal('kode');
+      }
     } catch (e) {
-      console.error('Gagal membaca kode absensi harian:', e);
-      setKodeAbsen({ status: STATUS_KODE.GAGAL_BACA, kode: '' });
-      catatGagal('kode', e, false);
+      console.error('Gagal membaca kode absensi harian dari Firestore, cek Supabase:', e);
+      const kodeSb = await bacaKodeHarianCadangan(tanggalStr);
+      if (kodeSb) {
+        setKodeAbsen({ status: STATUS_KODE.SIAP, kode: kodeSb });
+        setPesanKode('');
+        hapusGagal('kode');
+      } else {
+        setKodeAbsen({ status: STATUS_KODE.GAGAL_BACA, kode: '' });
+        catatGagal('kode', e, false);
+      }
     } finally {
       if (!senyap) setMemuatKode(false);
     }
   }, [catatGagal, hapusGagal]);
 
   useEffect(() => {
-    queueMicrotask(() => { bacaKodeHarian(hariIniStr, { senyap: true }); });
+    queueMicrotask(() => {
+      bacaKodeHarian(hariIniStr, { senyap: true });
+      kurasAntreanAbsensiCadangan(db).catch(() => null);
+    });
   }, [hariIniStr, bacaKodeHarian]);
 
   const fetchData = useCallback(async (teacher) => {
@@ -696,6 +723,29 @@ const TeacherDashboard = () => {
       return;
     }
 
+    const modeDaruratKuota = kodeAbsen.status === STATUS_KODE.GAGAL_BACA;
+    if (modeDaruratKuota) {
+      const ketik = String(inputToken || '').trim().toUpperCase();
+      if (ketik.length < 4) {
+        setPesanKode('Masukkan kode absensi harian (4 karakter) dari Admin untuk lanjut dalam Mode Cadangan.');
+        return;
+      }
+      setPesanKode('');
+      simpanCacheJadwalSesi({ ...pendingSchedule, kodeInputDarurat: ketik, modeCadangan: true });
+      try {
+        await updateDoc(doc(db, "jadwal_bimbel", pendingSchedule.id), {
+          status: 'ongoing',
+          startedAt: serverTimestamp()
+        });
+      } catch (err) {
+        console.warn('Firestore sedang penuh kuota, lanjut masuk kelas lewat mode cadangan:', err?.message);
+      }
+      setShowStartModal(false);
+      setInputToken("");
+      navigate('/guru/class-session/' + pendingSchedule.id);
+      return;
+    }
+
     // Keputusan owner D2 (opsi c): verifikasi lewat SATU fungsi teruji yang
     // membedakan "kode salah ketik" dari "kode belum dibuat admin" dan dari
     // "gagal dibaca karena kuota". Dulu ketiganya dituduhkan sebagai
@@ -713,20 +763,19 @@ const TeacherDashboard = () => {
       return;
     }
     setPesanKode("");
+    simpanCacheJadwalSesi(pendingSchedule);
 
     try {
       await updateDoc(doc(db, "jadwal_bimbel", pendingSchedule.id), {
         status: 'ongoing',
         startedAt: serverTimestamp()
       });
-      
-      setShowStartModal(false);
-      setInputToken("");
-      navigate('/guru/class-session/' + pendingSchedule.id);
     } catch (error) {
-      console.error("Gagal memulai kelas:", error);
-      alert("❌ Terjadi kesalahan sistem saat membuka kelas: " + error.message);
+      console.warn("Update status ongoing Firestore gagal (lanjut mode cadangan):", error?.message);
     }
+    setShowStartModal(false);
+    setInputToken("");
+    navigate('/guru/class-session/' + pendingSchedule.id);
   };
 
   const handleLogout = () => {
@@ -1406,6 +1455,7 @@ const TeacherDashboard = () => {
                       <button 
                         onClick={() => {
                           if (isOngoing) {
+                            simpanCacheJadwalSesi(item);
                             navigate('/guru/class-session/' + item.id);
                           } else {
                             handleStartClass(item);
@@ -1690,12 +1740,12 @@ const TeacherDashboard = () => {
               onChange={e => { setInputToken(e.target.value.toUpperCase()); setPesanKode(''); }}
               style={{
                 ...styles.modalCodeInput,
-                opacity: keteranganKode.bolehVerifikasi ? 1 : 0.6,
+                opacity: (keteranganKode.bolehVerifikasi || kodeAbsen.status === STATUS_KODE.GAGAL_BACA) ? 1 : 0.6,
               }}
               placeholder="KODE ABSEN"
               maxLength={6}
               autoFocus
-              disabled={!keteranganKode.bolehVerifikasi || memuatKode}
+              disabled={(!keteranganKode.bolehVerifikasi && kodeAbsen.status !== STATUS_KODE.GAGAL_BACA) || memuatKode}
               aria-label="Kode absensi harian"
               aria-describedby="ket-kode-harian"
             />
@@ -1705,7 +1755,9 @@ const TeacherDashboard = () => {
                 ? 'Memeriksa kode hari ini…'
                 : kodeAbsen.status === STATUS_KODE.SIAP
                   ? 'Kode berlaku hari ini'
-                  : 'Kode dibuat oleh admin untuk tanggal ini'}
+                  : kodeAbsen.status === STATUS_KODE.GAGAL_BACA
+                    ? 'Server utama sibuk — masukkan kode dari Admin lalu klik Lanjut Mode Cadangan'
+                    : 'Kode dibuat oleh admin untuk tanggal ini'}
             </div>
 
             {pesanKode && (
@@ -1729,14 +1781,14 @@ const TeacherDashboard = () => {
               <button
                 type="button"
                 onClick={handleVerifyTokenAndStart}
-                disabled={!keteranganKode.bolehVerifikasi}
+                disabled={!keteranganKode.bolehVerifikasi && kodeAbsen.status !== STATUS_KODE.GAGAL_BACA}
                 style={{
                   ...styles.modalCodeSubmit,
-                  opacity: keteranganKode.bolehVerifikasi ? 1 : 0.55,
-                  cursor: keteranganKode.bolehVerifikasi ? 'pointer' : 'not-allowed',
+                  opacity: (keteranganKode.bolehVerifikasi || kodeAbsen.status === STATUS_KODE.GAGAL_BACA) ? 1 : 0.55,
+                  cursor: (keteranganKode.bolehVerifikasi || kodeAbsen.status === STATUS_KODE.GAGAL_BACA) ? 'pointer' : 'not-allowed',
                 }}
               >
-                <Zap size={14} /> VERIFIKASI
+                <Zap size={14} /> {kodeAbsen.status === STATUS_KODE.GAGAL_BACA ? 'LANJUT MODE CADANGAN' : 'VERIFIKASI'}
               </button>
             </div>
           </div>

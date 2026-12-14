@@ -29,6 +29,11 @@ import {
 } from '../../utils/silabusKurikulumMerdeka';
 import ModalSiapkanLatihanSesi from '../../components/guru/ModalSiapkanLatihanSesi';
 import { TARIF_STANDAR_GEMILANG, hitungHonorSesiMengajar } from '../../utils/tarifHonorGuru';
+import {
+  bacaCacheJadwalSesi,
+  simpanCacheJadwalSesi,
+  simpanAbsensiCadangan,
+} from '../../utils/absensiCadanganStore';
 
 const ClassSession = () => {
   const { id } = useParams();
@@ -174,9 +179,20 @@ const ClassSession = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const ds = await getDoc(doc(db, 'jadwal_bimbel', id));
-        if (!ds.exists()) { alert('⚠️ Jadwal tidak ditemukan!'); navigate('/guru/dashboard'); return; }
-        const data = { id: ds.id, ...ds.data() };
+        let data = null;
+        try {
+          const ds = await getDoc(doc(db, 'jadwal_bimbel', id));
+          if (ds.exists()) {
+            data = { id: ds.id, ...ds.data() };
+            simpanCacheJadwalSesi(data);
+          }
+        } catch (errJadwal) {
+          console.warn('Gagal baca jadwal Firestore, gunakan cache sesi:', errJadwal?.message);
+        }
+        if (!data) {
+          data = bacaCacheJadwalSesi(id);
+        }
+        if (!data) { alert('⚠️ Jadwal tidak ditemukan!'); navigate('/guru/dashboard'); return; }
         setSchedule(data);
         setMateriAktual(data.title || '');
         if (data.modeBelajar === 'Online' || data.tipeKelas === 'online') {
@@ -185,23 +201,24 @@ const ClassSession = () => {
         const stored = localStorage.getItem('teacherData');
         if (!stored) { alert('⚠️ Data guru tidak ditemukan!'); navigate('/guru/dashboard'); return; }
         setTeacher(JSON.parse(stored));
-        const sr = await getDoc(doc(db, 'settings', 'global_config'));
-        if (sr.exists() && sr.data().salaryRules) {
-          const rules = sr.data().salaryRules;
-          setSalaryRules(Array.isArray(rules.rates) ? { rates: rules.rates } : { rates: [
-            { id: 'sd', label: 'SD', pricePerHour: rules.honorSD ?? 25000 },
-            { id: 'kelas6sd', label: 'Kelas 6 SD', pricePerHour: 27000 },
-            { id: 'smp', label: 'SMP', pricePerHour: rules.honorSMP ?? 30000 },
-            { id: 'sma', label: 'SMA', pricePerHour: rules.honorSMA ?? 30000 },
-            { id: 'tka', label: 'TKA', pricePerHour: 25000 },
-            { id: 'tsp', label: 'TSP', pricePerHour: 20000 },
-          ] });
-        } else {
+        try {
+          const sr = await getDoc(doc(db, 'settings', 'global_config'));
+          if (sr.exists() && sr.data().salaryRules) {
+            const rules = sr.data().salaryRules;
+            setSalaryRules(Array.isArray(rules.rates) ? { rates: rules.rates } : { rates: [
+              { id: 'sd', label: 'SD', pricePerHour: rules.honorSD ?? 25000 },
+              { id: 'kelas6sd', label: 'Kelas 6 SD', pricePerHour: 27000 },
+              { id: 'smp', label: 'SMP', pricePerHour: rules.honorSMP ?? 30000 },
+              { id: 'sma', label: 'SMA', pricePerHour: rules.honorSMA ?? 30000 },
+              { id: 'tka', label: 'TKA', pricePerHour: 25000 },
+              { id: 'tsp', label: 'TSP', pricePerHour: 20000 },
+            ] });
+          } else {
+            setSalaryRules({ rates: TARIF_STANDAR_GEMILANG });
+          }
+        } catch {
           setSalaryRules({ rates: TARIF_STANDAR_GEMILANG });
         }
-        // settings/google_forms tidak dibaca lagi (fitur dihapus). Bonus:
-        // satu read Firestore hilang tiap kali guru membuka halaman kelas --
-        // relevan karena kuota read free-tier sempat jebol (v1.5.9).
         setLoading(false);
       } catch { alert('❌ Gagal memuat data kelas'); navigate('/guru/dashboard'); }
     };
@@ -213,13 +230,6 @@ const ClassSession = () => {
     const today = tanggalLokalStr(); // tanggal LOKAL, bukan UTC (A5/v1.6.4)
     const q = query(collection(db, 'attendance'), where('date', '==', today), where('scheduleId', '==', schedule.id));
     const un = onSnapshot(q, (snap) => {
-      // Bentuk FUNGSIONAL (prev => ...), bukan menutup nilai `attendanceMap`
-      // dari render saat efek berlangganan. Closure lama itu BASI: snapshot
-      // yang datang sesudah tentor menandai absen manual membangun ulang peta
-      // dari salinan lama, sehingga tanda manual sempat lenyap dari layar.
-      // Padahal `attendanceMap` inilah yang memutuskan Alpha vs Hadir dan
-      // menghitung `siswaHadir` untuk honor guru -- jadi ini urusan uang,
-      // bukan sekadar kedipan UI. Sekaligus menuntaskan warning exhaustive-deps.
       setAttendanceMap((prev) => {
         const m = { ...prev };
         snap.docs.forEach((d) => {
@@ -228,6 +238,8 @@ const ClassSession = () => {
         });
         return m;
       });
+    }, (err) => {
+      console.warn('Listener absensi sementara tidak aktif (mode cadangan tetap berjalan):', err?.message);
     });
     return () => un();
   }, [schedule]);
@@ -328,11 +340,18 @@ const ClassSession = () => {
     }
     if (!window.confirm('Yakin akhiri kelas? Siswa berstatus Belum akan dicatat Alpha.')) return;
     setLoading(true);
-    try {
-      const today = tanggalLokalStr(); // tanggal LOKAL, bukan UTC (A5/v1.6.4)
-      await Promise.all((schedule.students || []).map(async (s) => {
-        const present = (attendanceMap[s.id] || 'Alpha') === 'Hadir';
-        return setDoc(doc(db, 'attendance', kunciDokumenAbsensi(s.id, today, schedule.id)), {
+    const today = tanggalLokalStr(); // tanggal LOKAL, bukan UTC (A5/v1.6.4)
+    const honor = hitungHonor();
+    const hadirList = (schedule.students || []).filter((s) => attendanceMap[s.id] === 'Hadir');
+    const [sh, sm] = schedule.start.split(':');
+    const diff = (new Date(0, 0, 0, eh, em) - new Date(0, 0, 0, sh, sm)) / 36e5;
+    const kelasNama = [...new Set(hadirList.map((s) => s.kelas || s.kelasSekolah).filter(Boolean))].join(', ') || (schedule.title || 'Umum');
+
+    const attendanceDocs = (schedule.students || []).map((s) => {
+      const present = (attendanceMap[s.id] || 'Alpha') === 'Hadir';
+      return {
+        id: kunciDokumenAbsensi(s.id, today, schedule.id),
+        data: {
           studentId: s.id,
           studentDocId: s.id,
           nim: s.studentId || s.id,
@@ -342,7 +361,7 @@ const ClassSession = () => {
           program: s.program || schedule.program || 'Reguler',
           kelasSekolah: s.kelas || s.kelasSekolah || '-',
           teacherId: teacher.id, teacherName: teacher.nama,
-          date: today, tanggal: today, timestamp: serverTimestamp(),
+          date: today, tanggal: today,
           status: STATUS_ABSENSI.includes(attendanceMap[s.id]) ? attendanceMap[s.id] : 'Alpha',
           keterangan: (STATUS_ABSENSI.includes(attendanceMap[s.id]) && attendanceMap[s.id] !== 'Hadir') ? keteranganAbsensi('', attendanceMap[s.id]) : (present ? 'Sesi Selesai' : 'Siswa tidak hadir (Otomatis Alpha)'),
           mapel: schedule.title || 'Umum', scheduleId: schedule.id || '', planet: schedule.planet || 'Ruang Umum',
@@ -360,59 +379,81 @@ const ClassSession = () => {
           englishVocab: isEnglishCourse ? englishVocab : null,
           statusKetuntasanMateri: statusKetuntasan,
           tingkatPemahaman: tingkatPemahaman,
-        }, { merge: true });
-      }));
-      const honor = hitungHonor();
-      const hadirList = (schedule.students || []).filter((s) => attendanceMap[s.id] === 'Hadir');
-      const [sh, sm] = schedule.start.split(':');
-      const diff = (new Date(0, 0, 0, eh, em) - new Date(0, 0, 0, sh, sm)) / 36e5;
-      const kelasNama = [...new Set(hadirList.map((s) => s.kelas || s.kelasSekolah).filter(Boolean))].join(', ') || (schedule.title || 'Umum');
-      await addDoc(collection(db, 'teacher_logs'), {
-        teacherId: teacher.id, namaGuru: teacher.nama, tanggal: today, waktu: new Date().toLocaleTimeString(),
-        jadwalId: schedule.id, program: schedule.program, level: schedule.level || 'SD',
-        kegiatan: 'Mengajar', detail: honor.detailTxt, siswaHadir: hadirList.length, durasiJam: diff,
-        siswaTotal: (schedule.students || []).length,
-        nominal: honor.nominal, status: honor.statusGaji, createdAt: serverTimestamp(),
-        tipeKelas, kelasNama,
-        daftarSiswaHadir: hadirList.map((s) => ({ id: s.id, nama: s.nama, kelas: s.kelas || s.kelasSekolah || '-' })),
-        fotoAbsensiUrl: absensiUploadedUrl, materiFileUrl: materiFileUploadedUrl || null,
-        materiHariIni: materiSimpan,
-        babId: (isEnglishCourse || isJenjangSD) ? null : (selectedBabId || null),
-        babJudul: (isEnglishCourse || isJenjangSD) ? null : (babTerpilihObj?.judul || null),
-        subBab: (isEnglishCourse || isJenjangSD) ? null : (selectedSubBab || null),
-        isEnglishCourse: !!isEnglishCourse,
-        isJenjangSD: !!isJenjangSD,
-        sdMapel: isJenjangSD ? sdMapelPilihan : null,
-        sdTopik: isJenjangSD ? sdTopikMateri : null,
-        sdCatatan: isJenjangSD ? sdCatatan : null,
-        englishFocus: isEnglishCourse ? englishFocus : null,
-        englishTopic: isEnglishCourse ? englishTopic : null,
-        englishVocab: isEnglishCourse ? englishVocab : null,
-        statusKetuntasanMateri: statusKetuntasan,
-        tingkatPemahaman: tingkatPemahaman,
-      });
-      await updateDoc(doc(db, 'jadwal_bimbel', schedule.id), {
-        status: 'completed',
-        completedAt: serverTimestamp(),
-        completedEarly: !isPast,
-        materiTerakhir: materiSimpan,
-        babId: (isEnglishCourse || isJenjangSD) ? null : (selectedBabId || null),
-        babJudul: (isEnglishCourse || isJenjangSD) ? null : (babTerpilihObj?.judul || null),
-        subBab: (isEnglishCourse || isJenjangSD) ? null : (selectedSubBab || null),
-        isEnglishCourse: !!isEnglishCourse,
-        isJenjangSD: !!isJenjangSD,
-        sdMapel: isJenjangSD ? sdMapelPilihan : null,
-        sdTopik: isJenjangSD ? sdTopikMateri : null,
-        sdCatatan: isJenjangSD ? sdCatatan : null,
-        englishFocus: isEnglishCourse ? englishFocus : null,
-        englishTopic: isEnglishCourse ? englishTopic : null,
-        englishVocab: isEnglishCourse ? englishVocab : null,
-        statusKetuntasanMateri: statusKetuntasan,
-        tingkatPemahaman: tingkatPemahaman,
-      });
+        },
+      };
+    });
+
+    const teacherLogPlain = {
+      teacherId: teacher.id, namaGuru: teacher.nama, tanggal: today, waktu: new Date().toLocaleTimeString(),
+      jadwalId: schedule.id, program: schedule.program, level: schedule.level || 'SD',
+      kegiatan: 'Mengajar', detail: honor.detailTxt, siswaHadir: hadirList.length, durasiJam: diff,
+      siswaTotal: (schedule.students || []).length,
+      nominal: honor.nominal, status: honor.statusGaji,
+      tipeKelas, kelasNama,
+      daftarSiswaHadir: hadirList.map((s) => ({ id: s.id, nama: s.nama, kelas: s.kelas || s.kelasSekolah || '-' })),
+      fotoAbsensiUrl: absensiUploadedUrl, materiFileUrl: materiFileUploadedUrl || null,
+      materiHariIni: materiSimpan,
+      babId: (isEnglishCourse || isJenjangSD) ? null : (selectedBabId || null),
+      babJudul: (isEnglishCourse || isJenjangSD) ? null : (babTerpilihObj?.judul || null),
+      subBab: (isEnglishCourse || isJenjangSD) ? null : (selectedSubBab || null),
+      isEnglishCourse: !!isEnglishCourse,
+      isJenjangSD: !!isJenjangSD,
+      sdMapel: isJenjangSD ? sdMapelPilihan : null,
+      sdTopik: isJenjangSD ? sdTopikMateri : null,
+      sdCatatan: isJenjangSD ? sdCatatan : null,
+      englishFocus: isEnglishCourse ? englishFocus : null,
+      englishTopic: isEnglishCourse ? englishTopic : null,
+      englishVocab: isEnglishCourse ? englishVocab : null,
+      statusKetuntasanMateri: statusKetuntasan,
+      tingkatPemahaman: tingkatPemahaman,
+      ...(schedule.kodeInputDarurat ? { kodeInputDarurat: schedule.kodeInputDarurat } : {}),
+    };
+
+    const jadwalPatchPlain = {
+      status: 'completed',
+      completedEarly: !isPast,
+      materiTerakhir: materiSimpan,
+      babId: (isEnglishCourse || isJenjangSD) ? null : (selectedBabId || null),
+      babJudul: (isEnglishCourse || isJenjangSD) ? null : (babTerpilihObj?.judul || null),
+      subBab: (isEnglishCourse || isJenjangSD) ? null : (selectedSubBab || null),
+      isEnglishCourse: !!isEnglishCourse,
+      isJenjangSD: !!isJenjangSD,
+      sdMapel: isJenjangSD ? sdMapelPilihan : null,
+      sdTopik: isJenjangSD ? sdTopikMateri : null,
+      sdCatatan: isJenjangSD ? sdCatatan : null,
+      englishFocus: isEnglishCourse ? englishFocus : null,
+      englishTopic: isEnglishCourse ? englishTopic : null,
+      englishVocab: isEnglishCourse ? englishVocab : null,
+      statusKetuntasanMateri: statusKetuntasan,
+      tingkatPemahaman: tingkatPemahaman,
+    };
+
+    try {
+      await Promise.all(attendanceDocs.map((a) =>
+        setDoc(doc(db, 'attendance', a.id), { ...a.data, timestamp: serverTimestamp() }, { merge: true })
+      ));
+      await addDoc(collection(db, 'teacher_logs'), { ...teacherLogPlain, createdAt: serverTimestamp() });
+      await updateDoc(doc(db, 'jadwal_bimbel', schedule.id), { ...jadwalPatchPlain, completedAt: serverTimestamp() });
       alert('✅ Kelas Berhasil Disimpan!\n\n📚 Materi: ' + materiSimpan + '\n👥 Kehadiran: ' + hadirList.length + '/' + (schedule.students || []).length);
       navigate('/guru/dashboard');
-    } catch (e) { alert('Gagal menyimpan sesi: ' + e.message); }
+    } catch (e) {
+      console.warn('Simpan sesi ke Firestore gagal, simpan ke server cadangan Supabase:', e?.message);
+      const resCad = await simpanAbsensiCadangan({
+        syncId: `sesi_${schedule.id}_${today}`,
+        tanggal: today,
+        scheduleId: schedule.id,
+        attendanceDocs,
+        teacherLog: teacherLogPlain,
+        jadwalPatch: jadwalPatchPlain,
+        sumber: 'class_session',
+      });
+      if (resCad.okSupabase) {
+        alert('✅ Absensi & Foto Kehadiran Tersimpan Aman (Server Cadangan Supabase)!\n\n📚 Materi: ' + materiSimpan + '\n👥 Kehadiran: ' + hadirList.length + '/' + (schedule.students || []).length + '\n\nData & honor otomatis masuk ke rekap utama begitu kuota Firebase kembali normal.');
+        navigate('/guru/dashboard');
+      } else {
+        alert('⚠️ Koneksi server terganggu (' + e.message + '), namun catatan absensi sudah diamankan di antrean perangkat ini dan akan terkirim otomatis saat sinyal/server normal.');
+      }
+    }
     finally { setLoading(false); }
   };
 
