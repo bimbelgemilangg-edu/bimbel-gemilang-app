@@ -9,11 +9,20 @@
 import { normalisasiMapelKuis, waktuMs } from './raportOtomatis.js';
 import { predikatDariAngka } from './laporanBelajar.js';
 
+export const TARGET_NILAI_RAPOR = 3;
+
 function normStr(v) {
   return String(v || '').trim().toLowerCase();
 }
 
 export function cocokMapelAktif(dokObj = {}, kodeMapelAktif = '', namaMapelAktif = '') {
+  const nTarget = normStr(namaMapelAktif);
+  const judulDok = normStr(dokObj.modulTitle || dokObj.judul || dokObj.topik || '');
+  // Cegah kuis English Course ("EC LV ...") ikut nyasar ke mapel non-Inggris
+  if (!nTarget.includes('inggris') && !nTarget.includes('english') && /\bec\s*lv\b|english\s*course/.test(judulDok)) {
+    return false;
+  }
+
   const kodeTarget = normalisasiMapelKuis({ kodeMapel: kodeMapelAktif, subject: namaMapelAktif });
   const kodeDok = normalisasiMapelKuis({
     kodeMapel: dokObj.kodeMapel || dokObj.subtesKode || '',
@@ -21,10 +30,51 @@ export function cocokMapelAktif(dokObj = {}, kodeMapelAktif = '', namaMapelAktif
   });
   if (kodeTarget && kodeTarget !== 'umum' && kodeDok === kodeTarget) return true;
 
-  const nTarget = normStr(namaMapelAktif);
   const nDok = normStr(dokObj.subject || dokObj.mapel || dokObj.subtes || dokObj.title || '');
   if (nTarget && nDok && (nDok.includes(nTarget) || nTarget.includes(nDok))) return true;
   return false;
+}
+
+/**
+ * Memilih maksimal 3 nilai rekomendasi otomatis untuk standar Rapor Digital Gemilang:
+ * - mode 'terbaik' (default): prioritaskan nilai input subjektif tentor + skor tertinggi/terbaru.
+ * - mode 'terbaru': 3 nilai paling baru secara kronologis.
+ */
+export function pilihRekomendasiTigaNilai(aktivitas = [], mode = 'terbaik') {
+  const valid = (aktivitas || []).filter((a) => a && a.uid && Number.isFinite(a.skor));
+  if (valid.length <= TARGET_NILAI_RAPOR) {
+    return valid.map((a) => a.uid);
+  }
+  const salinan = [...valid];
+  if (mode === 'terbaru') {
+    salinan.sort((a, b) => (b.ms || 0) - (a.ms || 0) || b.skor - a.skor);
+  } else {
+    // Rekomendasi terbaik: nilai tertinggi, bila seri pilih yang lebih baru
+    salinan.sort((a, b) => b.skor - a.skor || (b.ms || 0) - (a.ms || 0));
+  }
+  return salinan.slice(0, TARGET_NILAI_RAPOR).map((a) => a.uid);
+}
+
+/**
+ * Validasi keras standar 3 nilai resmi rapor per mapel.
+ */
+export function validasiTigaNilaiRapor(aktivitasTerpilih = []) {
+  const valid = (aktivitasTerpilih || []).filter((a) => a && Number.isFinite(a.skor));
+  const jumlah = valid.length;
+  const kurang = Math.max(0, TARGET_NILAI_RAPOR - jumlah);
+  const lebih = Math.max(0, jumlah - TARGET_NILAI_RAPOR);
+  return {
+    sah: jumlah === TARGET_NILAI_RAPOR,
+    jumlah,
+    target: TARGET_NILAI_RAPOR,
+    kurang,
+    lebih,
+    pesan: jumlah === TARGET_NILAI_RAPOR
+      ? '3/3 nilai resmi lengkap — Langkah 2 siap diisi.'
+      : jumlah < TARGET_NILAI_RAPOR
+        ? `Baru ${jumlah}/${TARGET_NILAI_RAPOR} nilai. Kurang ${kurang} nilai lagi — wajib tambah Penilaian Subjektif Tentor atau centang nilai dari tracker.`
+        : `Terpilih ${jumlah}/${TARGET_NILAI_RAPOR} nilai (kelebihan ${lebih}). Lepas ${lebih} centang agar tepat ${TARGET_NILAI_RAPOR} nilai resmi.`,
+  };
 }
 
 function formatTglRingkas(ms) {

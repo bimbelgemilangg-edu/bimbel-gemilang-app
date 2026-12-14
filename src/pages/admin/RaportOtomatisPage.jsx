@@ -206,26 +206,29 @@ export default function RaportOtomatisPage() {
         }
       });
 
-      // Integrasi capaian pengamatan tentor dari laporan_belajar ke nilaiGuru
-      // (FIX: baca `diperbaruiAt` yang ditulis LaporanBelajarPage, bukan hanya `updatedAt`!)
+      // Integrasi capaian & 3 nilai resmi tentor dari laporan_belajar ke nilaiGuru
+      // (Prioritaskan `rataRataResmi` dari 3 Nilai Resmi Tentor, fallback predToScore)
       const nilaiLaporan = [];
       const predToScore = { A: 92, B: 82, C: 72, D: 65 };
       for (const d of laporanList) {
         const stDocId = String(d.studentId || '');
         const stNim = String(d.studentNim || docIdKeNim.get(stDocId) || stDocId);
         const pem = String(d.capaian?.pemahaman?.predikat || '').toUpperCase();
+        const skorFinal = Number.isFinite(Number(d.rataRataResmi)) && Array.isArray(d.nilaiResmiTiga) && d.nilaiResmiTiga.length === 3
+          ? Math.round(Number(d.rataRataResmi))
+          : predToScore[pem];
         const tglLaporan = d.diperbaruiAt?.toDate?.()?.toISOString?.()
           || d.updatedAt?.toDate?.()?.toISOString?.()
           || (d.periode && /^\d{4}-\d{2}$/.test(String(d.periode)) ? `${d.periode}-15` : '');
-        if (stNim && predToScore[pem]) {
+        if (stNim && Number.isFinite(skorFinal)) {
           nilaiLaporan.push({
             id: d.id,
             studentId: stNim,
             studentNim: stNim,
             mapel: d.namaMapel || d.kodeMapel || 'Umum',
             kodeMapel: d.kodeMapel || '',
-            score: predToScore[pem],
-            nilai: predToScore[pem],
+            score: skorFinal,
+            nilai: skorFinal,
             tanggal: tglLaporan,
             sumber: 'laporan_belajar',
           });
@@ -847,12 +850,13 @@ export default function RaportOtomatisPage() {
         ambilCatatanGuru(r.studentId, r.periode),
         ambilLaporanGuru(r.periode),
       ]);
+      const lapSiswa = petaLaporan[r.studentId] || petaLaporan[r.studentDocId] || [];
       cetakLewatIframe(
         htmlRaportSiswa({
           dokAkademik: docsAkademik.map((d) => d.data),
           dokProses: dokProses.data,
           catatanGuru: catatan,
-          laporanGuru: petaLaporan[r.studentId] || [],
+          laporanGuru: lapSiswa,
           identitas: { jenjang: r.jenjang },
         }),
         judulCetakRaport({ nama: r.studentName, periode: r.periode }),
@@ -860,7 +864,7 @@ export default function RaportOtomatisPage() {
       catatAudit('raport.cetak', {
         kategori: KATEGORI.SISWA,
         target: `Cetak raport ${r.studentName} — ${r.periode}`,
-        detail: { studentId: r.studentId, periode: r.periode, mode: 'tunggal', versiMesin: VERSI_MESIN, catatanGuruDisertakan: catatan.length > 0, capaianGuruDisertakan: (petaLaporan[r.studentId] || []).length },
+        detail: { studentId: r.studentId, periode: r.periode, mode: 'tunggal', versiMesin: VERSI_MESIN, catatanGuruDisertakan: catatan.length > 0, capaianGuruDisertakan: lapSiswa.length },
       });
     } catch (e) {
       alert(`Gagal menyiapkan cetakan: ${e?.message || e}`);

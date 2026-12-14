@@ -510,25 +510,67 @@ export function siapkanModelRaport({
   // v1.5.3: pencocokan capaian tentor TOLERAN terhadap varian nama registry
   // ('GEOGRAFI SMA' / kode MAPEL-019 tetap menempel ke mapel kurikulum 'geo')
   // supaya penilaian tentor tidak pernah gagal menempel diam-diam.
-  const akademik = akademikDocs.map((d) => {
-    const kodeDok = String(d.mapelKode || '');
-    const g = (Array.isArray(laporanGuru) ? laporanGuru : []).find(
-      (x) => x && (
-        x.kodeMapel === d.mapelKode
-        || x.namaMapel === d.mapel
-        || (kodeDok && kodeKurikulumDariNama(x.namaMapel) === kodeDok)
-      ),
+  const laporanList = Array.isArray(laporanGuru) ? laporanGuru : [];
+  const laporanTerpakai = new Set();
+
+  const cocokLaporan = (x, d) => {
+    if (!x) return false;
+    const kodeDok = String(d.mapelKode || '').toLowerCase();
+    const kodeX = String(x.kodeMapel || '').toLowerCase();
+    const namaDok = String(d.mapel || '').toLowerCase();
+    const namaX = String(x.namaMapel || '').toLowerCase();
+    return (
+      (kodeX && kodeDok && kodeX === kodeDok)
+      || (namaX && namaDok && namaX === namaDok)
+      || (kodeDok && kodeKurikulumDariNama(x.namaMapel) === kodeDok)
     );
+  };
+
+  let adaNilaiResmiTiga = false;
+  const akademik = akademikDocs.map((d) => {
+    const g = laporanList.find((x) => cocokLaporan(x, d));
+    if (g) laporanTerpakai.add(g);
     const fokus = String(g?.pengayaan || '').trim();
+    const punya3 = Array.isArray(g?.nilaiResmiTiga) && g.nilaiResmiTiga.length === 3 && Number.isFinite(Number(g?.rataRataResmi));
+    if (punya3) {
+      adaNilaiResmiTiga = true;
+      const nilaiResmi = Math.round(Number(g.rataRataResmi));
+      return {
+        ...d,
+        ...(fokus ? { rencana_fokus: fokus } : {}),
+        nilai_akhir: nilaiResmi,
+        predikat: predikatDariNilai(nilaiResmi),
+        nilaiResmiTiga: g.nilaiResmiTiga,
+        tentorPenilai: g.teacherName || '',
+      };
+    }
     return fokus ? { ...d, rencana_fokus: fokus } : d;
   });
-  const rataRata = proses && Number.isFinite(proses.rataRataAkademik)
+
+  // Sertakan juga mapel yang sudah punya 3 Nilai Resmi dari tentor meskipun belum ada log otomatis periode ini
+  laporanList.forEach((g) => {
+    if (laporanTerpakai.has(g)) return;
+    const punya3 = Array.isArray(g?.nilaiResmiTiga) && g.nilaiResmiTiga.length === 3 && Number.isFinite(Number(g?.rataRataResmi));
+    if (!punya3) return;
+    adaNilaiResmiTiga = true;
+    const nilaiResmi = Math.round(Number(g.rataRataResmi));
+    akademik.push({
+      mapel: g.namaMapel || g.kodeMapel || 'Mata Pelajaran',
+      mapelKode: g.kodeMapel || '',
+      nilai_akhir: nilaiResmi,
+      predikat: predikatDariNilai(nilaiResmi),
+      detail_komponen: {},
+      nilaiResmiTiga: g.nilaiResmiTiga,
+      tentorPenilai: g.teacherName || '',
+      ...(String(g.pengayaan || '').trim() ? { rencana_fokus: String(g.pengayaan).trim() } : {}),
+    });
+  });
+  akademik.sort((a, b) => String(a.mapel || '').localeCompare(String(b.mapel || '')));
+
+  const rataRata = (!adaNilaiResmiTiga && proses && Number.isFinite(proses.rataRataAkademik))
     ? proses.rataRataAkademik
     : (() => {
-      // v1.3: setiap mapel berangka ikut rata-rata capaian — laporan ortu
-      // tidak mengenal konsep 'menunggu layak'; keterangan kejujuran pindah
-      // ke kalimat deskripsi per mapel.
-      const layak = akademikDocs.filter((d) => Number.isFinite(d.nilai_akhir));
+      const layak = akademik.filter((d) => Number.isFinite(d.nilai_akhir));
       return layak.length
         ? Math.round((layak.reduce((s, d) => s + d.nilai_akhir, 0) / layak.length) * 10) / 10
         : null;
@@ -650,10 +692,16 @@ function bagianAkademik(m) {
     `<div class="rp-kecil rp-muted">${escapeHtml(u.tanggal)} · ${escapeHtml(u.paketJudul)} · ${fmt(u.nilai)} (${escapeHtml(u.dasar || 'persen')}${u.skala != null ? `, skala ${u.skala}` : ''})</div>`
   )).join('');
   const predikat = m.predikat || {};
+  const punyaTigaResmi = Array.isArray(m.nilaiResmiTiga) && m.nilaiResmiTiga.length === 3;
+  const blokTigaResmi = punyaTigaResmi
+    ? `<div class="rp-kecil" style="margin-top:3px;color:#0f766e"><b>3 Nilai Resmi Rapor${m.tentorPenilai ? ` (${escapeHtml(m.tentorPenilai)})` : ''}:</b> ${
+      m.nilaiResmiTiga.map((x, idx) => `#${idx + 1} ${escapeHtml(x.judul || 'Penilaian')} (<b>${fmt(x.skor)}</b> · ${escapeHtml(x.labelKategori || 'Penilaian')})`).join(' · ')
+    }</div>`
+    : '';
   // v1.5: mapel tier T3 (belum ada asesmen periode ini) mendapat baris RENCANA
   // konkret di bawah deskripsi — laporan orang tua selalu menutup dengan
   // langkah depan, bukan kekosongan.
-  const adaKomponen = ['kuis', 'tugas', 'ujian'].some((k) => komponen[k] && Number.isFinite(komponen[k].total));
+  const adaKomponen = punyaTigaResmi || ['kuis', 'tugas', 'ujian'].some((k) => komponen[k] && Number.isFinite(komponen[k].total));
   const barisRencana = adaKomponen ? '' : (
     `<div class="rp-kecil" style="color:#475569;margin-top:3px">Rencana: asesmen ${escapeHtml(m.mapel)} dijadwalkan pada periode berikutnya; fokus pendampingan: ${escapeHtml(m.rencana_fokus || 'penguatan materi prasyarat secara terbimbing bersama tentor')}.</div>`
   );
@@ -665,7 +713,7 @@ function bagianAkademik(m) {
   <td>${selKomponen(komponen.ujian)}${rincianUjian}</td>
   <td style="text-align:center"><b style="font-size:13px">${fmt(m.nilai_akhir)}</b></td>
   <td style="text-align:center;color:${warnaPredikatHuruf(predikat.huruf)};font-weight:800">${escapeHtml(predikat.huruf || '—')}</td>
-  <td class="rp-kecil">${escapeHtml(deskripsiMapel(m))}${barisRencana}</td>
+  <td class="rp-kecil">${escapeHtml(deskripsiMapel(m))}${blokTigaResmi}${barisRencana}</td>
 </tr>`;
 }
 
