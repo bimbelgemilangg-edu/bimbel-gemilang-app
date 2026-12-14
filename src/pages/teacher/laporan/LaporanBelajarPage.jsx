@@ -1,39 +1,129 @@
 // src/pages/teacher/laporan/LaporanBelajarPage.jsx
 // ============================================================
-// PENGISIAN LAPORAN BELAJAR (keputusan owner 31 Okt 2026).
-// Guru mengisi CAPAIAN per siswa (sumber utama laporan orang tua), memberi
-// catatan & rencana pengayaan. Siswa yang tampil HANYA yang terdaftar pada
-// mapel yang dipegang guru ini DAN masih aktif. Ada DRAFT otomatis (aman bila
-// sinyal putus); tugas hilang dari dashboard bila semua siswa sudah 'selesai'.
+// PROFIL & TRACKER SISWA PER MAPEL TENTOR + INPUT NILAI & RAPOR
 //
-// Menyimpan ke koleksi Firestore `laporan_belajar` (dok idempoten per
-// periode+siswa+mapel). Periode dibuka/ditutup admin lewat settings/global_config.
+// Tentor dapat:
+//   1. Membuka profil setiap siswa yang terdaftar di mapelnya (kapan saja,
+//      tidak lagi terkunci saat sakelar periode admin belum dibuka).
+//   2. Melihat TRACKER LENGKAP aktivitas siswa khusus mapel tersebut:
+//      Kuis AI, Paket Pendampingan, Tugas, Try Out, Nilai Manual, & Kehadiran.
+//   3. Menganalisis tren nilai, materi dikuasai, & materi perlu penguatan.
+//   4. Mencatat Nilai Tambahan (UAS/Ulangan/Buku Besar → koleksi `grades`
+//      yang langsung terhubung ke Rapor Digital PDF Admin).
+//   5. Memilih nilai mana saja (checklist) untuk langsung dijadikan dasar
+//      analisis & input Capaian Rapor (`laporan_belajar`).
 // ============================================================
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Brain, Hand, ShieldCheck, TrendingUp, Save, CheckCircle2, Clock3, User,
-  ChevronLeft, Loader2, AlertCircle, Info, ClipboardList, Sparkles,
+  ChevronLeft, Loader2, AlertCircle, ClipboardList, Sparkles, Search,
+  Plus, RefreshCw, BarChart3, Award, Trash2, CheckSquare, Square,
+  ArrowRight, BookOpen, Calendar, X,
 } from 'lucide-react';
 import SidebarGuru from '../../../components/SidebarGuru';
 import { db } from '../../../firebase';
-import { collection, getDocs, query, where, doc, setDoc, serverTimestamp, onSnapshot } from 'firebase/firestore';
 import {
-  DIMENSI_LAPORAN, PREDIKAT_CAPAIAN, predikatDariAngka,
+  collection, getDocs, query, where, doc, setDoc, addDoc, deleteDoc,
+  serverTimestamp, onSnapshot,
+} from 'firebase/firestore';
+import {
+  DIMENSI_LAPORAN, PREDIKAT_CAPAIAN,
   capaianKosong, statusPengisianSiswa, progresPengisian,
   mapelDiampuGuru, filterSiswaUntukGuru, namaMapelGuru,
   kunciDokLaporan, bentukDokumenLaporan, FIELD_LAPORAN_BELAJAR, pengisianDibuka,
 } from '../../../utils/laporanBelajar';
-import { normalisasiMapelKuis } from '../../../utils/raportOtomatis';
+import {
+  bangunTrackerSiswaMapel,
+  hitungAnalisisAktivitas,
+  susunDrafCatatanDariTracker,
+} from '../../../utils/trackerSiswaTentor';
+import { labelPeriodeManusiawi } from '../../../utils/raportCetak';
 
 const KOLEKSI_LAPORAN = 'laporan_belajar';
 const IKON_DIMENSI = { Brain, Hand, ShieldCheck, TrendingUp };
+const KEY_CACHE_TRACKER = 'gemilang_tracker_tentor_cache_v1';
+const TTL_CACHE_TRACKER_MS = 15 * 60 * 1000;
 
 const STATUS_META = {
-  selesai: { label: 'Selesai', warna: '#16a34a', bg: '#dcfce7', ikon: CheckCircle2 },
-  draft: { label: 'Draft', warna: '#b45309', bg: '#fef3c7', ikon: Clock3 },
-  kosong: { label: 'Belum diisi', warna: '#64748b', bg: '#f1f5f9', ikon: AlertCircle },
+  selesai: { label: 'Rapor Selesai', warna: '#16a34a', bg: '#dcfce7', ikon: CheckCircle2 },
+  draft: { label: 'Draft Rapor', warna: '#b45309', bg: '#fef3c7', ikon: Clock3 },
+  kosong: { label: 'Belum Diisi', warna: '#64748b', bg: '#f1f5f9', ikon: AlertCircle },
 };
+
+const KATEGORI_BADGE = {
+  kuis_ai: { bg: '#ede9fe', color: '#5b21b6', border: '#ddd6fe' },
+  pendampingan: { bg: '#ccfbf1', color: '#0f766e', border: '#99f6e4' },
+  tugas: { bg: '#dbeafe', color: '#1d4ed8', border: '#bfdbfe' },
+  tryout: { bg: '#ffedd5', color: '#c2410c', border: '#fed7aa' },
+  manual: { bg: '#fef3c7', color: '#92400e', border: '#fde68a' },
+};
+
+function bulanIniStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function hariIniStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function warnaSkor(n) {
+  if (!Number.isFinite(n)) return { text: '#64748b', bg: '#f1f5f9', border: '#e2e8f0' };
+  if (n >= 85) return { text: '#166534', bg: '#dcfce7', border: '#86efac' };
+  if (n >= 75) return { text: '#1d4ed8', bg: '#dbeafe', border: '#93c5fd' };
+  if (n >= 65) return { text: '#92400e', bg: '#fef3c7', border: '#fcd34d' };
+  return { text: '#991b1b', bg: '#fee2e2', border: '#fca5a5' };
+}
+
+/** Grafik SVG mini tren skor kronologis (terlama -> terbaru). */
+function GrafikTrenMini({ aktivitas = [] }) {
+  const krono = useMemo(
+    () => [...(aktivitas || [])].filter((a) => Number.isFinite(a?.skor)).sort((a, b) => (a.ms || 0) - (b.ms || 0)).slice(-12),
+    [aktivitas]
+  );
+  if (krono.length < 2) return null;
+
+  const W = 440;
+  const H = 86;
+  const padX = 20;
+  const padY = 14;
+  const minV = Math.max(0, Math.min(...krono.map((k) => k.skor)) - 10);
+  const maxV = Math.min(100, Math.max(...krono.map((k) => k.skor)) + 8);
+  const span = Math.max(10, maxV - minV);
+
+  const pts = krono.map((k, idx) => {
+    const x = padX + (idx / (krono.length - 1)) * (W - padX * 2);
+    const y = H - padY - ((k.skor - minV) / span) * (H - padY * 2);
+    return { x, y, ...k };
+  });
+  const poly = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const yKkm = H - padY - ((75 - minV) / span) * (H - padY * 2);
+
+  return (
+    <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px 12px', marginBottom: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+        <span style={{ fontSize: 11.5, fontWeight: 800, color: '#334155' }}>📈 Tren Nilai ({krono.length} Asesmen Terakhir)</span>
+        <span style={{ fontSize: 10.5, color: '#64748b' }}>Garis putus-putus = KKM 75</span>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 82, display: 'block' }}>
+        {yKkm >= padY && yKkm <= H - padY && (
+          <line x1={padX} y1={yKkm} x2={W - padX} y2={yKkm} stroke="#94a3b8" strokeDasharray="4 4" strokeWidth="1" />
+        )}
+        <polyline fill="none" stroke="#4f46e5" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" points={poly} />
+        {pts.map((p, i) => (
+          <g key={p.uid || i}>
+            <circle cx={p.x} cy={p.y} r="4" fill={p.skor >= 75 ? '#16a34a' : '#d97706'} stroke="#fff" strokeWidth="1.5" />
+            <text x={p.x} y={Math.max(10, p.y - 7)} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#1e293b">
+              {p.skor}
+            </text>
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+}
 
 export default function LaporanBelajarPage() {
   const navigate = useNavigate();
@@ -41,23 +131,47 @@ export default function LaporanBelajarPage() {
     try { return JSON.parse(localStorage.getItem('teacherData') || 'null'); } catch { return null; }
   });
 
-  const [cfg, setCfg] = useState(null);       // sakelar periode dari admin
+  const [cfg, setCfg] = useState(null);
   const [daftarMapel, setDaftarMapel] = useState([]);
   const [kodeMapelAktif, setKodeMapelAktif] = useState('');
-  const [siswa, setSiswa] = useState([]);      // siswa mapel aktif (terdaftar + aktif)
-  const [petaLaporan, setPetaLaporan] = useState({}); // studentId -> dok laporan
-  const [petaKuisSiswa, setPetaKuisSiswa] = useState({}); // studentDocId -> [{ judul, skor, tanggal, sumber }]
-  const [terpilih, setTerpilih] = useState(null);      // siswa yang dibuka formnya
-  const [form, setForm] = useState(null);              // capaian draft lokal
+
+  // Data mentah tracker (di-cache 15 menit di sessionStorage agar hemat kuota Firestore)
+  const [rawData, setRawData] = useState(null);
+  const [petaLaporan, setPetaLaporan] = useState({});
   const [memuat, setMemuat] = useState(true);
+  const [pesanError, setPesanError] = useState('');
+
+  // Filter daftar siswa (panel kiri)
+  const [cariSiswa, setCariSiswa] = useState('');
+  const [filterKelas, setFilterKelas] = useState('Semua');
+  const [urutSiswa, setUrutSiswa] = useState('nama'); // 'nama' | 'nilai_tinggi' | 'perlu_perhatian' | 'belum_rapor'
+
+  // Profil siswa terpilih (panel kanan)
+  const [terpilih, setTerpilih] = useState(null);
+  const [tabProfil, setTabProfil] = useState('tracker'); // 'tracker' | 'rapor'
+  const [filterKategori, setFilterKategori] = useState('semua');
+  const [selectedUids, setSelectedUids] = useState(() => new Set());
+
+  // Form Input Nilai Tambahan (grades)
+  const [bukaFormNilai, setBukaFormNilai] = useState(false);
+  const [nilaiBaru, setNilaiBaru] = useState({
+    judul: '',
+    jenis: 'UAS',
+    skor: '',
+    tanggal: hariIniStr(),
+    catatan: '',
+  });
+  const [menyimpanNilai, setMenyimpanNilai] = useState(false);
+
+  // Form Capaian Rapor (laporan_belajar)
+  const [form, setForm] = useState(null);
   const [menyimpan, setMenyimpan] = useState(false);
   const [pesanSimpan, setPesanSimpan] = useState('');
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 1024);
   const simpanTimer = useRef(null);
 
-  // ---- baca sesi guru ----
   useEffect(() => {
-    if (!guru) { navigate('/login-guru'); }
+    if (!guru) navigate('/login-guru');
   }, [guru, navigate]);
 
   useEffect(() => {
@@ -66,7 +180,7 @@ export default function LaporanBelajarPage() {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // ---- baca sakelar periode (live) ----
+  // Sakelar periode laporan dari Admin (bila belum dibuka, tetap fallback ke bulan berjalan agar tentor tidak terblokir!)
   useEffect(() => {
     if (!guru) return undefined;
     const ref = doc(db, 'settings', 'global_config');
@@ -76,10 +190,13 @@ export default function LaporanBelajarPage() {
     return () => unsub();
   }, [guru]);
 
-  const periode = cfg?.periode || '';
-  const dibuka = pengisianDibuka(cfg).dibuka;
+  const statusSakelar = pengisianDibuka(cfg);
+  const periodeAktif = statusSakelar.dibuka && cfg?.periode ? cfg.periode : bulanIniStr();
+  const periodeLabel = statusSakelar.dibuka && cfg?.periodeLabel
+    ? cfg.periodeLabel
+    : labelPeriodeManusiawi(periodeAktif);
 
-  // ---- mapel yang dipegang guru ----
+  // Mapel yang diampu tentor
   useEffect(() => {
     if (!guru) return;
     const dm = mapelDiampuGuru(guru);
@@ -87,136 +204,390 @@ export default function LaporanBelajarPage() {
     setKodeMapelAktif((prev) => prev || (dm[0]?.kodeMapel || ''));
   }, [guru]);
 
-  // ---- muat siswa + laporan tiap periode/mapel aktif berubah ----
-  const muatData = useCallback(async () => {
-    if (!guru || !dibuka || !periode || !kodeMapelAktif) { setMemuat(false); return; }
+  const namaMapelAktif = useMemo(
+    () => namaMapelGuru(guru, kodeMapelAktif) || kodeMapelAktif || 'Mapel',
+    [guru, kodeMapelAktif]
+  );
+
+  // Muat data mentah tracker + laporan_belajar (pakai cache sessionStorage 15 menit agar hemat kuota)
+  const muatSemuaData = useCallback(async (paksaSegar = false) => {
+    if (!guru || !kodeMapelAktif) {
+      setMemuat(false);
+      return;
+    }
     setMemuat(true);
-    try {
-      const [snapSiswa, snapLaporan, snapKuis, snapTerbitan] = await Promise.all([
-        getDocs(collection(db, 'students')),
-        getDocs(query(collection(db, KOLEKSI_LAPORAN), where('periode', '==', periode))),
-        getDocs(collection(db, 'jawaban_kuis')).catch(() => ({ docs: [] })),
-        getDocs(collection(db, 'gemilang_hasil_terbitan_siswa')).catch(() => ({ docs: [] })),
-      ]);
-      const semuaSiswa = snapSiswa.docs.map((d) => ({ id: d.id, ...d.data() }));
-      const guruMapel = { ...guru, kodeMapel: kodeMapelAktif, mapelDetails: [{ kodeMapel: kodeMapelAktif, namaMapel: namaMapelGuru(guru, kodeMapelAktif) }] };
-      const daftar = filterSiswaUntukGuru(semuaSiswa, guruMapel);
-      setSiswa(daftar);
+    setPesanError('');
 
-      const peta = {};
-      for (const d of snapLaporan.docs) {
-        const x = d.data();
-        if (String(x.kodeMapel || '').toLowerCase() === String(kodeMapelAktif).toLowerCase()) {
-          const dok = { id: d.id, ...x };
-          if (x.studentId) peta[String(x.studentId)] = dok;
-          if (x.studentNim) peta[String(x.studentNim)] = dok;
+    let dataDasar = null;
+    if (!paksaSegar) {
+      try {
+        const cached = JSON.parse(sessionStorage.getItem(KEY_CACHE_TRACKER) || 'null');
+        if (cached && Date.now() - Number(cached.t || 0) < TTL_CACHE_TRACKER_MS && Array.isArray(cached.siswa)) {
+          dataDasar = cached;
         }
+      } catch {}
+    }
+
+    try {
+      const tugasLaporan = getDocs(query(collection(db, KOLEKSI_LAPORAN), where('periode', '==', periodeAktif)))
+        .catch(() => ({ docs: [] }));
+
+      if (!dataDasar) {
+        const [
+          snapSiswa,
+          snapKuis,
+          snapTerbitan,
+          snapTugas,
+          snapSesi,
+          snapPaket,
+          snapGrades,
+          snapAbsen,
+          snapLaporan,
+        ] = await Promise.all([
+          getDocs(collection(db, 'students')),
+          getDocs(collection(db, 'jawaban_kuis')).catch(() => ({ docs: [] })),
+          getDocs(collection(db, 'gemilang_hasil_terbitan_siswa')).catch(() => ({ docs: [] })),
+          getDocs(collection(db, 'jawaban_tugas')).catch(() => ({ docs: [] })),
+          getDocs(collection(db, 'tryout_sesi')).catch(() => ({ docs: [] })),
+          getDocs(collection(db, 'tryout_paket')).catch(() => ({ docs: [] })),
+          getDocs(collection(db, 'grades')).catch(() => ({ docs: [] })),
+          getDocs(collection(db, 'attendance')).catch(() => ({ docs: [] })),
+          tugasLaporan,
+        ]);
+
+        const mapSnap = (s) => (s.docs || []).map((d) => ({ id: d.id, ...d.data() }));
+        dataDasar = {
+          t: Date.now(),
+          siswa: mapSnap(snapSiswa),
+          kuis: mapSnap(snapKuis),
+          terbitan: mapSnap(snapTerbitan),
+          tugas: mapSnap(snapTugas),
+          tryout: mapSnap(snapSesi),
+          paket: mapSnap(snapPaket),
+          grades: mapSnap(snapGrades),
+          absensi: mapSnap(snapAbsen),
+        };
+        try {
+          sessionStorage.setItem(KEY_CACHE_TRACKER, JSON.stringify(dataDasar));
+        } catch {}
+
+        const peta = {};
+        for (const d of (snapLaporan.docs || [])) {
+          const x = d.data();
+          if (String(x.kodeMapel || '').toLowerCase() === String(kodeMapelAktif).toLowerCase()) {
+            const dok = { id: d.id, ...x };
+            if (x.studentId) peta[String(x.studentId)] = dok;
+            if (x.studentNim) peta[String(x.studentNim)] = dok;
+          }
+        }
+        setPetaLaporan(peta);
+      } else {
+        const snapLaporan = await tugasLaporan;
+        const peta = {};
+        for (const d of (snapLaporan.docs || [])) {
+          const x = d.data();
+          if (String(x.kodeMapel || '').toLowerCase() === String(kodeMapelAktif).toLowerCase()) {
+            const dok = { id: d.id, ...x };
+            if (x.studentId) peta[String(x.studentId)] = dok;
+            if (x.studentNim) peta[String(x.studentNim)] = dok;
+          }
+        }
+        setPetaLaporan(peta);
       }
-      setPetaLaporan(peta);
 
-      // Rangkum nilai kuis AI (jawaban_kuis) & paket pendampingan (gemilang_hasil_terbitan_siswa)
-      // untuk mapel aktif agar tentor langsung melihat nilai UAS/kuis siswa saat mengisi rapor.
-      const kodeMapelNorm = normalisasiMapelKuis({ kodeMapel: kodeMapelAktif, subject: namaMapelGuru(guru, kodeMapelAktif) });
-      const kunciKeDocId = new Map();
-      daftar.forEach((s) => {
-        [s.id, s.studentId, s.nim].filter(Boolean).forEach((k) => {
-          kunciKeDocId.set(String(k).trim().toLowerCase(), s.id);
-        });
-      });
-
-      const petaKuis = {};
-      const tambahKuis = (docId, item) => {
-        if (!docId || !Number.isFinite(item.skor)) return;
-        (petaKuis[docId] = petaKuis[docId] || []).push(item);
-      };
-
-      const cocokMapel = (dokObj) => {
-        const km = normalisasiMapelKuis(dokObj);
-        if (km === kodeMapelNorm) return true;
-        const namaGuru = String(namaMapelGuru(guru, kodeMapelAktif) || '').toLowerCase();
-        const namaDok = String(dokObj.subject || dokObj.mapel || '').toLowerCase();
-        if (namaGuru && namaDok && (namaDok.includes(namaGuru) || namaGuru.includes(namaDok))) return true;
-        return false;
-      };
-
-      (snapKuis.docs || []).forEach((d) => {
-        const x = d.data() || {};
-        const docId = kunciKeDocId.get(String(x.studentNim || x.studentId || '').trim().toLowerCase());
-        if (!docId || !cocokMapel(x)) return;
-        const skor = Number(x.score ?? x.nilai);
-        if (!Number.isFinite(skor)) return;
-        const ms = x.submittedAt?.toMillis?.() || Date.parse(x.submittedAt || '') || 0;
-        tambahKuis(docId, {
-          id: d.id,
-          judul: x.modulTitle || x.judul || 'Kuis AI',
-          skor: Math.round(skor),
-          tanggal: ms ? new Date(ms).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : '',
-          ms,
-          sumber: 'Kuis AI',
-        });
-      });
-
-      (snapTerbitan.docs || []).forEach((d) => {
-        const x = d.data() || {};
-        const docId = kunciKeDocId.get(String(x.studentId || x.studentNim || '').trim().toLowerCase());
-        if (!docId || !cocokMapel({ kodeMapel: x.subtesKode || x.kodeMapel, subject: x.mapel || x.subtes })) return;
-        const skor = Number(x.skor ?? x.score ?? x.totalSkorPersen);
-        if (!Number.isFinite(skor)) return;
-        const ms = Number(x.waktu || 0) || x.createdAt?.toMillis?.() || 0;
-        tambahKuis(docId, {
-          id: d.id,
-          judul: x.judulPaket || x.bab || 'Latihan Pendampingan',
-          skor: Math.round(skor),
-          tanggal: ms ? new Date(ms).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : '',
-          ms,
-          sumber: 'Pendampingan',
-        });
-      });
-
-      Object.values(petaKuis).forEach((arr) => arr.sort((a, b) => (b.ms || 0) - (a.ms || 0)));
-      setPetaKuisSiswa(petaKuis);
+      setRawData(dataDasar);
     } catch (e) {
-      console.error('Gagal memuat data laporan belajar:', e);
+      console.error('Gagal memuat data tracker siswa:', e);
+      setPesanError('Sebagian data belum termuat dari server. Klik "Segarkan Data" jika koneksi sudah normal.');
     } finally {
       setMemuat(false);
     }
-  }, [guru, dibuka, periode, kodeMapelAktif]);
+  }, [guru, kodeMapelAktif, periodeAktif]);
 
   useEffect(() => {
-    if (!dibuka) { setMemuat(false); return; }
-    queueMicrotask(() => { muatData(); });
-  }, [muatData, dibuka]);
+    muatSemuaData(false);
+  }, [muatSemuaData]);
 
-  // ---- buka form satu siswa ----
-  const bukaSiswa = (s) => {
+  // Daftar siswa yang terdaftar pada mapel aktif tentor
+  const daftarSiswaMapel = useMemo(() => {
+    if (!rawData?.siswa || !guru || !kodeMapelAktif) return [];
+    const guruMapel = {
+      ...guru,
+      kodeMapel: kodeMapelAktif,
+      mapelDetails: [{ kodeMapel: kodeMapelAktif, namaMapel: namaMapelAktif }],
+    };
+    return filterSiswaUntukGuru(rawData.siswa, guruMapel);
+  }, [rawData, guru, kodeMapelAktif, namaMapelAktif]);
+
+  // Bangun tracker lengkap per siswa khusus mapel aktif
+  const petaTracker = useMemo(() => {
+    if (!rawData || daftarSiswaMapel.length === 0) return {};
+    return bangunTrackerSiswaMapel({
+      daftarSiswa: daftarSiswaMapel,
+      kodeMapelAktif,
+      namaMapelAktif,
+      kuisList: rawData.kuis,
+      terbitanList: rawData.terbitan,
+      tugasList: rawData.tugas,
+      tryoutList: rawData.tryout,
+      paketList: rawData.paket,
+      gradesList: rawData.grades,
+      absensiList: rawData.absensi,
+    });
+  }, [rawData, daftarSiswaMapel, kodeMapelAktif, namaMapelAktif]);
+
+  // Pilihan kelas unik dari siswa mapel aktif
+  const opsiKelas = useMemo(() => {
+    const set = new Set();
+    daftarSiswaMapel.forEach((s) => {
+      const k = String(s.kelasSekolah || s.kelas || '').trim();
+      if (k) set.add(k);
+    });
+    return ['Semua', ...[...set].sort()];
+  }, [daftarSiswaMapel]);
+
+  const statusSiswa = useCallback((s) => {
+    const dok = petaLaporan[s.id] || (s.studentId ? petaLaporan[s.studentId] : null);
+    return statusPengisianSiswa(dok);
+  }, [petaLaporan]);
+
+  // Daftar siswa tersaring & terurut (panel kiri)
+  const siswaTampil = useMemo(() => {
+    const q = cariSiswa.trim().toLowerCase();
+    const list = daftarSiswaMapel.filter((s) => {
+      if (filterKelas !== 'Semua') {
+        const k = String(s.kelasSekolah || s.kelas || '').trim();
+        if (k !== filterKelas) return false;
+      }
+      if (!q) return true;
+      return (
+        String(s.nama || '').toLowerCase().includes(q)
+        || String(s.studentId || s.nim || '').toLowerCase().includes(q)
+        || String(s.kelasSekolah || s.kelas || '').toLowerCase().includes(q)
+      );
+    });
+
+    return [...list].sort((a, b) => {
+      const ra = petaTracker[a.id]?.ringkasan?.rataRata;
+      const rb = petaTracker[b.id]?.ringkasan?.rataRata;
+      if (urutSiswa === 'nilai_tinggi') {
+        return (rb ?? -1) - (ra ?? -1) || String(a.nama || '').localeCompare(String(b.nama || ''));
+      }
+      if (urutSiswa === 'perlu_perhatian') {
+        const sa = ra ?? 999;
+        const sb = rb ?? 999;
+        return sa - sb || String(a.nama || '').localeCompare(String(b.nama || ''));
+      }
+      if (urutSiswa === 'belum_rapor') {
+        const rank = { kosong: 0, draft: 1, selesai: 2 };
+        return (rank[statusSiswa(a)] ?? 0) - (rank[statusSiswa(b)] ?? 0) || String(a.nama || '').localeCompare(String(b.nama || ''));
+      }
+      return String(a.nama || '').localeCompare(String(b.nama || ''));
+    });
+  }, [daftarSiswaMapel, cariSiswa, filterKelas, urutSiswa, petaTracker, statusSiswa]);
+
+  const progres = useMemo(() => progresPengisian(daftarSiswaMapel, petaLaporan), [daftarSiswaMapel, petaLaporan]);
+
+  // Buka profil 1 siswa
+  const bukaSiswa = useCallback((s) => {
     setTerpilih(s);
+    setTabProfil('tracker');
+    setFilterKategori('semua');
+    setBukaFormNilai(false);
+    const tracker = petaTracker[s.id];
+    const semuaUid = new Set((tracker?.aktivitas || []).map((a) => a.uid));
+    setSelectedUids(semuaUid);
+
     const dok = petaLaporan[s.id] || (s.studentId ? petaLaporan[s.studentId] : null);
     setForm(dok
       ? { capaian: { ...capaianKosong(), ...(dok.capaian || {}) }, catatanGuru: dok.catatanGuru || '', pengayaan: dok.pengayaan || '' }
       : { capaian: capaianKosong(), catatanGuru: '', pengayaan: '' });
     setPesanSimpan('');
+  }, [petaTracker, petaLaporan]);
+
+  const tutupForm = () => {
+    setTerpilih(null);
+    setForm(null);
+    setBukaFormNilai(false);
   };
 
-  const tutupForm = () => { setTerpilih(null); setForm(null); };
+  // Tracker siswa terpilih + subset yang dicentang tentor
+  const trackerTerpilih = terpilih ? (petaTracker[terpilih.id] || { aktivitas: [], kehadiran: { hadir: 0, izin: 0, sakit: 0, alpha: 0, total: 0 }, ringkasan: hitungAnalisisAktivitas([]) }) : null;
 
-  // ---- simpan (draft otomatis, debounce) ----
+  const aktivitasTerfilter = useMemo(() => {
+    const arr = trackerTerpilih?.aktivitas || [];
+    if (filterKategori === 'semua') return arr;
+    return arr.filter((a) => a.kategori === filterKategori);
+  }, [trackerTerpilih, filterKategori]);
+
+  const aktivitasTerpilih = useMemo(() => {
+    const arr = trackerTerpilih?.aktivitas || [];
+    return arr.filter((a) => selectedUids.has(a.uid));
+  }, [trackerTerpilih, selectedUids]);
+
+  const analisisTerpilih = useMemo(
+    () => hitungAnalisisAktivitas(aktivitasTerpilih, trackerTerpilih?.kehadiran),
+    [aktivitasTerpilih, trackerTerpilih]
+  );
+
+  // Toggle centang satu nilai di tracker
+  const toggleUid = (uid) => {
+    setSelectedUids((prev) => {
+      const next = new Set(prev);
+      if (next.has(uid)) next.delete(uid);
+      else next.add(uid);
+      return next;
+    });
+  };
+
+  const togglePilihSemuaFilter = () => {
+    const semuaAda = aktivitasTerfilter.length > 0 && aktivitasTerfilter.every((a) => selectedUids.has(a.uid));
+    setSelectedUids((prev) => {
+      const next = new Set(prev);
+      aktivitasTerfilter.forEach((a) => {
+        if (semuaAda) next.delete(a.uid);
+        else next.add(a.uid);
+      });
+      return next;
+    });
+  };
+
+  // Tambah Nilai Tambahan (UAS / Ulangan / Buku Besar) -> simpan ke koleksi `grades`
+  const handleSimpanNilaiTambahan = async (e) => {
+    e.preventDefault();
+    if (!terpilih || !guru) return;
+    const skorAngka = Number(nilaiBaru.skor);
+    if (!nilaiBaru.judul.trim()) return alert('Mohon isi judul/topik penilaian (mis. UAS Semester 1 / Ulangan Bab 3).');
+    if (!Number.isFinite(skorAngka) || skorAngka < 0 || skorAngka > 100) return alert('Nilai harus berupa angka 0 sampai 100.');
+
+    setMenyimpanNilai(true);
+    try {
+      const dokBaru = {
+        studentId: terpilih.studentId || terpilih.id,
+        studentDocId: terpilih.id,
+        studentNim: terpilih.studentId || terpilih.nim || '',
+        studentName: terpilih.nama || '',
+        mapel: namaMapelAktif,
+        kodeMapel: kodeMapelAktif,
+        topik: nilaiBaru.judul.trim(),
+        judul: nilaiBaru.judul.trim(),
+        jenis: nilaiBaru.jenis || 'UAS',
+        nilai: Math.round(skorAngka),
+        score: Math.round(skorAngka),
+        catatan: nilaiBaru.catatan.trim(),
+        tanggal: nilaiBaru.tanggal || hariIniStr(),
+        teacherId: guru.id || '',
+        teacherName: guru.nama || '',
+        sumber: 'input_tracker_tentor',
+      };
+      const ref = await addDoc(collection(db, 'grades'), {
+        ...dokBaru,
+        createdAt: serverTimestamp(),
+      });
+      const itemLokal = { id: ref.id, ...dokBaru, createdAt: new Date().toISOString() };
+      setRawData((prev) => {
+        if (!prev) return prev;
+        const next = { ...prev, grades: [itemLokal, ...(prev.grades || [])] };
+        try { sessionStorage.setItem(KEY_CACHE_TRACKER, JSON.stringify(next)); } catch {}
+        return next;
+      });
+      setSelectedUids((prev) => new Set([...prev, `grade_${ref.id}`]));
+      setNilaiBaru({ judul: '', jenis: 'UAS', skor: '', tanggal: hariIniStr(), catatan: '' });
+      setBukaFormNilai(false);
+    } catch (err) {
+      alert(`Gagal menyimpan nilai tambahan: ${err?.message || err}`);
+    } finally {
+      setMenyimpanNilai(false);
+    }
+  };
+
+  // Hapus nilai manual yang diinput tentor
+  const handleHapusNilaiManual = async (item) => {
+    if (!item?.docId || !item?.bisaHapus) return;
+    if (!window.confirm(`Hapus nilai "${item.judul}" (${item.skor}) dari tracker siswa ini?`)) return;
+    try {
+      await deleteDoc(doc(db, 'grades', item.docId));
+      setRawData((prev) => {
+        if (!prev) return prev;
+        const next = { ...prev, grades: (prev.grades || []).filter((g) => g.id !== item.docId) };
+        try { sessionStorage.setItem(KEY_CACHE_TRACKER, JSON.stringify(next)); } catch {}
+        return next;
+      });
+      setSelectedUids((prev) => {
+        const next = new Set(prev);
+        next.delete(item.uid);
+        return next;
+      });
+    } catch (err) {
+      alert(`Gagal menghapus nilai: ${err?.message || err}`);
+    }
+  };
+
+  // Terapkan analisis nilai terpilih ke Form Rapor + pindah ke Tab Rapor
+  const terapkanNilaiTerpilihKeRapor = ({ pindahTab = true, timpaCatatan = false } = {}) => {
+    if (!terpilih || !form) return;
+    const draf = susunDrafCatatanDariTracker({
+      namaSiswa: terpilih.nama,
+      namaMapel: namaMapelAktif,
+      aktivitasTerpilih,
+      kehadiran: trackerTerpilih?.kehadiran,
+    });
+    setForm((f) => ({
+      ...f,
+      capaian: {
+        ...f.capaian,
+        pemahaman: {
+          ...f.capaian.pemahaman,
+          predikat: draf.predikatPemahaman || f.capaian.pemahaman.predikat,
+        },
+        perkembangan: {
+          ...f.capaian.perkembangan,
+          predikat: f.capaian.perkembangan.predikat || draf.predikatPerkembangan,
+        },
+      },
+      catatanGuru: (timpaCatatan || !String(f.catatanGuru || '').trim()) ? draf.catatanGuru : f.catatanGuru,
+      pengayaan: (timpaCatatan || !String(f.pengayaan || '').trim()) ? draf.pengayaan : f.pengayaan,
+    }));
+    if (pindahTab) setTabProfil('rapor');
+  };
+
+  // Simpan Capaian Rapor (`laporan_belajar`)
   const simpan = useCallback(async (data, { senyap = false } = {}) => {
-    if (!guru || !terpilih || !periode || !kodeMapelAktif) return;
+    if (!guru || !terpilih || !periodeAktif || !kodeMapelAktif) return;
     setMenyimpan(true);
     try {
       const dok = bentukDokumenLaporan({
-        periode, periodeLabel: cfg?.periodeLabel || '',
-        studentId: terpilih.id, studentName: terpilih.nama || '',
-        studentKelas: terpilih.kelasSekolah || terpilih.kelas || '', jenjang: terpilih.jenjang || '',
-        kodeMapel: kodeMapelAktif, namaMapel: namaMapelGuru(guru, kodeMapelAktif),
-        teacherId: guru.id || '', teacherName: guru.nama || '',
-        capaian: data.capaian, catatanGuru: data.catatanGuru, pengayaan: data.pengayaan,
+        periode: periodeAktif,
+        periodeLabel,
+        studentId: terpilih.id,
+        studentName: terpilih.nama || '',
+        studentKelas: terpilih.kelasSekolah || terpilih.kelas || '',
+        jenjang: terpilih.jenjang || '',
+        kodeMapel: kodeMapelAktif,
+        namaMapel: namaMapelAktif,
+        teacherId: guru.id || '',
+        teacherName: guru.nama || '',
+        capaian: data.capaian,
+        catatanGuru: data.catatanGuru,
+        pengayaan: data.pengayaan,
       });
-      await setDoc(doc(db, KOLEKSI_LAPORAN, kunciDokLaporan(periode, terpilih.id, kodeMapelAktif)), {
+      const ringkasanTracker = analisisTerpilih.jumlah > 0
+        ? {
+            jumlahNilaiDipilih: analisisTerpilih.jumlah,
+            rataRataDipilih: analisisTerpilih.rataRata,
+            tertinggi: analisisTerpilih.tertinggi,
+            terendah: analisisTerpilih.terendah,
+            daftarJudul: aktivitasTerpilih.slice(0, 12).map((a) => `${a.judul} (${a.skor})`),
+          }
+        : null;
+
+      await setDoc(doc(db, KOLEKSI_LAPORAN, kunciDokLaporan(periodeAktif, terpilih.id, kodeMapelAktif)), {
         ...dok,
         studentNim: terpilih.studentId || terpilih.nim || '',
+        ...(ringkasanTracker ? { ringkasanTracker } : {}),
         diperbaruiAt: serverTimestamp(),
       }, { merge: true });
+
       setPetaLaporan((prev) => ({
         ...prev,
         [terpilih.id]: { ...prev[terpilih.id], ...dok, studentNim: terpilih.studentId || terpilih.nim || '' },
@@ -228,19 +599,26 @@ export default function LaporanBelajarPage() {
     } finally {
       setMenyimpan(false);
     }
-  }, [guru, terpilih, periode, kodeMapelAktif, cfg]);
+  }, [guru, terpilih, periodeAktif, periodeLabel, kodeMapelAktif, namaMapelAktif, analisisTerpilih, aktivitasTerpilih]);
 
-  // debounce simpan tiap form berubah (draft aman bila sinyal putus)
+  // Auto-draft simpan saat di tab rapor
   useEffect(() => {
-    if (!form || !terpilih) return undefined;
+    if (!form || !terpilih || tabProfil !== 'rapor') return undefined;
     if (simpanTimer.current) clearTimeout(simpanTimer.current);
-    simpanTimer.current = setTimeout(() => { simpan(form, { senyap: true }); }, 1200);
+    simpanTimer.current = setTimeout(() => { simpan(form, { senyap: true }); }, 1500);
     return () => { if (simpanTimer.current) clearTimeout(simpanTimer.current); };
-  }, [form, terpilih, simpan]);
+  }, [form, terpilih, tabProfil, simpan]);
 
   const ubahPredikat = (key, huruf) => {
-    setForm((f) => ({ ...f, capaian: { ...f.capaian, [key]: { ...f.capaian[key], predikat: f.capaian[key].predikat === huruf ? '' : huruf } } }));
+    setForm((f) => ({
+      ...f,
+      capaian: {
+        ...f.capaian,
+        [key]: { ...f.capaian[key], predikat: f.capaian[key].predikat === huruf ? '' : huruf },
+      },
+    }));
   };
+
   const toggleDeskriptor = (key, id) => {
     setForm((f) => {
       const cur = f.capaian[key].deskriptor || [];
@@ -249,223 +627,627 @@ export default function LaporanBelajarPage() {
     });
   };
 
-  const progres = progresPengisian(siswa, petaLaporan);
-  const statusSiswa = (id) => statusPengisianSiswa(petaLaporan[id]);
-
-  // ============ RENDER ============
   if (!guru) return null;
 
   return (
     <div style={{ display: 'flex', minHeight: '100vh', background: '#f8fafc' }}>
       <SidebarGuru />
       <div style={{ flex: 1, marginLeft: isMobile ? 0 : 216, padding: isMobile ? 12 : 22, minWidth: 0 }}>
-        <button type="button" onClick={() => navigate('/guru/dashboard')} style={{ background: 'none', border: 'none', color: '#4338ca', cursor: 'pointer', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 4, marginBottom: 8, padding: 0 }}>
-          <ChevronLeft size={14} /> Kembali ke Dashboard
-        </button>
-        <h1 style={{ margin: '0 0 4px', fontSize: 20 }}>📝 Pengisian Laporan Belajar</h1>
-        <div style={{ fontSize: 12.5, color: '#475569', marginBottom: 14 }}>
-          Capaian yang Anda isi di sini menjadi <b>isi utama laporan belajar orang tua</b>. Keaktifan otomatis (kuis harian, try out, absensi) dari sistem Gemilang tetap dilampirkan sebagai bahan pendukung.
+        {/* Header atas */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+          <div>
+            <button type="button" onClick={() => navigate('/guru/dashboard')} style={{ background: 'none', border: 'none', color: '#4338ca', cursor: 'pointer', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 4, marginBottom: 6, padding: 0 }}>
+              <ChevronLeft size={14} /> Kembali ke Dashboard
+            </button>
+            <h1 style={{ margin: '0 0 4px', fontSize: isMobile ? 18 : 21, fontWeight: 900, color: '#0f172a' }}>
+              📊 Profil &amp; Tracker Siswa — {namaMapelAktif}
+            </h1>
+            <div style={{ fontSize: 12.5, color: '#475569' }}>
+              Pantau riwayat kuis AI, latihan, tugas, dan kehadiran tiap siswa khusus mapel Anda, analisis nilainya, lalu input ke Rapor Digital.
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {daftarMapel.length > 1 && (
+              <select
+                value={kodeMapelAktif}
+                onChange={(e) => { setKodeMapelAktif(e.target.value); tutupForm(); }}
+                style={{ padding: '7px 12px', borderRadius: 9, border: '1.5px solid #c7d2fe', background: '#fff', fontSize: 12.5, fontWeight: 700, color: '#3730a3' }}
+              >
+                {daftarMapel.map((m) => <option key={m.kodeMapel} value={m.kodeMapel}>{m.namaMapel || m.kodeMapel}</option>)}
+              </select>
+            )}
+            <button
+              type="button"
+              onClick={() => muatSemuaData(true)}
+              disabled={memuat}
+              style={{
+                padding: '7px 12px', borderRadius: 9, border: '1px solid #cbd5e1', background: '#fff',
+                color: '#334155', fontSize: 12, fontWeight: 700, cursor: memuat ? 'wait' : 'pointer',
+                display: 'inline-flex', alignItems: 'center', gap: 6,
+              }}
+            >
+              <RefreshCw size={13} className={memuat ? 'spin' : ''} /> Segarkan Data
+            </button>
+          </div>
         </div>
 
-        {!dibuka ? (
-          <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 12, padding: 16, color: '#78350f', fontSize: 13 }}>
-            <Info size={16} style={{ verticalAlign: -3, marginRight: 6 }} />
-            Periode pengisian laporan belajar <b>belum/sedang tidak dibuka</b> oleh admin. Tugas akan muncul di sini begitu admin membuka periode pengisian.
+        {/* Bar status periode + progres rapor */}
+        <div style={{
+          background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '12px 14px',
+          marginBottom: 14, display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center', justifyContent: 'space-between',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <span style={{
+              fontSize: 11, fontWeight: 800, padding: '4px 10px', borderRadius: 99,
+              background: statusSakelar.dibuka ? '#dcfce7' : '#eef2ff',
+              color: statusSakelar.dibuka ? '#166534' : '#3730a3',
+              border: `1px solid ${statusSakelar.dibuka ? '#86efac' : '#c7d2fe'}`,
+            }}>
+              {statusSakelar.dibuka ? `🟢 Periode Rapor Dibuka: ${periodeLabel}` : `📌 Mode Pantau & Siapkan Rapor · ${periodeLabel}`}
+            </span>
+            <span style={{ fontSize: 12, color: '#64748b' }}>
+              <b>{daftarSiswaMapel.length}</b> siswa terdaftar di <b>{namaMapelAktif}</b>
+            </span>
           </div>
-        ) : (
-          <>
-            {/* v1.5: penegas peran tentor — capaian guru = isi utama PDF orang tua */}
-            <div style={{ background: '#eef2ff', border: '1px solid #c7d2fe', borderRadius: 12, padding: '10px 14px', marginBottom: 14, fontSize: 11.5, color: '#3730a3', lineHeight: 1.55 }}>
-              ✍️ Capaian yang Anda isi adalah <b>isi utama PDF orang tua</b>; bukti otomatis (kuis, try out, kehadiran) tampil sebagai bahan pendukung. Siswa yang bukti otomatisnya masih tipis periode ini sangat mengandalkan penilaian Anda.
+          <div style={{ minWidth: 200, flex: '0 1 240px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>
+              <span style={{ color: '#475569' }}>Progres Rapor {periodeLabel}</span>
+              <span style={{ color: progres.semuaSelesai ? '#16a34a' : '#4338ca' }}>{progres.selesai}/{progres.total} selesai</span>
             </div>
-            {/* bar periode + mapel + progres */}
-            <div style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: 12, padding: 14, marginBottom: 14 }}>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
-                <div>
-                  <div style={{ fontSize: 11, color: '#94a3b8', fontWeight: 700 }}>PERIODE</div>
-                  <div style={{ fontSize: 14, fontWeight: 800, color: '#1e293b' }}>{cfg?.periodeLabel || periode}</div>
-                </div>
-                {daftarMapel.length > 1 && (
-                  <label style={{ fontSize: 12 }}>
-                    <div style={{ marginBottom: 4, fontWeight: 700, color: '#475569' }}>Mapel yang diisi</div>
-                    <select value={kodeMapelAktif} onChange={(e) => { setKodeMapelAktif(e.target.value); tutupForm(); }} style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}>
-                      {daftarMapel.map((m) => <option key={m.kodeMapel} value={m.kodeMapel}>{m.namaMapel || m.kodeMapel}</option>)}
-                    </select>
-                  </label>
-                )}
-                <div style={{ minWidth: 180 }}>
-                  <div style={{ fontSize: 11, color: '#94a3b8', fontWeight: 700, marginBottom: 4 }}>PROGRES PENGISIAN</div>
-                  <div style={{ fontSize: 13, fontWeight: 800, color: progres.semuaSelesai ? '#16a34a' : '#1e293b' }}>
-                    {progres.selesai}/{progres.total} siswa selesai
-                  </div>
-                  <div style={{ height: 8, background: '#e2e8f0', borderRadius: 99, overflow: 'hidden', marginTop: 4 }}>
-                    <div style={{ height: '100%', width: `${progres.persenSelesai}%`, background: progres.semuaSelesai ? '#16a34a' : '#6366f1', transition: 'width .3s' }} />
-                  </div>
-                </div>
+            <div style={{ height: 7, background: '#e2e8f0', borderRadius: 99, overflow: 'hidden' }}>
+              <div style={{ height: '100%', width: `${progres.persenSelesai}%`, background: progres.semuaSelesai ? '#16a34a' : '#4f46e5', transition: 'width .3s' }} />
+            </div>
+          </div>
+        </div>
+
+        {pesanError && (
+          <div style={{ background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', borderRadius: 10, padding: '8px 12px', fontSize: 12, marginBottom: 12 }}>
+            ⚠️ {pesanError}
+          </div>
+        )}
+
+        {/* Layout 2 Kolom: Daftar Siswa (Kiri) + Profil & Tracker Siswa (Kanan) */}
+        <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+          {/* PANEL KIRI: DAFTAR SISWA MAPEL */}
+          <div style={{ flex: '1 1 300px', minWidth: 280, maxWidth: isMobile ? '100%' : 350, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+              <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <ClipboardList size={15} color="#4338ca" /> Daftar Siswa ({siswaTampil.length})
               </div>
-              {progres.semuaSelesai && (
-                <div style={{ marginTop: 10, fontSize: 12.5, color: '#166534', background: '#dcfce7', border: '1px solid #bbf7d0', borderRadius: 8, padding: '6px 10px' }}>
-                  ✅ Semua siswa sudah diisi. Tugas ini hilang dari dashboard Anda. Terima kasih — laporan siap diterbitkan admin.
-                </div>
-              )}
             </div>
 
-            <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-              {/* daftar siswa */}
-              <div style={{ flex: '1 1 300px', minWidth: 280, background: 'white', border: '1px solid #e2e8f0', borderRadius: 12, padding: 12 }}>
-                <div style={{ fontSize: 13, fontWeight: 800, color: '#1e293b', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <ClipboardList size={15} /> Siswa {namaMapelGuru(guru, kodeMapelAktif) || ''} ({siswa.length})
-                </div>
-                {memuat ? (
-                  <div style={{ fontSize: 12, color: '#94a3b8', padding: 12 }}><Loader2 size={14} className="spin" /> Memuat…</div>
-                ) : siswa.length === 0 ? (
-                  <div style={{ fontSize: 12.5, color: '#64748b', padding: 12, background: '#f8fafc', borderRadius: 8 }}>
-                    Tidak ada siswa terdaftar pada mapel ini. Siswa muncul di sini bila admin mendaftarkannya ke mapel Anda (lewat <b>Edit Siswa → Akses Mapel</b>) dan statusnya aktif.
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: '62vh', overflowY: 'auto' }}>
-                    {siswa.map((s) => {
-                      const st = statusSiswa(s.id);
-                      const meta = STATUS_META[st];
-                      const Ikon = meta.ikon;
-                      const aktif = terpilih?.id === s.id;
-                      const kuisAnak = petaKuisSiswa[s.id] || [];
-                      const rataKuis = kuisAnak.length > 0
-                        ? Math.round(kuisAnak.reduce((acc, x) => acc + x.skor, 0) / kuisAnak.length)
-                        : null;
-                      return (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() => bukaSiswa(s)}
-                          style={{
-                            textAlign: 'left', padding: '9px 11px', borderRadius: 10, cursor: 'pointer',
-                            border: `1px solid ${aktif ? '#6366f1' : '#e2e8f0'}`,
-                            background: aktif ? '#eef2ff' : 'white', display: 'flex', alignItems: 'center', gap: 8,
-                          }}
-                        >
-                          <Ikon size={15} color={meta.warna} />
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontSize: 13, fontWeight: 700, color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.nama}</div>
-                            <div style={{ fontSize: 10.5, color: '#94a3b8' }}>{s.kelasSekolah || s.kelas || '—'} · {meta.label}</div>
-                          </div>
-                          {rataKuis !== null && (
-                            <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 7px', borderRadius: 99, background: rataKuis >= 75 ? '#dcfce7' : '#fef3c7', color: rataKuis >= 75 ? '#166534' : '#92400e', whiteSpace: 'nowrap' }}>
-                              Kuis {rataKuis} ({kuisAnak.length}×)
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+            {/* Search + Filter Kelas + Urut */}
+            <div style={{ position: 'relative', marginBottom: 8 }}>
+              <Search size={14} color="#94a3b8" style={{ position: 'absolute', left: 10, top: 9 }} />
+              <input
+                type="text"
+                value={cariSiswa}
+                onChange={(e) => setCariSiswa(e.target.value)}
+                placeholder="Cari nama atau ID siswa..."
+                style={{ width: '100%', padding: '7px 10px 7px 30px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12, boxSizing: 'border-box' }}
+              />
+            </div>
+            <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
+              <select value={filterKelas} onChange={(e) => setFilterKelas(e.target.value)} style={{ flex: 1, padding: '5px 7px', borderRadius: 7, border: '1px solid #cbd5e1', fontSize: 11.5 }}>
+                {opsiKelas.map((k) => <option key={k} value={k}>{k === 'Semua' ? 'Semua Kelas' : k}</option>)}
+              </select>
+              <select value={urutSiswa} onChange={(e) => setUrutSiswa(e.target.value)} style={{ flex: 1, padding: '5px 7px', borderRadius: 7, border: '1px solid #cbd5e1', fontSize: 11.5 }}>
+                <option value="nama">Urut: Nama A–Z</option>
+                <option value="nilai_tinggi">Nilai Tertinggi</option>
+                <option value="perlu_perhatian">Perlu Perhatian</option>
+                <option value="belum_rapor">Belum Diisi Rapor</option>
+              </select>
+            </div>
 
-              {/* form capaian */}
-              <div style={{ flex: '2 1 420px', minWidth: 320 }}>
-                {!terpilih ? (
-                  <div style={{ background: 'white', border: '1px dashed #cbd5e1', borderRadius: 12, padding: 28, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>
-                    <Sparkles size={22} style={{ marginBottom: 6 }} />
-                    Pilih seorang siswa untuk mengisi capaian.
+            {memuat ? (
+              <div style={{ fontSize: 12, color: '#64748b', padding: 16, textAlign: 'center' }}>
+                <Loader2 size={16} className="spin" style={{ verticalAlign: -3, marginRight: 6 }} /> Memuat tracker siswa…
+              </div>
+            ) : siswaTampil.length === 0 ? (
+              <div style={{ fontSize: 12, color: '#64748b', padding: 14, background: '#f8fafc', borderRadius: 8, lineHeight: 1.5 }}>
+                Tidak ada siswa yang cocok. Siswa tampil di sini bila terdaftar di mapel <b>{namaMapelAktif}</b> dan berstatus aktif.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: '66vh', overflowY: 'auto', paddingRight: 2 }}>
+                {siswaTampil.map((s) => {
+                  const st = statusSiswa(s);
+                  const meta = STATUS_META[st];
+                  const Ikon = meta.ikon;
+                  const aktif = terpilih?.id === s.id;
+                  const ring = petaTracker[s.id]?.ringkasan;
+                  const ws = warnaSkor(ring?.rataRata);
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => bukaSiswa(s)}
+                      style={{
+                        textAlign: 'left', padding: '10px 11px', borderRadius: 10, cursor: 'pointer',
+                        border: `1.5px solid ${aktif ? '#4f46e5' : '#e2e8f0'}`,
+                        background: aktif ? '#eef2ff' : '#fff',
+                        display: 'flex', alignItems: 'center', gap: 9, transition: 'all .15s',
+                      }}
+                    >
+                      <div style={{
+                        width: 34, height: 34, borderRadius: 99, flexShrink: 0,
+                        background: aktif ? '#4f46e5' : '#f1f5f9',
+                        color: aktif ? '#fff' : '#334155',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        fontSize: 12.5, fontWeight: 800,
+                      }}>
+                        {String(s.nama || 'S').trim().slice(0, 2).toUpperCase()}
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {s.nama}
+                        </div>
+                        <div style={{ fontSize: 10.5, color: '#64748b', display: 'flex', alignItems: 'center', gap: 5, marginTop: 2 }}>
+                          <span>{s.kelasSekolah || s.kelas || '—'}</span>
+                          <span>·</span>
+                          <span>{ring?.jumlah || 0} nilai</span>
+                          <span>·</span>
+                          <span style={{ color: meta.warna, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                            <Ikon size={11} /> {st === 'selesai' ? 'Selesai' : (st === 'draft' ? 'Draft' : 'Belum')}
+                          </span>
+                        </div>
+                      </div>
+                      <div style={{
+                        minWidth: 38, textAlign: 'center', padding: '3px 7px', borderRadius: 8,
+                        background: ws.bg, color: ws.text, border: `1px solid ${ws.border}`,
+                        fontSize: 12, fontWeight: 900,
+                      }}>
+                        {ring?.rataRata ?? '—'}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* PANEL KANAN: PROFIL LENGKAP & TRACKER SISWA */}
+          <div style={{ flex: '2.2 1 520px', minWidth: 320 }}>
+            {!terpilih ? (
+              <div style={{ background: '#fff', border: '1.5px dashed #cbd5e1', borderRadius: 14, padding: '48px 24px', textAlign: 'center', color: '#64748b' }}>
+                <BarChart3 size={34} color="#6366f1" style={{ marginBottom: 10 }} />
+                <div style={{ fontSize: 15, fontWeight: 800, color: '#1e293b', marginBottom: 4 }}>
+                  Pilih Siswa untuk Membuka Profil &amp; Tracker {namaMapelAktif}
+                </div>
+                <div style={{ fontSize: 12.5, maxWidth: 440, margin: '0 auto', lineHeight: 1.55 }}>
+                  Klik salah satu nama siswa di sebelah kiri untuk melihat seluruh riwayat pengerjaan kuis AI, latihan pendampingan, tugas, try out, kehadiran, input nilai tambahan, dan pengisian rapor.
+                </div>
+              </div>
+            ) : (
+              <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: isMobile ? 14 : 18 }}>
+                {/* HEADER PROFIL SISWA */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, paddingBottom: 14, borderBottom: '1px solid #e2e8f0', marginBottom: 14 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <div style={{
+                      width: 46, height: 46, borderRadius: 99,
+                      background: 'linear-gradient(135deg,#4f46e5,#0d9488)', color: '#fff',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, fontWeight: 900,
+                    }}>
+                      {String(terpilih.nama || 'S').trim().slice(0, 2).toUpperCase()}
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 17, fontWeight: 900, color: '#0f172a' }}>{terpilih.nama}</div>
+                      <div style={{ fontSize: 11.5, color: '#64748b', display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginTop: 2 }}>
+                        <span>ID: <b>{terpilih.studentId || terpilih.nim || terpilih.id.slice(0, 8)}</b></span>
+                        <span>·</span>
+                        <span>{terpilih.kelasSekolah || terpilih.kelas || '—'}{terpilih.jenjang ? ` (${terpilih.jenjang})` : ''}</span>
+                        <span>·</span>
+                        <span style={{ background: '#eef2ff', color: '#3730a3', padding: '1px 8px', borderRadius: 99, fontWeight: 700 }}>
+                          📚 {namaMapelAktif}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                ) : (
-                  <div style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16 }}>
-                    {/* identitas / profil siswa */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, paddingBottom: 12, borderBottom: '1px solid #f1f5f9', marginBottom: 12 }}>
-                      <div style={{ width: 40, height: 40, borderRadius: 99, background: '#eef2ff', color: '#4338ca', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><User size={20} /></div>
-                      <div>
-                        <div style={{ fontSize: 15, fontWeight: 800, color: '#1e293b' }}>{terpilih.nama}</div>
-                        <div style={{ fontSize: 11.5, color: '#64748b' }}>
-                          {terpilih.kelasSekolah || terpilih.kelas || '—'}{terpilih.jenjang ? ` · ${terpilih.jenjang}` : ''} · {namaMapelGuru(guru, kodeMapelAktif) || kodeMapelAktif}
+                  <button
+                    type="button"
+                    onClick={() => setBukaFormNilai((v) => !v)}
+                    style={{
+                      padding: '8px 13px', borderRadius: 9, border: 'none',
+                      background: bukaFormNilai ? '#e2e8f0' : '#0d9488',
+                      color: bukaFormNilai ? '#334155' : '#fff',
+                      fontSize: 12, fontWeight: 800, cursor: 'pointer',
+                      display: 'inline-flex', alignItems: 'center', gap: 6,
+                    }}
+                  >
+                    {bukaFormNilai ? <><X size={14} /> Tutup Form Nilai</> : <><Plus size={14} /> Input Nilai Tambahan</>}
+                  </button>
+                </div>
+
+                {/* FORM INLINE TAMBAH NILAI MANUAL (langsung masuk `grades` & tracker!) */}
+                {bukaFormNilai && (
+                  <form onSubmit={handleSimpanNilaiTambahan} style={{ background: '#f0fdfa', border: '1.5px solid #5eead4', borderRadius: 12, padding: 14, marginBottom: 14 }}>
+                    <div style={{ fontSize: 13, fontWeight: 800, color: '#0f766e', marginBottom: 8 }}>
+                      ➕ Input Nilai Tambahan — {terpilih.nama} ({namaMapelAktif})
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '2fr 1fr 90px 135px', gap: 8, marginBottom: 8 }}>
+                      <input
+                        type="text"
+                        placeholder="Judul / Topik (mis. UAS Semester 1, Ulangan Bab 3)"
+                        value={nilaiBaru.judul}
+                        onChange={(e) => setNilaiBaru((n) => ({ ...n, judul: e.target.value }))}
+                        style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid #99f6e4', fontSize: 12.5, background: '#fff' }}
+                        required
+                      />
+                      <select
+                        value={nilaiBaru.jenis}
+                        onChange={(e) => setNilaiBaru((n) => ({ ...n, jenis: e.target.value }))}
+                        style={{ padding: '7px 8px', borderRadius: 8, border: '1px solid #99f6e4', fontSize: 12.5, background: '#fff' }}
+                      >
+                        <option value="UAS">UAS / PAS</option>
+                        <option value="UTS">UTS / PTS</option>
+                        <option value="Ulangan Harian">Ulangan Harian</option>
+                        <option value="Latihan Buku Besar">Latihan Buku Besar</option>
+                        <option value="Kuis Offline">Kuis Offline</option>
+                        <option value="Tugas">Tugas</option>
+                      </select>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        placeholder="Nilai"
+                        value={nilaiBaru.skor}
+                        onChange={(e) => setNilaiBaru((n) => ({ ...n, skor: e.target.value }))}
+                        style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid #99f6e4', fontSize: 12.5, fontWeight: 800, background: '#fff' }}
+                        required
+                      />
+                      <input
+                        type="date"
+                        value={nilaiBaru.tanggal}
+                        onChange={(e) => setNilaiBaru((n) => ({ ...n, tanggal: e.target.value }))}
+                        style={{ padding: '7px 8px', borderRadius: 8, border: '1px solid #99f6e4', fontSize: 12, background: '#fff' }}
+                      />
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <input
+                        type="text"
+                        placeholder="Catatan singkat (opsional, mis. rapi & cepat menyelesaikan soal cerita)"
+                        value={nilaiBaru.catatan}
+                        onChange={(e) => setNilaiBaru((n) => ({ ...n, catatan: e.target.value }))}
+                        style={{ flex: '1 1 240px', padding: '7px 10px', borderRadius: 8, border: '1px solid #99f6e4', fontSize: 12, background: '#fff' }}
+                      />
+                      <button
+                        type="submit"
+                        disabled={menyimpanNilai}
+                        style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#0f766e', color: '#fff', fontSize: 12, fontWeight: 800, cursor: menyimpanNilai ? 'wait' : 'pointer' }}
+                      >
+                        {menyimpanNilai ? 'Menyimpan…' : '💾 Simpan ke Tracker & Rapor'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {/* 4 KARTU KPI KHUSUS MAPEL */}
+                {(() => {
+                  const r = trackerTerpilih?.ringkasan || {};
+                  const kh = trackerTerpilih?.kehadiran || { hadir: 0, total: 0 };
+                  const ws = warnaSkor(r.rataRata);
+                  const jmlKuis = (trackerTerpilih?.aktivitas || []).filter((a) => a.kategori === 'kuis_ai' || a.kategori === 'pendampingan').length;
+                  const jmlLain = (trackerTerpilih?.aktivitas || []).filter((a) => a.kategori === 'tugas' || a.kategori === 'manual' || a.kategori === 'tryout').length;
+                  return (
+                    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)', gap: 10, marginBottom: 14 }}>
+                      <div style={{ background: ws.bg, border: `1px solid ${ws.border}`, borderRadius: 11, padding: '10px 12px' }}>
+                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#475569' }}>RATA-RATA MAPEL</div>
+                        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 2 }}>
+                          <span style={{ fontSize: 22, fontWeight: 900, color: ws.text }}>{r.rataRata ?? '—'}</span>
+                          {r.predikat && <span style={{ fontSize: 12, fontWeight: 800, color: ws.text }}>({r.predikat})</span>}
+                        </div>
+                        <div style={{ fontSize: 10.5, color: '#475569', marginTop: 2 }}>
+                          {r.tren === 'naik' ? `📈 Naik +${r.deltaTren}` : r.tren === 'turun' ? `📉 Turun ${r.deltaTren}` : r.jumlah >= 2 ? '➡️ Stabil' : 'Belum cukup tren'}
+                        </div>
+                      </div>
+
+                      <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 11, padding: '10px 12px' }}>
+                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#475569' }}>KUIS AI &amp; PENDAMPINGAN</div>
+                        <div style={{ fontSize: 22, fontWeight: 900, color: '#4338ca', marginTop: 2 }}>{jmlKuis}×</div>
+                        <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 2 }}>
+                          {r.tertinggi != null ? `Max ${r.tertinggi} · Min ${r.terendah}` : 'Belum ada skor'}
+                        </div>
+                      </div>
+
+                      <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 11, padding: '10px 12px' }}>
+                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#475569' }}>TUGAS, TO &amp; MANUAL</div>
+                        <div style={{ fontSize: 22, fontWeight: 900, color: '#0f766e', marginTop: 2 }}>{jmlLain}×</div>
+                        <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 2 }}>Total {r.jumlah || 0} rekaman nilai</div>
+                      </div>
+
+                      <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 11, padding: '10px 12px' }}>
+                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#475569' }}>KEHADIRAN MAPEL</div>
+                        <div style={{ fontSize: 22, fontWeight: 900, color: '#0284c7', marginTop: 2 }}>
+                          {r.persenHadir != null ? `${r.persenHadir}%` : '—'}
+                        </div>
+                        <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 2 }}>
+                          {kh.total > 0 ? `${kh.hadir}/${kh.total} pertemuan` : 'Belum ada log absen'}
                         </div>
                       </div>
                     </div>
+                  );
+                })()}
 
-                    {/* Rekap Nilai Kuis AI & Latihan Pendampingan (Otomatis dari Sistem) */}
-                    {(() => {
-                      const kuisAnak = petaKuisSiswa[terpilih.id] || [];
-                      if (kuisAnak.length === 0) {
-                        return (
-                          <div style={{ background: '#f8fafc', border: '1px dashed #cbd5e1', borderRadius: 10, padding: '9px 12px', marginBottom: 12, fontSize: 11.5, color: '#64748b' }}>
-                            📊 Belum ada rekaman nilai Kuis AI / Latihan untuk mapel ini — penilaian langsung mengacu pada observasi kelas Anda.
-                          </div>
-                        );
-                      }
-                      const rata = Math.round(kuisAnak.reduce((a, x) => a + x.skor, 0) / kuisAnak.length);
-                      const predSaran = predikatDariAngka(rata);
-                      return (
-                        <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: '10px 12px', marginBottom: 12 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
-                            <div style={{ fontSize: 12, fontWeight: 800, color: '#166534' }}>
-                              📊 Rekap Kuis AI &amp; Latihan ({kuisAnak.length}×) · Rata-rata: <b>{rata}</b> (Saran Predikat: <b>{predSaran}</b>)
+                {/* SUB-TAB PROFIL: TRACKER & ANALISIS vs INPUT CAPAIAN RAPOR */}
+                <div style={{ display: 'flex', gap: 6, borderBottom: '1.5px solid #e2e8f0', marginBottom: 14 }}>
+                  <button
+                    type="button"
+                    onClick={() => setTabProfil('tracker')}
+                    style={{
+                      padding: '9px 14px', border: 'none', background: 'none', cursor: 'pointer',
+                      fontSize: 13, fontWeight: 800,
+                      color: tabProfil === 'tracker' ? '#4338ca' : '#64748b',
+                      borderBottom: tabProfil === 'tracker' ? '2.5px solid #4338ca' : '2.5px solid transparent',
+                      marginBottom: -1.5,
+                    }}
+                  >
+                    📊 Tracker &amp; Analisis Nilai ({trackerTerpilih?.aktivitas?.length || 0})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTabProfil('rapor')}
+                    style={{
+                      padding: '9px 14px', border: 'none', background: 'none', cursor: 'pointer',
+                      fontSize: 13, fontWeight: 800,
+                      color: tabProfil === 'rapor' ? '#4338ca' : '#64748b',
+                      borderBottom: tabProfil === 'rapor' ? '2.5px solid #4338ca' : '2.5px solid transparent',
+                      marginBottom: -1.5,
+                    }}
+                  >
+                    📝 Input Capaian &amp; Rapor Siswa {statusSiswa(terpilih) === 'selesai' ? '✅' : ''}
+                  </button>
+                </div>
+
+                {/* ==================== TAB 1: TRACKER & ANALISIS ==================== */}
+                {tabProfil === 'tracker' && (
+                  <div>
+                    <GrafikTrenMini aktivitas={trackerTerpilih?.aktivitas || []} />
+
+                    {/* Analisis Kekuatan vs Area Perlu Penguatan */}
+                    {(trackerTerpilih?.ringkasan?.kekuatan?.length > 0 || trackerTerpilih?.ringkasan?.perluPenguatan?.length > 0) && (
+                      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 10, marginBottom: 12 }}>
+                        <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: '9px 12px' }}>
+                          <div style={{ fontSize: 11.5, fontWeight: 800, color: '#166534', marginBottom: 4 }}>💪 Materi Sudah Dikuasai (≥ 80)</div>
+                          {trackerTerpilih.ringkasan.kekuatan.length > 0 ? (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                              {trackerTerpilih.ringkasan.kekuatan.map((x) => (
+                                <span key={x.uid} style={{ fontSize: 10.5, background: '#fff', border: '1px solid #86efac', borderRadius: 99, padding: '2px 8px', color: '#166534' }}>
+                                  {x.judul} <b>({x.skor})</b>
+                                </span>
+                              ))}
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setForm((f) => ({
-                                  ...f,
-                                  capaian: {
-                                    ...f.capaian,
-                                    pemahaman: {
-                                      ...f.capaian.pemahaman,
-                                      predikat: predSaran,
-                                    },
-                                  },
-                                }));
-                              }}
-                              style={{ padding: '4px 10px', borderRadius: 99, border: '1px solid #86efac', background: '#ffffff', color: '#15803d', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
-                            >
-                              ✨ Terapkan Predikat {predSaran} ke Pemahaman
-                            </button>
-                          </div>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-                            {kuisAnak.slice(0, 8).map((k) => (
-                              <span key={k.id} style={{ fontSize: 10.5, background: '#ffffff', border: '1px solid #d1fae5', borderRadius: 8, padding: '2px 8px', color: '#1e293b' }}>
-                                <b>{k.skor}</b> · {k.judul}{k.tanggal ? ` (${k.tanggal})` : ''}
-                              </span>
-                            ))}
-                          </div>
+                          ) : <div style={{ fontSize: 11, color: '#64748b' }}>Belum ada skor ≥ 80.</div>}
                         </div>
-                      );
-                    })()}
+                        <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '9px 12px' }}>
+                          <div style={{ fontSize: 11.5, fontWeight: 800, color: '#92400e', marginBottom: 4 }}>🎯 Perlu Penguatan / Remedi (&lt; 75)</div>
+                          {trackerTerpilih.ringkasan.perluPenguatan.length > 0 ? (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                              {trackerTerpilih.ringkasan.perluPenguatan.map((x) => (
+                                <span key={x.uid} style={{ fontSize: 10.5, background: '#fff', border: '1px solid #fcd34d', borderRadius: 99, padding: '2px 8px', color: '#92400e' }}>
+                                  {x.judul} <b>({x.skor})</b>
+                                </span>
+                              ))}
+                            </div>
+                          ) : <div style={{ fontSize: 11, color: '#15803d' }}>Bagus! Tidak ada materi di bawah KKM 75.</div>}
+                        </div>
+                      </div>
+                    )}
 
-                    {/* dimensi capaian */}
+                    {/* Filter jenis aktivitas */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                        {[
+                          { id: 'semua', label: 'Semua' },
+                          { id: 'kuis_ai', label: 'Kuis AI' },
+                          { id: 'pendampingan', label: 'Pendampingan' },
+                          { id: 'tugas', label: 'Tugas' },
+                          { id: 'tryout', label: 'Try Out' },
+                          { id: 'manual', label: 'Input Tentor' },
+                        ].map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setFilterKategori(f.id)}
+                            style={{
+                              padding: '4px 10px', borderRadius: 99, fontSize: 11, fontWeight: 700, cursor: 'pointer',
+                              border: `1px solid ${filterKategori === f.id ? '#4f46e5' : '#cbd5e1'}`,
+                              background: filterKategori === f.id ? '#eef2ff' : '#fff',
+                              color: filterKategori === f.id ? '#3730a3' : '#475569',
+                            }}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
+                      {aktivitasTerfilter.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={togglePilihSemuaFilter}
+                          style={{ background: 'none', border: 'none', color: '#4338ca', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', padding: 0 }}
+                        >
+                          {aktivitasTerfilter.every((a) => selectedUids.has(a.uid)) ? 'Lepas Semua Centang' : 'Centang Semua'}
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Tabel Riwayat Pengerjaan Siswa */}
+                    {aktivitasTerfilter.length === 0 ? (
+                      <div style={{ background: '#f8fafc', border: '1px dashed #cbd5e1', borderRadius: 10, padding: '24px 16px', textAlign: 'center', color: '#64748b', fontSize: 12.5 }}>
+                        <BookOpen size={22} color="#94a3b8" style={{ marginBottom: 6 }} />
+                        <div>Belum ada riwayat nilai pada kategori ini di mapel <b>{namaMapelAktif}</b>.</div>
+                        <div style={{ fontSize: 11.5, marginTop: 4 }}>
+                          Anda bisa klik <b>+ Input Nilai Tambahan</b> di kanan atas untuk memasukkan nilai UAS / ulangan / buku besar siswa ini.
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden', marginBottom: 12 }}>
+                        <div style={{ overflowX: 'auto' }}>
+                          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                            <thead>
+                              <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', textAlign: 'left' }}>
+                                <th style={{ padding: '8px 10px', width: 34 }}>Pilih</th>
+                                <th style={{ padding: '8px 10px' }}>Tanggal</th>
+                                <th style={{ padding: '8px 10px' }}>Sumber</th>
+                                <th style={{ padding: '8px 10px' }}>Materi / Judul Asesmen</th>
+                                <th style={{ padding: '8px 10px', textAlign: 'center' }}>Nilai</th>
+                                <th style={{ padding: '8px 10px' }}>Rincian</th>
+                                <th style={{ padding: '8px 6px', width: 32 }}></th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {aktivitasTerfilter.map((item) => {
+                                const checked = selectedUids.has(item.uid);
+                                const kb = KATEGORI_BADGE[item.kategori] || KATEGORI_BADGE.manual;
+                                const ws = warnaSkor(item.skor);
+                                return (
+                                  <tr
+                                    key={item.uid}
+                                    onClick={() => toggleUid(item.uid)}
+                                    style={{
+                                      borderBottom: '1px solid #f1f5f9',
+                                      background: checked ? '#fafaff' : '#fff',
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                                      {checked
+                                        ? <CheckSquare size={16} color="#4f46e5" />
+                                        : <Square size={16} color="#cbd5e1" />}
+                                    </td>
+                                    <td style={{ padding: '8px 10px', color: '#64748b', whiteSpace: 'nowrap', fontSize: 11.5 }}>
+                                      <Calendar size={11} style={{ verticalAlign: -1, marginRight: 4 }} />{item.tanggal}
+                                    </td>
+                                    <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
+                                      <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 8px', borderRadius: 99, background: kb.bg, color: kb.color, border: `1px solid ${kb.border}` }}>
+                                        {item.labelKategori}
+                                      </span>
+                                    </td>
+                                    <td style={{ padding: '8px 10px', fontWeight: 700, color: '#0f172a' }}>{item.judul}</td>
+                                    <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                                      <span style={{ display: 'inline-block', minWidth: 36, padding: '2px 8px', borderRadius: 8, background: ws.bg, color: ws.text, border: `1px solid ${ws.border}`, fontWeight: 900 }}>
+                                        {item.skor}
+                                      </span>
+                                    </td>
+                                    <td style={{ padding: '8px 10px', color: '#64748b', fontSize: 11.5 }}>{item.rincian}</td>
+                                    <td style={{ padding: '8px 6px', textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
+                                      {item.bisaHapus && (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleHapusNilaiManual(item)}
+                                          title="Hapus nilai manual ini"
+                                          style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', padding: 2 }}
+                                        >
+                                          <Trash2 size={14} />
+                                        </button>
+                                      )}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Bar Aksi Bawah Tracker -> Input ke Rapor */}
+                    <div style={{
+                      background: 'linear-gradient(135deg,#eef2ff,#f0fdfa)', border: '1.5px solid #c7d2fe',
+                      borderRadius: 12, padding: '12px 14px',
+                      display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10,
+                    }}>
+                      <div>
+                        <div style={{ fontSize: 12.5, fontWeight: 800, color: '#1e293b' }}>
+                          {analisisTerpilih.jumlah > 0
+                            ? `✅ ${analisisTerpilih.jumlah} nilai dicentang untuk analisis · Rata-rata: ${analisisTerpilih.rataRata} (Predikat ${analisisTerpilih.predikat})`
+                            : 'Centang nilai di atas yang ingin dijadikan dasar rapor, atau langsung lanjut ke form rapor.'}
+                        </div>
+                        <div style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
+                          Predikat &amp; draf catatan orang tua otomatis dirangkum dari nilai yang Anda centang (tetap bisa diedit).
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => terapkanNilaiTerpilihKeRapor({ pindahTab: true, timpaCatatan: false })}
+                        style={{
+                          padding: '9px 16px', borderRadius: 10, border: 'none',
+                          background: '#4338ca', color: '#fff', fontSize: 12.5, fontWeight: 800,
+                          cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
+                        }}
+                      >
+                        <Award size={15} /> Input Analisis ke Rapor Siswa <ArrowRight size={14} />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* ==================== TAB 2: INPUT CAPAIAN & RAPOR ==================== */}
+                {tabProfil === 'rapor' && form && (
+                  <div>
+                    {/* Ringkasan dasar nilai terpilih + tombol isi otomatis */}
+                    <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: '10px 12px', marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      <div style={{ fontSize: 12, color: '#166534' }}>
+                        {analisisTerpilih.jumlah > 0 ? (
+                          <>
+                            📊 Dasar analisis: <b>{analisisTerpilih.jumlah} nilai terpilih</b> · Rata-rata <b>{analisisTerpilih.rataRata}</b> (Saran Predikat: <b>{analisisTerpilih.predikat}</b>)
+                          </>
+                        ) : (
+                          <>✍️ Belum ada nilai terpilih di tracker — penilaian langsung mengacu observasi kelas Anda.</>
+                        )}
+                      </div>
+                      {analisisTerpilih.jumlah > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => terapkanNilaiTerpilihKeRapor({ pindahTab: false, timpaCatatan: true })}
+                          style={{ padding: '5px 11px', borderRadius: 99, border: '1px solid #86efac', background: '#fff', color: '#15803d', fontSize: 11, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                        >
+                          <Sparkles size={12} /> Isi Ulang Predikat &amp; Draf Catatan dari Nilai Terpilih
+                        </button>
+                      )}
+                    </div>
+
+                    {/* 4 Dimensi Capaian */}
                     {DIMENSI_LAPORAN.map((dim) => {
                       const Ikon = IKON_DIMENSI[dim.ikon] || Brain;
                       const nilai = form.capaian[dim.key] || { predikat: '', deskriptor: [] };
                       return (
-                        <div key={dim.key} style={{ marginBottom: 14, padding: 12, border: '1px solid #eef2f7', borderRadius: 10, background: '#fcfdff' }}>
+                        <div key={dim.key} style={{ marginBottom: 12, padding: 12, border: '1px solid #eef2f7', borderRadius: 10, background: '#fcfdff' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 3 }}>
                             <Ikon size={15} color="#4338ca" />
                             <b style={{ fontSize: 13, color: '#1e293b' }}>{dim.label}</b>
                           </div>
                           <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 8 }}>{dim.pertanyaan}</div>
-                          {/* predikat */}
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
                             {PREDIKAT_CAPAIAN.map((p) => {
                               const on = nilai.predikat === p.huruf;
                               return (
-                                <button key={p.huruf} type="button" onClick={() => ubahPredikat(dim.key, p.huruf)}
+                                <button
+                                  key={p.huruf}
+                                  type="button"
+                                  onClick={() => ubahPredikat(dim.key, p.huruf)}
                                   style={{
                                     padding: '5px 11px', borderRadius: 99, cursor: 'pointer', fontSize: 11.5, fontWeight: 700,
                                     border: `1.5px solid ${on ? p.warna : '#e2e8f0'}`, background: on ? p.warna : 'white', color: on ? 'white' : '#64748b',
-                                  }}>
+                                  }}
+                                >
                                   {p.huruf} · {p.label}
                                 </button>
                               );
                             })}
                           </div>
-                          {/* deskriptor */}
                           <div style={{ fontSize: 10.5, color: '#94a3b8', marginBottom: 4 }}>Keterangan (pilih yang sesuai, boleh lebih dari satu):</div>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
                             {dim.deskriptor.map((d) => {
                               const on = (nilai.deskriptor || []).includes(d.id);
                               return (
-                                <button key={d.id} type="button" onClick={() => toggleDeskriptor(dim.key, d.id)}
+                                <button
+                                  key={d.id}
+                                  type="button"
+                                  onClick={() => toggleDeskriptor(dim.key, d.id)}
                                   style={{
                                     padding: '4px 9px', borderRadius: 8, cursor: 'pointer', fontSize: 11,
                                     border: `1px solid ${on ? '#a5b4fc' : '#e2e8f0'}`, background: on ? '#eef2ff' : 'white', color: on ? '#3730a3' : '#64748b',
-                                  }}>
+                                  }}
+                                >
                                   {on ? '✓ ' : ''}{d.teks}
                                 </button>
                               );
@@ -475,39 +1257,57 @@ export default function LaporanBelajarPage() {
                       );
                     })}
 
-                    {/* catatan guru */}
                     <label style={{ display: 'block', marginBottom: 12 }}>
-                      <div style={{ fontSize: 12, fontWeight: 700, color: '#475569', marginBottom: 4 }}>Catatan untuk orang tua (opsional)</div>
-                      <textarea value={form.catatanGuru} onChange={(e) => setForm((f) => ({ ...f, catatanGuru: e.target.value }))}
-                        rows={2} placeholder="Contoh: Ananda senang membantu teman dan cepat menangkap materi baru."
-                        style={{ width: '100%', padding: 9, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12.5, resize: 'vertical', boxSizing: 'border-box' }} />
+                      <div style={{ fontSize: 12, fontWeight: 700, color: '#475569', marginBottom: 4 }}>Catatan untuk orang tua (otomatis tercetak di PDF Rapor)</div>
+                      <textarea
+                        value={form.catatanGuru}
+                        onChange={(e) => setForm((f) => ({ ...f, catatanGuru: e.target.value }))}
+                        rows={3}
+                        placeholder="Contoh: Pada mapel Matematika, Ananda menunjukkan perkembangan sangat baik pada materi aljabar dan aktif bertanya di kelas."
+                        style={{ width: '100%', padding: 9, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12.5, resize: 'vertical', boxSizing: 'border-box' }}
+                      />
                     </label>
-                    {/* pengayaan */}
+
                     <label style={{ display: 'block', marginBottom: 14 }}>
                       <div style={{ fontSize: 12, fontWeight: 700, color: '#475569', marginBottom: 4 }}>Rencana pengayaan periode depan (opsional)</div>
-                      <textarea value={form.pengayaan} onChange={(e) => setForm((f) => ({ ...f, pengayaan: e.target.value }))}
-                        rows={2} placeholder="Contoh: lanjut ke soal HOTS dan latihan presentasi."
-                        style={{ width: '100%', padding: 9, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12.5, resize: 'vertical', boxSizing: 'border-box' }} />
+                      <textarea
+                        value={form.pengayaan}
+                        onChange={(e) => setForm((f) => ({ ...f, pengayaan: e.target.value }))}
+                        rows={2}
+                        placeholder="Contoh: Fokus penguatan pada soal cerita perbandingan & variasi soal HOTS."
+                        style={{ width: '100%', padding: 9, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12.5, resize: 'vertical', boxSizing: 'border-box' }}
+                      />
                     </label>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                      <button type="button" onClick={() => simpan(form)} disabled={menyimpan}
-                        style={{ padding: '9px 16px', borderRadius: 9, border: 'none', background: '#4338ca', color: 'white', fontWeight: 700, fontSize: 13, cursor: menyimpan ? 'default' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                        {menyimpan ? <Loader2 size={15} className="spin" /> : <Save size={15} />} Simpan
+                      <button
+                        type="button"
+                        onClick={() => simpan(form)}
+                        disabled={menyimpan}
+                        style={{ padding: '9px 18px', borderRadius: 9, border: 'none', background: '#4338ca', color: 'white', fontWeight: 800, fontSize: 13, cursor: menyimpan ? 'default' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                      >
+                        {menyimpan ? <Loader2 size={15} className="spin" /> : <Save size={15} />} Simpan Rapor Siswa
                       </button>
-                      <span style={{ fontSize: 11.5, color: '#94a3b8' }}>
+                      <button
+                        type="button"
+                        onClick={() => setTabProfil('tracker')}
+                        style={{ padding: '9px 14px', borderRadius: 9, border: '1px solid #cbd5e1', background: '#fff', color: '#475569', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}
+                      >
+                        ← Kembali ke Tracker
+                      </button>
+                      <span style={{ fontSize: 11.5, color: '#64748b' }}>
                         {statusPengisianSiswa({ capaian: form.capaian, catatanGuru: form.catatanGuru, pengayaan: form.pengayaan }) === 'selesai'
-                          ? '✅ Semua dimensi terisi — siswa ini dihitung selesai.'
-                          : 'Isi predikat keempat dimensi agar siswa dihitung selesai. Draft tersimpan otomatis.'}
+                          ? '✅ Semua 4 dimensi terisi — siap dicetak ke PDF Rapor Admin.'
+                          : 'Isi 4 predikat agar berstatus Selesai. Draft tersimpan otomatis.'}
                       </span>
-                      {pesanSimpan && <span style={{ fontSize: 11, color: '#475569' }}>{pesanSimpan}</span>}
+                      {pesanSimpan && <span style={{ fontSize: 11.5, fontWeight: 700, color: '#0f766e' }}>{pesanSimpan}</span>}
                     </div>
                   </div>
                 )}
               </div>
-            </div>
-          </>
-        )}
+            )}
+          </div>
+        </div>
       </div>
       <style>{`.spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}`}</style>
     </div>
