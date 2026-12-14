@@ -38,10 +38,11 @@ import SidebarAdmin from '../../components/SidebarAdmin';
 import { collection, getDocs, getDoc, setDoc, doc, serverTimestamp, query, where } from 'firebase/firestore';
 import { db } from '../../firebase';
 import {
-  hitungRaportSemuaSiswa, rentangPeriode, bangunDokumenRaport,
+  hitungRaportSemuaSiswa, rentangPeriode, bangunDokumenRaport, predikatDariNilai,
   bolehTimpaRaportFinal, VERSI_MESIN, MAPEL_PROSES, cocokSasaran, buatRingkasan,
   alasanSiswaNonaktif, waktuMs, waktuSelesaiSesi,
 } from '../../utils/raportOtomatis';
+import { kodeKurikulumDariNama } from '../../utils/identitasMapel';
 import { htmlRaportSiswa, htmlRaportMassal, judulCetakRaport, labelPeriodeManusiawi } from '../../utils/raportCetak';
 import { cetakLewatIframe } from '../../utils/kwitansi';
 import { RAPORT_COLLECTIONS } from '../../firebase/raportCollection';
@@ -111,6 +112,137 @@ function geserBulan(ym, delta) {
   if (!m) return bulanIni();
   const d = new Date(Number(m[1]), Number(m[2]) - 1 + delta, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/**
+ * Menyelaraskan hasil pratinjau & penerbitan dengan:
+ * 1) Foto profil siswa (`fotoUrl`) dari koleksi `students`
+ * 2) Standar 3 Nilai Resmi Tentor (`nilaiResmiTiga` & `rataRataResmi` di `laporan_belajar`)
+ * sehingga angka Akademik, Mapel Layak, dan Status di /admin/raport LANGSUNG KONEK
+ * dengan isian tentor di /guru/laporan-belajar!
+ */
+function selaraskanHasilDenganTentor(siswaHasil = [], laporanList = [], siswaMentah = [], periodeLabel = '') {
+  const fotoByKey = new Map();
+  const docKeNim = new Map();
+  (siswaMentah || []).forEach((s) => {
+    const foto = String(s?.fotoUrl || s?.photoUrl || s?.foto || s?.avatarUrl || '').trim();
+    const sid = String(s?.studentId || s?.nim || '').trim();
+    const docId = String(s?.id || '').trim();
+    if (docId && sid) docKeNim.set(docId, sid);
+    if (foto) {
+      if (sid) fotoByKey.set(sid, foto);
+      if (docId) fotoByKey.set(docId, foto);
+    }
+  });
+
+  const isRentang = String(periodeLabel || '').includes('..');
+  const [pA, pB] = isRentang ? String(periodeLabel).split('..') : [periodeLabel, periodeLabel];
+  const cocokPeriode = (p) => {
+    const s = String(p || '').trim();
+    if (!s) return false;
+    if (s === periodeLabel) return true;
+    if (isRentang && /^\d{4}-\d{2}$/.test(s)) return s >= pA && s <= pB;
+    return false;
+  };
+
+  // Kumpulkan laporan 3 nilai resmi terbaru per (siswa, mapel)
+  const lapPerSiswa = new Map();
+  (laporanList || []).forEach((d) => {
+    if (!cocokPeriode(d?.periode)) return;
+    const punya3 = Array.isArray(d?.nilaiResmiTiga) && d.nilaiResmiTiga.length === 3 && Number.isFinite(Number(d?.rataRataResmi));
+    if (!punya3) return;
+    const docId = String(d.studentId || '').trim();
+    const nim = String(d.studentNim || docKeNim.get(docId) || docId).trim();
+    if (!nim && !docId) return;
+    const keys = new Set([nim, docId].filter(Boolean));
+    keys.forEach((k) => {
+      if (!lapPerSiswa.has(k)) lapPerSiswa.set(k, new Map());
+      const mapelKey = String(d.kodeMapel || d.namaMapel || 'umum').toLowerCase();
+      const lama = lapPerSiswa.get(k).get(mapelKey);
+      if (!lama || String(d.periode || '') >= String(lama.periode || '')) {
+        lapPerSiswa.get(k).set(mapelKey, d);
+      }
+    });
+  });
+
+  return (siswaHasil || []).map((r) => {
+    const fotoUrl = fotoByKey.get(String(r.studentId || '')) || fotoByKey.get(String(r.studentDocId || '')) || '';
+    const mapLap = lapPerSiswa.get(String(r.studentId || '')) || lapPerSiswa.get(String(r.studentDocId || ''));
+    if (!mapLap || mapLap.size === 0) {
+      return fotoUrl ? { ...r, fotoUrl } : r;
+    }
+
+    const daftarLap = [...mapLap.values()];
+    const terpakai = new Set();
+    const cocokLap = (g, mp) => {
+      const kMp = String(mp.kode || mp.mapelKode || '').toLowerCase();
+      const kG = String(g.kodeMapel || '').toLowerCase();
+      const nMp = String(mp.nama || mp.mapel || '').toLowerCase();
+      const nG = String(g.namaMapel || '').toLowerCase();
+      return (kG && kMp && kG === kMp) || (nG && nMp && nG === nMp) || (kMp && kodeKurikulumDariNama(g.namaMapel) === kMp);
+    };
+
+    const perMapelBaru = (r.akademik?.perMapel || []).map((mp) => {
+      const g = daftarLap.find((x) => cocokLap(x, mp));
+      if (!g) return mp;
+      terpakai.add(g);
+      const nilaiResmi = Math.round(Number(g.rataRataResmi));
+      return {
+        ...mp,
+        nilaiAkhir: nilaiResmi,
+        nilai_akhir: nilaiResmi,
+        predikat: predikatDariNilai(nilaiResmi),
+        layak: true,
+        statusData: 'lengkap',
+        nilaiResmiTiga: g.nilaiResmiTiga,
+        tentorPenilai: g.teacherName || '',
+      };
+    });
+
+    daftarLap.forEach((g) => {
+      if (terpakai.has(g)) return;
+      const nilaiResmi = Math.round(Number(g.rataRataResmi));
+      perMapelBaru.push({
+        kode: g.kodeMapel || kodeKurikulumDariNama(g.namaMapel) || 'umum',
+        nama: g.namaMapel || g.kodeMapel || 'Mata Pelajaran',
+        nilaiAkhir: nilaiResmi,
+        nilai_akhir: nilaiResmi,
+        predikat: predikatDariNilai(nilaiResmi),
+        layak: true,
+        statusData: 'lengkap',
+        komponen: {},
+        nilaiResmiTiga: g.nilaiResmiTiga,
+        tentorPenilai: g.teacherName || '',
+      });
+    });
+
+    const mapelLayakList = perMapelBaru.filter((m) => m.layak && Number.isFinite(m.nilaiAkhir ?? m.nilai_akhir));
+    const rataBaru = mapelLayakList.length > 0
+      ? Math.round((mapelLayakList.reduce((acc, m) => acc + Number(m.nilaiAkhir ?? m.nilai_akhir), 0) / mapelLayakList.length) * 10) / 10
+      : r.akademik?.rataRata;
+    const t1 = mapelLayakList.length;
+    const t2 = perMapelBaru.filter((m) => !m.layak && Number.isFinite(m.nilaiAkhir ?? m.nilai_akhir)).length;
+    const t3 = Math.max(0, perMapelBaru.length - t1 - t2);
+
+    return {
+      ...r,
+      ...(fotoUrl ? { fotoUrl } : {}),
+      akademik: {
+        ...r.akademik,
+        perMapel: perMapelBaru,
+        rataRata: rataBaru,
+        predikat: predikatDariNilai(rataBaru),
+        statusData: t1 > 0 ? 'lengkap' : r.akademik?.statusData,
+      },
+      kelayakan: {
+        ...r.kelayakan,
+        mapelLayak: t1,
+        mapelTotal: perMapelBaru.length,
+        layakTerbit: t1 > 0 || Boolean(r.kelayakan?.layakTerbit),
+        profilBukti: { t1, t2, t3 },
+      },
+    };
+  });
 }
 
 export default function RaportOtomatisPage() {
@@ -467,7 +599,8 @@ export default function RaportOtomatisPage() {
       // bukan siswa di luar filter), lalu hasil disubset sesuai sasaran.
       const sasaran = { jenjang: jenjang === 'Semua' ? '' : jenjang, kelas: kelas === 'Semua' ? '' : kelas };
       const h = hitungRaportSemuaSiswa(mentah, periodeOpts, { sasaran, aliasIdentitas });
-      const subset = h.siswa.filter((r) => cocokSasaran(r, sasaran));
+      const subsetRaw = h.siswa.filter((r) => cocokSasaran(r, sasaran));
+      const subset = selaraskanHasilDenganTentor(subsetRaw, mentah?.laporanBelajar || [], mentah?.siswa || [], h.periode?.label || '');
       setHasil({
         ...h,
         siswa: subset,
@@ -503,7 +636,8 @@ export default function RaportOtomatisPage() {
     // DITERBITKAN hanya subset sasaran (audit & dokumen konsisten tabel).
     const sasaran = { jenjang: jenjang === 'Semua' ? '' : jenjang, kelas: kelas === 'Semua' ? '' : kelas };
     const hSemua = hitungRaportSemuaSiswa(mentah, optsPeriode, { sasaran, aliasIdentitas });
-    const subset = hSemua.siswa.filter((r) => cocokSasaran(r, sasaran));
+    const subsetRaw = hSemua.siswa.filter((r) => cocokSasaran(r, sasaran));
+    const subset = selaraskanHasilDenganTentor(subsetRaw, mentah?.laporanBelajar || [], mentah?.siswa || [], hSemua.periode?.label || '');
     const h = {
       ...hSemua,
       siswa: subset,
@@ -857,7 +991,7 @@ export default function RaportOtomatisPage() {
           dokProses: dokProses.data,
           catatanGuru: catatan,
           laporanGuru: lapSiswa,
-          identitas: { jenjang: r.jenjang },
+          identitas: { jenjang: r.jenjang, fotoUrl: r.fotoUrl || '' },
         }),
         judulCetakRaport({ nama: r.studentName, periode: r.periode }),
       );
@@ -899,7 +1033,7 @@ export default function RaportOtomatisPage() {
           dokProses: dokProses.data,
           catatanGuru: petaCatatan[r.studentId] || '',
           laporanGuru: petaLaporan[r.studentId] || petaLaporan[r.studentDocId] || [],
-          identitas: { jenjang: r.jenjang },
+          identitas: { jenjang: r.jenjang, fotoUrl: r.fotoUrl || '' },
         };
       });
       cetakLewatIframe(
@@ -1212,7 +1346,25 @@ export default function RaportOtomatisPage() {
                 <tbody>
                   {h.siswa.map((r) => (
                     <tr key={r.studentId} onClick={() => setDibuka(dibuka === r.studentId ? null : r.studentId)} style={{ cursor: 'pointer', background: dibuka === r.studentId ? '#eef2ff' : undefined }}>
-                      <td style={gayaTd}><b>{r.studentName}</b><div style={{ color: '#64748b', fontSize: 10.5 }}>{r.studentId}</div></td>
+                      <td style={gayaTd}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          {r.fotoUrl ? (
+                            <img
+                              src={r.fotoUrl}
+                              alt={r.studentName}
+                              style={{ width: 30, height: 30, borderRadius: 99, objectFit: 'cover', border: '1px solid #cbd5e1', flexShrink: 0 }}
+                            />
+                          ) : (
+                            <div style={{ width: 30, height: 30, borderRadius: 99, background: '#eef2ff', color: '#4338ca', fontSize: 11, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                              {String(r.studentName || 'S').trim().slice(0, 2).toUpperCase()}
+                            </div>
+                          )}
+                          <div>
+                            <b>{r.studentName}</b>
+                            <div style={{ color: '#64748b', fontSize: 10.5 }}>{r.studentId}</div>
+                          </div>
+                        </div>
+                      </td>
                       <td style={gayaTd}>{r.studentKelas || '—'}<div style={{ color: '#64748b', fontSize: 10.5 }}>{r.jenjang || '—'}</div></td>
                       <td style={gayaTd}>
                         <b style={{ color: warnaPredikat(r.akademik.predikat.huruf), fontSize: 13 }}>{fmtAngka(r.akademik.rataRata)} {r.akademik.predikat.huruf !== '—' ? `(${r.akademik.predikat.huruf})` : ''}</b>

@@ -143,12 +143,12 @@ export function bangunTrackerSiswaMapel({
       uid: `kuis_${x.id || ms}`,
       docId: x.id || '',
       kategori: 'kuis_ai',
-      labelKategori: 'Kuis AI',
-      judul: x.modulTitle || x.judul || 'Kuis AI',
+      labelKategori: 'Kuis Kelas',
+      judul: x.modulTitle || x.judul || 'Kuis Kelas',
       skor: Math.round(skor),
       rincian: Number.isFinite(benar) && Number.isFinite(total) && total > 0
         ? `${benar}/${total} benar`
-        : 'Kuis otomatis',
+        : 'Kuis evaluasi',
       ms,
       tanggal: formatTglRingkas(ms),
       bisaHapus: false,

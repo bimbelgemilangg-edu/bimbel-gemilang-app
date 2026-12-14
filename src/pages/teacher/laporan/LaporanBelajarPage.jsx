@@ -80,6 +80,42 @@ function warnaSkor(n) {
   return { text: '#991b1b', bg: '#fee2e2', border: '#fca5a5' };
 }
 
+function fotoSiswaDari(s) {
+  return String(s?.fotoUrl || s?.photoUrl || s?.foto || s?.avatarUrl || '').trim();
+}
+
+function AvatarSiswa({ siswa, size = 34, aktif = false, gradasi = false }) {
+  const [gagalImg, setGagalImg] = useState(false);
+  const url = fotoSiswaDari(siswa);
+  const inisial = String(siswa?.nama || 'S').trim().slice(0, 2).toUpperCase();
+  if (url && !gagalImg) {
+    return (
+      <img
+        src={url}
+        alt={siswa?.nama || 'Foto siswa'}
+        onError={() => setGagalImg(true)}
+        style={{
+          width: size, height: size, borderRadius: 99, flexShrink: 0,
+          objectFit: 'cover',
+          border: aktif ? '2px solid #4f46e5' : '1.5px solid #cbd5e1',
+          background: '#f1f5f9',
+        }}
+      />
+    );
+  }
+  return (
+    <div style={{
+      width: size, height: size, borderRadius: 99, flexShrink: 0,
+      background: gradasi ? 'linear-gradient(135deg,#4f46e5,#0d9488)' : (aktif ? '#4f46e5' : '#f1f5f9'),
+      color: (gradasi || aktif) ? '#fff' : '#334155',
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+      fontSize: Math.max(11, Math.round(size * 0.36)), fontWeight: 900,
+    }}>
+      {inisial}
+    </div>
+  );
+}
+
 /** Grafik SVG mini tren skor kronologis (terlama -> terbaru). */
 function GrafikTrenMini({ aktivitas = [] }) {
   const krono = useMemo(
@@ -721,7 +757,7 @@ export default function LaporanBelajarPage() {
               📊 Profil &amp; Tracker Siswa — {namaMapelAktif}
             </h1>
             <div style={{ fontSize: 12.5, color: '#475569' }}>
-              Pantau riwayat kuis AI, latihan, tugas, dan kehadiran tiap siswa khusus mapel Anda, analisis nilainya, lalu input ke Rapor Digital.
+              Pantau riwayat kuis kelas, latihan pendampingan, tugas, dan kehadiran tiap siswa khusus mapel Anda, analisis nilainya, lalu input ke Rapor Digital.
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -846,15 +882,7 @@ export default function LaporanBelajarPage() {
                         display: 'flex', alignItems: 'center', gap: 9, transition: 'all .15s',
                       }}
                     >
-                      <div style={{
-                        width: 34, height: 34, borderRadius: 99, flexShrink: 0,
-                        background: aktif ? '#4f46e5' : '#f1f5f9',
-                        color: aktif ? '#fff' : '#334155',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        fontSize: 12.5, fontWeight: 800,
-                      }}>
-                        {String(s.nama || 'S').trim().slice(0, 2).toUpperCase()}
-                      </div>
+                      <AvatarSiswa siswa={s} size={36} aktif={aktif} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {s.nama}
@@ -892,7 +920,7 @@ export default function LaporanBelajarPage() {
                   Pilih Siswa untuk Membuka Profil &amp; Tracker {namaMapelAktif}
                 </div>
                 <div style={{ fontSize: 12.5, maxWidth: 440, margin: '0 auto', lineHeight: 1.55 }}>
-                  Klik salah satu nama siswa di sebelah kiri untuk melihat seluruh riwayat pengerjaan kuis AI, latihan pendampingan, tugas, try out, kehadiran, input nilai tambahan, dan pengisian rapor.
+                  Klik salah satu nama siswa di sebelah kiri untuk melihat seluruh riwayat pengerjaan kuis kelas, latihan pendampingan, tugas, try out, kehadiran, input nilai tambahan, dan pengisian rapor.
                 </div>
               </div>
             ) : (
@@ -900,13 +928,7 @@ export default function LaporanBelajarPage() {
                 {/* HEADER PROFIL SISWA */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, paddingBottom: 14, borderBottom: '1px solid #e2e8f0', marginBottom: 14 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <div style={{
-                      width: 46, height: 46, borderRadius: 99,
-                      background: 'linear-gradient(135deg,#4f46e5,#0d9488)', color: '#fff',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, fontWeight: 900,
-                    }}>
-                      {String(terpilih.nama || 'S').trim().slice(0, 2).toUpperCase()}
-                    </div>
+                    <AvatarSiswa siswa={terpilih} size={52} gradasi />
                     <div>
                       <div style={{ fontSize: 17, fontWeight: 900, color: '#0f172a' }}>{terpilih.nama}</div>
                       <div style={{ fontSize: 11.5, color: '#64748b', display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginTop: 2 }}>
@@ -1021,7 +1043,7 @@ export default function LaporanBelajarPage() {
                       </div>
 
                       <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 11, padding: '10px 12px' }}>
-                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#475569' }}>KUIS AI &amp; PENDAMPINGAN</div>
+                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#475569' }}>KUIS KELAS &amp; PENDAMPINGAN</div>
                         <div style={{ fontSize: 22, fontWeight: 900, color: '#4338ca', marginTop: 2 }}>{jmlKuis}×</div>
                         <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 2 }}>
                           {r.tertinggi != null ? `Max ${r.tertinggi} · Min ${r.terendah}` : 'Belum ada skor'}
@@ -1168,7 +1190,7 @@ export default function LaporanBelajarPage() {
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
                         {[
                           { id: 'semua', label: 'Semua' },
-                          { id: 'kuis_ai', label: 'Kuis AI' },
+                          { id: 'kuis_ai', label: 'Kuis Kelas' },
                           { id: 'pendampingan', label: 'Pendampingan' },
                           { id: 'tugas', label: 'Tugas' },
                           { id: 'tryout', label: 'Try Out' },
