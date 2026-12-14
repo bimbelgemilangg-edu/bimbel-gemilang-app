@@ -35,6 +35,7 @@ import { useProfilSiswa } from '../../../utils/profilSiswa';
 import { useDataTargetKampus } from '../../../services/dataTargetKampus';
 import { saringPaketUntukSiswa } from '../../../utils/cocokkanTargetPaket';
 import { kurasAntreanHasilPendampingan } from '../../../utils/sinkronisasiHasilPendampingan';
+import { muatSemuaPaketTerbitan } from '../../../utils/pendampinganTerbitanStore';
 import {
   deteksiJenjangUjianAkhir,
   getDaftarUnitJalurUjian,
@@ -228,23 +229,20 @@ export default function JalurUjianAiPage() {
     }
   }, [storageWeeklyKey, refreshLatihanTick]);
 
-  // Efek memuat paket terbitan dari tentor untuk kelas pendampingan
+  // Efek memuat paket terbitan dari tentor untuk kelas pendampingan (Dual-Cloud: Firestore + Supabase)
+  const [sedangSegarkanTerbitan, setSedangSegarkanTerbitan] = useState(false);
   useEffect(() => {
+    let aktif = true;
     async function muatTerbitan() {
+      setSedangSegarkanTerbitan(true);
       let list = [];
       try {
-        const snap = await getDocs(collection(db, 'kelas_pendampingan_terbitan'));
-        snap.forEach((d) => list.push({ docId: d.id, ...d.data() }));
+        list = await muatSemuaPaketTerbitan(db);
       } catch (e) {
-        console.warn('Muat firestore terbitan fallback ke local:', e);
+        console.warn('Muat terbitan cloud error:', e);
+        list = [];
       }
-      if (list.length === 0) {
-        try {
-          list = JSON.parse(localStorage.getItem('gemilang_paket_pendampingan_terbitan') || '[]');
-        } catch (err) {
-          list = [];
-        }
-      }
+      if (!aktif) return;
       const normJenjang = (v) => {
         const u = String(v || '').trim().toUpperCase();
         if (u === 'UTBK' || u === 'SNBT' || u === 'SMA' || u === 'SMK' || u === 'MA' || u === 'ALUMNI') return 'SMA';
@@ -258,8 +256,12 @@ export default function JalurUjianAiPage() {
         return normJenjang(p.jenjang) === jenjangSiswa;
       });
       setDaftarTerbitanTentor(disaring);
+      setSedangSegarkanTerbitan(false);
     }
     muatTerbitan();
+    return () => {
+      aktif = false;
+    };
   }, [targetJenjang, refreshLatihanTick]);
 
   // Pemeriksa apakah suatu paket silabus resmi sudah dibuka kuncinya oleh tentor di kelas
@@ -293,7 +295,9 @@ export default function JalurUjianAiPage() {
     });
   }, [daftarTerbitanTentor]);
 
-  // 1. Tarik paket otomatis Firestore, sesi siswa, & bank_soal
+  // 1. Tarik paket otomatis Firestore & sesi siswa (HEMAT KUOTA: tidak lagi memindai seluruh koleksi bank_soal setiap siswa membuka halaman!)
+  const profilKelasKey = profil?.kelas || profil?.kelasSekolah || '';
+  const profilJenjangKey = profil?.jenjang || '';
   useEffect(() => {
     let aktif = true;
     async function muatData() {
@@ -304,32 +308,23 @@ export default function JalurUjianAiPage() {
       }
       try {
         const querySesi1 = studentId
-          ? getDocs(query(collection(db, 'tryout_sesi'), where('studentId', '==', studentId)))
+          ? getDocs(query(collection(db, 'tryout_sesi'), where('studentId', '==', studentId))).catch(() => ({ docs: [] }))
           : Promise.resolve({ docs: [] });
         const querySesi2 = (studentDocId && studentDocId !== studentId)
-          ? getDocs(query(collection(db, 'tryout_sesi'), where('studentId', '==', studentDocId)))
+          ? getDocs(query(collection(db, 'tryout_sesi'), where('studentId', '==', studentDocId))).catch(() => ({ docs: [] }))
           : Promise.resolve({ docs: [] });
-        const queryBank = getDocs(collection(db, 'bank_soal')).catch((e) => {
-          console.warn('Gagal memuat bank_soal:', e);
-          return { docs: [] };
-        });
-        const querySumber = getDocs(collection(db, 'sumber_soal')).catch((e) => {
-          console.warn('Gagal memuat sumber_soal:', e);
-          return { docs: [] };
-        });
+        const queryPaket = getDocs(query(collection(db, 'tryout_paket'), where('status', '==', 'aktif'))).catch(() => ({ docs: [] }));
 
-        const [snapPaket, snapSesi1, snapSesi2, snapBankSoal, snapSumberSoal] = await Promise.all([
-          getDocs(query(collection(db, 'tryout_paket'), where('status', '==', 'aktif'))),
+        const [snapPaket, snapSesi1, snapSesi2] = await Promise.all([
+          queryPaket,
           querySesi1,
           querySesi2,
-          queryBank,
-          querySumber,
         ]);
 
         if (!aktif) return;
 
-        const allPaket = snapPaket.docs.map((d) => ({ id: d.id, ...d.data() }));
-        const kSiswa = profil.kelas || profil.kelasSekolah || (typeof localStorage !== 'undefined' ? localStorage.getItem('studentGrade') : '');
+        const allPaket = (snapPaket.docs || []).map((d) => ({ id: d.id, ...d.data() }));
+        const kSiswa = profilKelasKey || (typeof localStorage !== 'undefined' ? localStorage.getItem('studentGrade') : '');
         const paketSiswa = saringPaketUntukSiswa(allPaket, { ...profil, kelasSekolah: kSiswa, kelas: kSiswa });
 
         const paketAi = paketSiswa.filter(isPaketOtomatisAi);
@@ -342,84 +337,6 @@ export default function JalurUjianAiPage() {
         const mapSesi = new Map();
         (snapSesi1.docs || []).forEach((d) => mapSesi.set(d.id, { id: d.id, ...d.data() }));
         (snapSesi2.docs || []).forEach((d) => mapSesi.set(d.id, { id: d.id, ...d.data() }));
-
-        // Identifikasi folder sumber (sumber_soal) khusus TKA / Pendampingan
-        const folders = (snapSumberSoal.docs || []).map((d) => ({ id: d.id, ...d.data() }));
-        const folderMap = new Map();
-        folders.forEach((f) => folderMap.set(f.id, f));
-
-        const tkaFolderIds = new Set(
-          folders
-            .filter((f) => {
-              const jn = String(f.jenisUjian || '').toUpperCase();
-              const nm = String(f.judul || f.nama || '').toLowerCase();
-              const jg = String(f.jenjang || '').toUpperCase();
-              return (
-                jn === 'TKA' ||
-                nm.includes('tka') ||
-                nm.includes('pendampingan') ||
-                (jg.includes('SMP') && !nm.includes('reguler') && !nm.includes('ulangan'))
-              );
-            })
-            .map((f) => f.id)
-        );
-
-        const allBankSoal = (snapBankSoal.docs || [])
-          .map((d) => {
-            const data = d.data();
-            const folder = data.sumberSoalId ? folderMap.get(data.sumberSoalId) : null;
-            return {
-              id: d.id,
-              ...data,
-              folderNama: folder ? (folder.judul || folder.nama || '') : (data.folderNama || ''),
-              sumberSoalNama: folder ? (folder.judul || folder.nama || '') : (data.sumberSoalNama || ''),
-            };
-          })
-          .filter((d) => d.status !== 'dihapus');
-
-        // Filter ketat isolasi: Khusus TKA SMP/SD, HANYA ambil butir soal dari Folder TKA atau jenisUjian TKA
-        // Untuk SD: tolak soal lama di Firestore sebelum bank SD v2 agar soal rusak/crop tidak pernah muncul
-        let bankSoalTersaring = allBankSoal;
-        if (isSmp || isSd) {
-          bankSoalTersaring = allBankSoal.filter((s) => {
-            if (isSd) {
-              const isTerverifikasiSdBaru = Boolean(s?.terverifikasiSdV2) || String(s?.sumber || '').toLowerCase().includes('digitaleducation');
-              if (!isTerverifikasiSdBaru) return false;
-            }
-            const isDariFolderTka = s.sumberSoalId && tkaFolderIds.has(s.sumberSoalId);
-            const isJenisTka = String(s.jenisUjian || '').toUpperCase() === 'TKA';
-            const isTagTka = Array.isArray(s.tags) && s.tags.some((t) => String(t).toUpperCase().includes('TKA'));
-            const isFolderNamaTka = (
-              String(s.folderNama || '').toLowerCase().includes('tka') ||
-              String(s.folderNama || '').toLowerCase().includes('pendampingan')
-            );
-
-            // Jika ada sumberSoalId dan BUKAN folder TKA, jangan masukkan
-            if (s.sumberSoalId && !isDariFolderTka && !isJenisTka && !isFolderNamaTka) {
-              return false;
-            }
-
-            // Jika soal orphan tanpa folder, harus eksplisit jenisUjian TKA
-            if (!s.sumberSoalId && !isJenisTka && !isTagTka) {
-              return false;
-            }
-
-            // Buang mapel non-TKA (IPS, Geografi, Sejarah, PPKN, Agama)
-            const sm = String(s.mataPelajaran || s.mapel || s.subtes || '').toLowerCase();
-            const st = (String(s.materi || '') + ' ' + String(s.bab || '') + ' ' + String(s.teksSoal || s.soal || '')).toLowerCase();
-            if (
-              sm.includes('ips') || sm.includes('geografi') || sm.includes('ekonomi') ||
-              sm.includes('sosiologi') || sm.includes('sejarah') || sm.includes('agama') ||
-              sm.includes('ppkn') || sm.includes('pancasila') || st.includes('keragaman alam indonesia') ||
-              st.includes('fauna indonesia') || st.includes('garis khayal bio-geografi') ||
-              st.includes('garis wallace')
-            ) {
-              return false;
-            }
-
-            return true;
-          });
-        }
 
         // Untuk siswa SD: jika masih ada sesi lama sebelum pembaruan bank soal SD v2 (gambar crop/rusak),
         // otomatis kembalikan progresnya ke Pos 1 agar siswa bisa mengerjakan susunan soal baru dari awal.
@@ -441,9 +358,9 @@ export default function JalurUjianAiPage() {
 
         setPaketOtomatisDb(paketAi);
         setSesiList(daftarSesiBersih);
-        setBankSoalFirestore(bankSoalTersaring);
+        setBankSoalFirestore([]);
       } catch (err) {
-        console.error('Gagal memuat paket jalur AI / bank_soal:', err);
+        console.error('Gagal memuat paket jalur AI:', err);
       } finally {
         if (aktif) setLoading(false);
       }
@@ -452,7 +369,7 @@ export default function JalurUjianAiPage() {
     return () => {
       aktif = false;
     };
-  }, [studentId, studentDocId, profil]);
+  }, [studentId, studentDocId, profilKelasKey, profilJenjangKey, isSd]);
 
   // 2. Susun unit tahapan berdasarkan kurikulum pola soal resmi micro-learning (SD, SMP, UTBK SMA)
   const daftarUnit = useMemo(() => {
@@ -1340,9 +1257,28 @@ export default function JalurUjianAiPage() {
                   Paket Soal yang Diterbitkan Guru (Aktif di Kelas)
                 </h3>
               </div>
-              <span style={{ fontSize: 12, fontWeight: 700, color: '#0d9488' }}>
-                {daftarTerbitanTentor.filter((p) => p.status === 'aktif' || p.terbuka !== false).length} Paket Terbuka
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => setRefreshLatihanTick((t) => t + 1)}
+                  disabled={sedangSegarkanTerbitan}
+                  style={{
+                    background: '#f0fdfa',
+                    border: '1px solid #99f6e4',
+                    color: '#0f766e',
+                    borderRadius: 8,
+                    padding: '4px 10px',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    cursor: sedangSegarkanTerbitan ? 'wait' : 'pointer',
+                  }}
+                >
+                  {sedangSegarkanTerbitan ? '⏳ Memuat...' : '🔄 Muat Ulang'}
+                </button>
+                <span style={{ fontSize: 12, fontWeight: 700, color: '#0d9488' }}>
+                  {daftarTerbitanTentor.filter((p) => p.status === 'aktif' || p.terbuka !== false).length} Paket Terbuka
+                </span>
+              </div>
             </div>
 
             {daftarTerbitanTentor.filter((p) => p.status === 'aktif' || p.terbuka !== false).length === 0 ? (

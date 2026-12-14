@@ -95,6 +95,12 @@ import KartuBacaSoalLengkap from '../../components/admin/KartuBacaSoalLengkap';
 import { ekstrakGambarOpsi } from '../../utils/normalisasiSrcGambar';
 import { perbaikiDaftarSoalTerbitan } from '../../utils/perbaikiSoalTerbitan';
 import { buatKodeSoalPendampingan, hitungPaketUrutBerikutnya } from '../../utils/kodeSoalSiswa';
+import {
+  muatSemuaPaketTerbitan,
+  terbitkanPaketPendampingan,
+  perbaruiPaketPendampingan,
+  hapusPaketPendampingan,
+} from '../../utils/pendampinganTerbitanStore';
 import { saringPaketTerbit } from '../../utils/statusTryOutPaket';
 import {
   DAFTAR_KERTAS,
@@ -324,9 +330,10 @@ const MAPEL_RESMI_PER_JENJANG = {
     { nama: 'Bahasa Indonesia', icon: '📖', deskripsi: 'Membaca Cerita & Menulis Kalimat' },
   ],
 };
-// Cache modul-level: satu tab menyapu bank_soal sekali per TTL, bukan sekali
-// per mount/focus. Lihat komentar di muatSemua() untuk alasan kuotanya.
-const TTL_CACHE_MS = 10 * 60 * 1000;
+// Cache modul-level + localStorage (60 menit): mencegah kuota harian Firestore
+// Spark (50.000 read/hari) terkuras setiap tentor refresh atau ganti tab.
+const TTL_CACHE_MS = 60 * 60 * 1000;
+const KEY_CACHE_BANK_TS = 'gemilang_cached_bank_soal_ts';
 let cacheBank = null;
 let waktuCacheBank = 0;
 let cachePaket = null;
@@ -760,7 +767,7 @@ export default function CetakPaketLatihan() {
       getDocs(collection(db, 'gemilang_hasil_terbitan_siswa')),
       getDocs(query(collection(db, 'tryout_sesi'), where('sumber', '==', 'menu_jalur'))),
       getDocs(collection(db, 'students')),
-      getDocs(collection(db, 'kelas_pendampingan_terbitan')),
+      muatSemuaPaketTerbitan(db, { autoSinkronLokal: false }),
     ]);
 
     if (resHasil.status === 'fulfilled') {
@@ -780,10 +787,10 @@ export default function CetakPaketLatihan() {
       console.warn('Muat tryout_sesi pendampingan Firestore:', resSesi.reason);
     }
 
-    if (resTerbitan.status === 'fulfilled') {
-      resTerbitan.value.forEach((d) => daftarTerbitanDb.push({ docId: d.id, ...d.data() }));
-    } else {
-      console.warn('Muat daftar terbitan Firestore:', resTerbitan.reason);
+    if (resTerbitan.status === 'fulfilled' && Array.isArray(resTerbitan.value)) {
+      daftarTerbitanDb = resTerbitan.value;
+    } else if (resTerbitan.status === 'rejected') {
+      console.warn('Muat daftar terbitan cloud:', resTerbitan.reason);
     }
 
     if (resSiswa.status === 'fulfilled') {
@@ -972,44 +979,18 @@ export default function CetakPaketLatihan() {
     const catatanBaru = `Putaran ke-${putaranBaru} dibuka setelah pembahasan kelas! Cek nilaimu di putaran sebelumnya dan targetkan skor lebih tinggi (KKM ≥ 75).`;
     const waktuPutaran = new Date().toISOString();
 
-    try {
-      const targetId = pktTarget.id || pktTarget.paketId;
-      if (targetId) {
-        const q = query(collection(db, 'kelas_pendampingan_terbitan'), where('id', '==', targetId));
-        const snap = await getDocs(q);
-        await Promise.all(
-          snap.docs.map((d) =>
-            updateDoc(d.ref, {
-              status: 'aktif',
-              terbuka: true,
-              putaranKe: putaranBaru,
-              tanggalPutaranTerakhir: waktuPutaran,
-              catatanTentor: catatanBaru,
-            })
-          )
-        );
-      } else if (pktTarget.docId) {
-        await updateDoc(doc(db, 'kelas_pendampingan_terbitan', pktTarget.docId), {
-          status: 'aktif',
-          terbuka: true,
-          putaranKe: putaranBaru,
-          tanggalPutaranTerakhir: waktuPutaran,
-          catatanTentor: catatanBaru,
-        });
-      }
-    } catch (e) {
-      console.warn('Update putaran ulang firestore:', e);
-    }
+    const resPutaran = await perbaruiPaketPendampingan(db, pktTarget, {
+      status: 'aktif',
+      terbuka: true,
+      putaranKe: putaranBaru,
+      tanggalPutaranTerakhir: waktuPutaran,
+      catatanTentor: catatanBaru,
+    });
 
     const patchItem = (l) =>
       (l.id === pktTarget.id || l.docId === pktTarget.docId)
-        ? { ...l, status: 'aktif', terbuka: true, putaranKe: putaranBaru, tanggalPutaranTerakhir: waktuPutaran, catatanTentor: catatanBaru }
+        ? { ...l, ...(resPutaran.paket || {}), status: 'aktif', terbuka: true, putaranKe: putaranBaru, tanggalPutaranTerakhir: waktuPutaran, catatanTentor: catatanBaru }
         : l;
-
-    try {
-      const lokalLama = JSON.parse(localStorage.getItem('gemilang_paket_pendampingan_terbitan') || '[]');
-      localStorage.setItem('gemilang_paket_pendampingan_terbitan', JSON.stringify(lokalLama.map(patchItem)));
-    } catch {}
 
     setDaftarTerbitan((prev) => prev.map(patchItem));
     setAnalitikRawCache((prev) => ({
@@ -1017,7 +998,11 @@ export default function CetakPaketLatihan() {
       daftarTerbitanDb: (prev.daftarTerbitanDb || []).map(patchItem),
     }));
     setSedangBukaUlangPutaran(false);
-    alert(`🔁 Putaran Ke-${putaranBaru} Resmi Dibuka!\n\nPaket "${judulPkt}" kini terbuka lagi untuk seluruh kelas dengan riwayat nilai sebelumnya tetap tersimpan.`);
+    if (resPutaran.okCloud) {
+      alert(`🔁 Putaran Ke-${putaranBaru} Resmi Dibuka!\n\nPaket "${judulPkt}" kini terbuka lagi untuk seluruh kelas dengan riwayat nilai sebelumnya tetap tersimpan.`);
+    } else {
+      alert(`⚠️ Putaran Ke-${putaranBaru} baru tersimpan di perangkat ini karena koneksi server sedang terganggu. Klik "Kirim ke Siswa" saat jaringan stabil.`);
+    }
   };
 
   const handleSimulasiSiswaTuntasDrill = () => {
@@ -1036,23 +1021,15 @@ export default function CetakPaketLatihan() {
     alert(`🎉 Hasil Drill Remedial ${mapelAktif} Diperbarui!\n\nSeluruh siswa kini telah menuntaskan Bab 1 ${mapelAktif} (Rata-rata 86/100). Materi Bab 2 (${mapelAktif}) kini RESMI TERBUKA untuk dilanjutkan!`);
   };
 
-  // Muat daftar paket terbitan kelas pendampingan
+  // Muat daftar paket terbitan kelas pendampingan (Dual-Cloud: Firestore + Supabase + auto-pulihkan lokal terjebak)
   const muatTerbitan = useCallback(async () => {
-    let list = [];
     try {
-      const snap = await getDocs(collection(db, 'kelas_pendampingan_terbitan'));
-      snap.forEach((d) => list.push({ docId: d.id, ...d.data() }));
+      const list = await muatSemuaPaketTerbitan(db, { autoSinkronLokal: true });
+      setDaftarTerbitan(list);
     } catch (e) {
-      console.warn('Muat firestore terbitan fallback ke local:', e);
+      console.warn('Muat terbitan cloud error:', e);
+      setDaftarTerbitan([]);
     }
-    if (list.length === 0) {
-      try {
-        list = JSON.parse(localStorage.getItem('gemilang_paket_pendampingan_terbitan') || '[]');
-      } catch (err) {
-        list = [];
-      }
-    }
-    setDaftarTerbitan(list);
   }, []);
 
   useEffect(() => {
@@ -1139,23 +1116,13 @@ export default function CetakPaketLatihan() {
       status: 'aktif',
     };
 
-    try {
-      await addDoc(collection(db, 'kelas_pendampingan_terbitan'), paketBaru);
-    } catch (e) {
-      console.warn('Simpan Firestore terbitan gagal, gunakan localStorage:', e);
-    }
+    const hasilTerbit = await terbitkanPaketPendampingan(db, paketBaru);
+    const paketTersimpan = hasilTerbit.paket || paketBaru;
 
-    try {
-      const lokalLama = JSON.parse(localStorage.getItem('gemilang_paket_pendampingan_terbitan') || '[]');
-      const lokalBaru = [paketBaru, ...lokalLama];
-      localStorage.setItem('gemilang_paket_pendampingan_terbitan', JSON.stringify(lokalBaru));
-      setDaftarTerbitan(lokalBaru);
-    } catch (err) {
-      console.warn('Simpan localStorage terbitan error:', err);
-    }
+    setDaftarTerbitan((prev) => [paketTersimpan, ...(prev || []).filter((p) => p.id !== paketTersimpan.id)]);
     setAnalitikRawCache((prev) => ({
       ...prev,
-      daftarTerbitanDb: [paketBaru, ...(prev.daftarTerbitanDb || [])],
+      daftarTerbitanDb: [paketTersimpan, ...(prev.daftarTerbitanDb || []).filter((p) => p.id !== paketTersimpan.id)],
     }));
 
     setSedangMenerbitkan(false);
@@ -1165,55 +1132,58 @@ export default function CetakPaketLatihan() {
       setLangkah(1);
       setSumber('paket_saya');
     }
-    alert(`✅ Berhasil Menerbitkan Paket!\n\nPaket "${judulFinal}" (${siap.length} butir · Kode ${kodePaketRingkas}) kini resmi aktif di akun siswa Kelas Pendampingan.`);
+    if (hasilTerbit.okCloud) {
+      alert(`✅ Berhasil Menerbitkan Paket!\n\nPaket "${judulFinal}" (${siap.length} butir · Kode ${kodePaketRingkas}) kini resmi aktif dan langsung tampil di akun siswa Kelas Pendampingan.`);
+    } else {
+      const alasan = hasilTerbit.errorSupabase || hasilTerbit.errorFirestore || 'Koneksi jaringan terganggu';
+      alert(`⚠️ Paket tersimpan di perangkat ini, namun BELUM terkirim ke akun siswa!\n\nPenyebab: ${alasan}\n\nSilakan buka tab "Paket Soal Saya" lalu klik tombol "☁️ Kirim ke Siswa" setelah internet stabil.`);
+    }
   };
 
   const handleHapusTerbitan = async (id) => {
     if (!window.confirm('Tarik paket latihan ini dari akun siswa?')) return;
-    try {
-      const q = query(collection(db, 'kelas_pendampingan_terbitan'), where('id', '==', id));
-      const snap = await getDocs(q);
-      snap.forEach(async (d) => {
-        await deleteDoc(d.ref);
-      });
-    } catch (e) {
-      console.warn('Hapus firestore terbitan error:', e);
-    }
-    try {
-      const lokalLama = JSON.parse(localStorage.getItem('gemilang_paket_pendampingan_terbitan') || '[]');
-      const lokalBaru = lokalLama.filter((p) => p.id !== id && p.paketId !== id);
-      localStorage.setItem('gemilang_paket_pendampingan_terbitan', JSON.stringify(lokalBaru));
-      setDaftarTerbitan(lokalBaru);
-    } catch (err) {
-      console.warn('Hapus localStorage error:', err);
-    }
+    const pktObj = daftarTerbitanGabungan.find((p) => p.id === id || p.docId === id) || id;
+    await hapusPaketPendampingan(db, pktObj);
+    setDaftarTerbitan((prev) => (prev || []).filter((p) => p.id !== id && p.paketId !== id && p.docId !== id));
     setAnalitikRawCache((prev) => ({
       ...prev,
-      daftarTerbitanDb: (prev.daftarTerbitanDb || []).filter((p) => p.id !== id && p.paketId !== id),
+      daftarTerbitanDb: (prev.daftarTerbitanDb || []).filter((p) => p.id !== id && p.paketId !== id && p.docId !== id),
     }));
   };
 
   const handleToggleAksesTerbitan = async (pkt) => {
     const statusSekarang = pkt.status === 'aktif' || pkt.terbuka !== false;
     const statusBaru = !statusSekarang;
-    try {
-      const q = query(collection(db, 'kelas_pendampingan_terbitan'), where('id', '==', pkt.id));
-      const snap = await getDocs(q);
-      snap.forEach(async (d) => {
-        await updateDoc(d.ref, { status: statusBaru ? 'aktif' : 'nonaktif', terbuka: statusBaru });
-      });
-    } catch (e) {
-      console.warn('Update firestore error:', e);
+    const resToggle = await perbaruiPaketPendampingan(db, pkt, {
+      status: statusBaru ? 'aktif' : 'nonaktif',
+      terbuka: statusBaru,
+    });
+    const patchFn = (l) => (l.id === pkt.id || l.paketId === pkt.id ? { ...l, ...(resToggle.paket || {}), status: statusBaru ? 'aktif' : 'nonaktif', terbuka: statusBaru } : l);
+    setDaftarTerbitan((prev) => (prev || []).map(patchFn));
+    setAnalitikRawCache((prev) => ({
+      ...prev,
+      daftarTerbitanDb: (prev.daftarTerbitanDb || []).map(patchFn),
+    }));
+    if (resToggle.okCloud) {
+      alert(statusBaru ? `🔓 Akses Dibuka!\n\nPaket "${pkt.judul}" kini dibuka untuk siswa di kelas.` : `🔒 Akses Ditutup!\n\nPaket "${pkt.judul}" kini dikunci dari siswa.`);
+    } else {
+      alert(`⚠️ Status baru tersimpan lokal karena jaringan server terganggu. Coba klik ulang saat koneksi stabil.`);
     }
-    try {
-      const lokalLama = JSON.parse(localStorage.getItem('gemilang_paket_pendampingan_terbitan') || '[]');
-      const lokalBaru = lokalLama.map((l) => (l.id === pkt.id || l.paketId === pkt.id ? { ...l, status: statusBaru ? 'aktif' : 'nonaktif', terbuka: statusBaru } : l));
-      localStorage.setItem('gemilang_paket_pendampingan_terbitan', JSON.stringify(lokalBaru));
-      setDaftarTerbitan(lokalBaru);
-    } catch (err) {
-      console.warn('Update localStorage error:', err);
+  };
+
+  const handleKirimUlangTerbitan = async (pkt) => {
+    const res = await terbitkanPaketPendampingan(db, pkt);
+    if (res.okCloud) {
+      const patchFn = (l) => (l.id === pkt.id ? res.paket : l);
+      setDaftarTerbitan((prev) => (prev || []).map(patchFn));
+      setAnalitikRawCache((prev) => ({
+        ...prev,
+        daftarTerbitanDb: (prev.daftarTerbitanDb || []).map(patchFn),
+      }));
+      alert(`✅ Paket "${pkt.judul}" berhasil dikirim ke server dan sekarang sudah tampil di akun siswa!`);
+    } else {
+      alert(`⚠️ Masih gagal mengirim ke server (${res.errorSupabase || res.errorFirestore || 'cek koneksi internet'}).`);
     }
-    alert(statusBaru ? `🔓 Akses Dibuka!\n\nPaket "${pkt.judul}" kini dibuka untuk siswa di kelas.` : `🔒 Akses Ditutup!\n\nPaket "${pkt.judul}" kini dikunci dari siswa.`);
   };
 
   const handleBantuAstroGemilang = async (babTargetManual = null, subMateriIdManual = null) => {
@@ -1408,16 +1378,27 @@ export default function CetakPaketLatihan() {
       return;
     }
 
-    // Jika belum ada di memori, coba baca cache lokal agar layar tidak kosong
+    // Jika belum ada di memori, coba baca cache lokal + timestamp agar refresh tidak menguras kuota Firestore
+    let bankLokalMasihSegar = false;
     if (!cacheBank) {
       try {
         const lokal = JSON.parse(localStorage.getItem('gemilang_cached_bank_soal') || '[]');
+        const tsLokal = Number(localStorage.getItem(KEY_CACHE_BANK_TS) || 0);
         if (Array.isArray(lokal) && lokal.length > 0) {
           const listNorm = lokal.map(normalisasiMetaSoal);
           cacheBank = listNorm;
+          if (tsLokal > 0) waktuCacheBank = tsLokal;
           setBankSoal(listNorm);
+          bankLokalMasihSegar = !paksa && tsLokal > 0 && (kini - tsLokal) < TTL_CACHE_MS;
         }
       } catch {}
+    }
+
+    const bankSudahSegar = bankMasihMuda || bankLokalMasihSegar;
+    if (bankSudahSegar && paketMasihMuda && cacheBank && cachePaket) {
+      setPesanError('');
+      setMemuat(false);
+      return;
     }
 
     setMemuat(true);
@@ -1430,7 +1411,7 @@ export default function CetakPaketLatihan() {
         ]);
 
       const tugas = [];
-      if (!bankMasihMuda) tugas.push(['bank', denganTimeout(getDocs(collection(db, 'bank_soal')), 5000)]);
+      if (!bankSudahSegar) tugas.push(['bank', denganTimeout(getDocs(collection(db, 'bank_soal')), 5000)]);
       if (!paketMasihMuda) {
         tugas.push(['paket', (async () => {
           const idt = bacaIdentitasGuru();
@@ -1453,6 +1434,7 @@ export default function CetakPaketLatihan() {
           setBankSoal(listNorm);
           try {
             localStorage.setItem('gemilang_cached_bank_soal', JSON.stringify(listNorm));
+            localStorage.setItem(KEY_CACHE_BANK_TS, String(waktuCacheBank));
           } catch {}
         } else if (jenis === 'paket') {
           const terbit = saringPaketTerbit(list);
@@ -4563,11 +4545,11 @@ export default function CetakPaketLatihan() {
                         fontWeight: 800,
                         padding: '2px 8px',
                         borderRadius: 99,
-                        background: isAktif ? '#dcfce7' : '#fee2e2',
-                        color: isAktif ? '#15803d' : '#b91c1c',
-                        border: `1px solid ${isAktif ? '#86efac' : '#fca5a5'}`,
+                        background: pkt.belumTersinkron ? '#fef3c7' : (isAktif ? '#dcfce7' : '#fee2e2'),
+                        color: pkt.belumTersinkron ? '#92400e' : (isAktif ? '#15803d' : '#b91c1c'),
+                        border: `1px solid ${pkt.belumTersinkron ? '#fcd34d' : (isAktif ? '#86efac' : '#fca5a5')}`,
                       }}>
-                        {isAktif ? '🔓 Aktif di Kelas Siswa' : '🔒 Akses Ditutup'}
+                        {pkt.belumTersinkron ? '⚠️ Belum Terkirim ke Siswa' : (isAktif ? '🔓 Aktif di Kelas Siswa' : '🔒 Akses Ditutup')}
                       </span>
                       <span style={{ fontSize: 11, color: '#64748b' }}>
                         {new Date(pkt.tanggalTerbit).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
@@ -4597,6 +4579,29 @@ export default function CetakPaketLatihan() {
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    {pkt.belumTersinkron && (
+                      <button
+                        type="button"
+                        onClick={() => handleKirimUlangTerbitan(pkt)}
+                        style={{
+                          padding: '8px 12px',
+                          borderRadius: 8,
+                          border: '1.5px solid #d97706',
+                          background: '#fef3c7',
+                          color: '#92400e',
+                          fontSize: 12,
+                          fontWeight: 900,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                        }}
+                        title="Kirim ulang paket ini ke server agar langsung muncul di akun siswa"
+                      >
+                        <span>☁️</span>
+                        <span>Kirim ke Siswa</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
