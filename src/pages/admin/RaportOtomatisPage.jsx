@@ -100,6 +100,19 @@ function bulanIni() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
+function awalSemesterIni() {
+  const d = new Date();
+  const blnAwal = d.getMonth() + 1 >= 7 ? '07' : '01';
+  return `${d.getFullYear()}-${blnAwal}`;
+}
+
+function geserBulan(ym, delta) {
+  const m = /^(\d{4})-(\d{2})$/.exec(String(ym || ''));
+  if (!m) return bulanIni();
+  const d = new Date(Number(m[1]), Number(m[2]) - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
 export default function RaportOtomatisPage() {
   const [isMobile] = useState(window.innerWidth <= 1024);
 
@@ -111,8 +124,8 @@ export default function RaportOtomatisPage() {
   // ---------------- pilihan periode & sasaran ----------------
   const [modePeriode, setModePeriode] = useState('bulan'); // 'bulan' | 'rentang'
   const [bulan, setBulan] = useState(bulanIni());
-  const [mulaiBulan, setMulaiBulan] = useState('2026-08');
-  const [selesaiBulan, setSelesaiBulan] = useState('2026-10');
+  const [mulaiBulan, setMulaiBulan] = useState(awalSemesterIni());
+  const [selesaiBulan, setSelesaiBulan] = useState(bulanIni());
   const [jenjang, setJenjang] = useState('Semua');
   const [kelas, setKelas] = useState('Semua');
 
@@ -165,6 +178,7 @@ export default function RaportOtomatisPage() {
         snapProgSiswa,
         snapLaporan,
         snapJadwal,
+        snapHasilTerbitan,
       ] = await Promise.all([
         getDocs(collection(db, 'students')),
         getDocs(collection(db, 'jawaban_kuis')),
@@ -177,29 +191,73 @@ export default function RaportOtomatisPage() {
         getDocs(collection(db, 'siswa_progress')),
         getDocs(collection(db, 'laporan_belajar')),
         getDocs(collection(db, 'jadwal_bimbel')).catch(() => ({ docs: [] })),
+        getDocs(collection(db, 'gemilang_hasil_terbitan_siswa')).catch(() => ({ docs: [] })),
       ]);
       const mapSnap = (s) => s.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const siswaList = mapSnap(snapSiswa);
+      const sesiList = mapSnap(snapSesi);
+      const laporanList = mapSnap(snapLaporan);
+
+      // Peta doc.id <-> studentId (NIM) agar laporan_belajar & hasil terbitan selalu cocok 100%
+      const docIdKeNim = new Map();
+      siswaList.forEach((s) => {
+        if (s.id && (s.studentId || s.nim)) {
+          docIdKeNim.set(String(s.id), String(s.studentId || s.nim));
+        }
+      });
 
       // Integrasi capaian pengamatan tentor dari laporan_belajar ke nilaiGuru
+      // (FIX: baca `diperbaruiAt` yang ditulis LaporanBelajarPage, bukan hanya `updatedAt`!)
       const nilaiLaporan = [];
       const predToScore = { A: 92, B: 82, C: 72, D: 65 };
-      for (const docL of snapLaporan.docs) {
-        const d = docL.data() || {};
-        const stId = d.studentId || d.studentNim;
+      for (const d of laporanList) {
+        const stDocId = String(d.studentId || '');
+        const stNim = String(d.studentNim || docIdKeNim.get(stDocId) || stDocId);
         const pem = String(d.capaian?.pemahaman?.predikat || '').toUpperCase();
-        if (stId && predToScore[pem]) {
+        const tglLaporan = d.diperbaruiAt?.toDate?.()?.toISOString?.()
+          || d.updatedAt?.toDate?.()?.toISOString?.()
+          || (d.periode && /^\d{4}-\d{2}$/.test(String(d.periode)) ? `${d.periode}-15` : '');
+        if (stNim && predToScore[pem]) {
           nilaiLaporan.push({
-            id: docL.id,
-            studentId: stId,
-            studentNim: stId,
+            id: d.id,
+            studentId: stNim,
+            studentNim: stNim,
             mapel: d.namaMapel || d.kodeMapel || 'Umum',
             kodeMapel: d.kodeMapel || '',
             score: predToScore[pem],
             nilai: predToScore[pem],
-            tanggal: d.updatedAt?.toDate?.()?.toISOString?.() || d.periode || '',
+            tanggal: tglLaporan,
             sumber: 'laporan_belajar',
           });
         }
+      }
+
+      // Integrasi hasil pengerjaan paket terbitan Kelas Pendampingan (`gemilang_hasil_terbitan_siswa`)
+      // agar kuis/paket yang diterbitkan tentor di Kelas Pendampingan ikut masuk Rapor Digital.
+      const sesiClientIds = new Set(sesiList.map((s) => s.clientSubmitId).filter(Boolean));
+      const kuisTerbitanPendampingan = [];
+      for (const docT of (snapHasilTerbitan.docs || [])) {
+        const x = docT.data() || {};
+        if (x.clientSubmitId && sesiClientIds.has(x.clientSubmitId)) continue;
+        const stId = x.studentId || x.studentNim || '';
+        const skor = Number(x.skor ?? x.score ?? x.totalSkorPersen);
+        if (!stId || !Number.isFinite(skor)) continue;
+        const tglSubmit = x.createdAt || (Number(x.waktu) ? new Date(Number(x.waktu)).toISOString() : '');
+        kuisTerbitanPendampingan.push({
+          id: `terbitan-${docT.id}`,
+          studentId: stId,
+          studentNim: stId,
+          studentName: x.studentName || '',
+          mapel: x.mapel || x.subtes || 'Umum',
+          subject: x.mapel || x.subtes || 'Umum',
+          kodeMapel: x.subtesKode || x.kodeMapel || '',
+          score: Math.round(skor),
+          nilai: Math.round(skor),
+          submittedAt: tglSubmit,
+          createdAt: tglSubmit,
+          sumber: 'paket_terbitan_pendampingan',
+          modulTitle: x.judulPaket || x.bab || 'Paket Pendampingan Tentor',
+        });
       }
 
       // Integrasi hasil pengerjaan Latihan Pemahaman Sesi Tatap Muka ke Kuis Formatif
@@ -241,15 +299,16 @@ export default function RaportOtomatisPage() {
       }
 
       const data = {
-        siswa: mapSnap(snapSiswa),
-        kuis: [...mapSnap(snapKuis), ...kuisLatihanSesi],
-        sesi: mapSnap(snapSesi),
+        siswa: siswaList,
+        kuis: [...mapSnap(snapKuis), ...kuisLatihanSesi, ...kuisTerbitanPendampingan],
+        sesi: sesiList,
         paket: mapSnap(snapPaket),
         absensi: mapSnap(snapAbsen),
         tugas: mapSnap(snapTugas),
         nilaiGuru: [...mapSnap(snapGrades), ...nilaiLaporan],
         progresSoal: mapSnap(snapProgSoal),
         progresSiswa: mapSnap(snapProgSiswa),
+        laporanBelajar: laporanList,
         soalMeta: {},
       };
 
@@ -594,25 +653,66 @@ export default function RaportOtomatisPage() {
     }
   }, []);
 
-  // v1.4: capaian yang diisi guru (laporan_belajar) untuk satu periode → peta
-  // studentId -> [dok capaian]. Query equality tunggal (periode) agar tidak
-  // butuh composite index; pengelompokan per siswa di sisi klien.
+  // v1.4+: capaian yang diisi guru (laporan_belajar) untuk satu periode ATAU rentang
+  // akhir tahun (mis. '2026-07..2026-12') → peta studentId/docId -> [dok capaian].
+  // FIX: cocokkan BOTH `doc.id` siswa MAUPUN `studentId` (NIM) agar capaian guru
+  // TIDAK PERNAH hilang saat cetak PDF!
   const ambilLaporanGuru = useCallback(async (periode) => {
     if (!periode) return {};
     try {
-      const snap = await getDocs(query(collection(db, 'laporan_belajar'), where('periode', '==', periode)));
+      let semuaDok = Array.isArray(mentah?.laporanBelajar) ? mentah.laporanBelajar : null;
+      if (!semuaDok) {
+        const snap = await getDocs(collection(db, 'laporan_belajar'));
+        semuaDok = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      }
+      const isRentang = String(periode).includes('..');
+      const [pMulai, pSelesai] = isRentang ? String(periode).split('..') : [periode, periode];
+      const cocokPeriode = (p) => {
+        const s = String(p || '').trim();
+        if (!s) return false;
+        if (s === periode) return true;
+        if (isRentang && /^\d{4}-\d{2}$/.test(s)) {
+          return s >= pMulai && s <= pSelesai;
+        }
+        return false;
+      };
+
+      // Bangun peta doc.id -> studentId (NIM) dari mentah.siswa
+      const docKeNim = new Map();
+      (mentah?.siswa || []).forEach((s) => {
+        if (s?.id && (s.studentId || s.nim)) {
+          docKeNim.set(String(s.id), String(s.studentId || s.nim));
+        }
+      });
+
+      // Deduplikasi per (siswa, kodeMapel) -> ambil periode terbaru bila rentang multi-bulan
+      const perKunci = new Map();
+      for (const x of semuaDok) {
+        if (!cocokPeriode(x.periode)) continue;
+        const sidDoc = String(x.studentId || '');
+        const sidNim = String(x.studentNim || docKeNim.get(sidDoc) || '');
+        const kunciUtama = sidNim || sidDoc;
+        if (!kunciUtama) continue;
+        const mapelKey = String(x.kodeMapel || x.namaMapel || 'umum').toLowerCase();
+        const k = `${kunciUtama}__${mapelKey}`;
+        const lama = perKunci.get(k);
+        if (!lama || String(x.periode || '') >= String(lama.periode || '')) {
+          perKunci.set(k, { ...x, _kunciDoc: sidDoc, _kunciNim: sidNim });
+        }
+      }
+
       const peta = {};
-      for (const d of snap.docs) {
-        const x = d.data();
-        const sid = String(x.studentId || '');
-        if (!sid) continue;
-        (peta[sid] = peta[sid] || []).push(x);
+      for (const x of perKunci.values()) {
+        const keys = new Set([x._kunciDoc, x._kunciNim].filter(Boolean));
+        keys.forEach((k) => {
+          (peta[k] = peta[k] || []).push(x);
+        });
       }
       return peta;
     } catch {
       return {}; // capaian guru bersifat memperkaya — gagal baca tak memblokir cetakan
     }
-  }, []);
+  }, [mentah]);
 
   // v1.5: kehadiran capaian tentor per siswa untuk periode pratinjau aktif —
   // mengisi ikon ✍️ pada chip profil bukti & alasan di Antrean Aksi Bukti.
@@ -775,13 +875,26 @@ export default function RaportOtomatisPage() {
       `Cetak massal ${daftar.length} siswa menghasilkan SATU dokumen panjang (± ${daftar.length + 1} halaman lebih). Lanjutkan?`,
     )) return;
     try {
-      const petaLaporan = await ambilLaporanGuru(hasil.periode.label);
+      const [petaLaporan, snapCatatanSemua] = await Promise.all([
+        ambilLaporanGuru(hasil.periode.label),
+        getDocs(query(collection(db, RAPORT_COLLECTIONS.CATATAN_GURU), where('periode', '==', hasil.periode.label))).catch(() => ({ docs: [] })),
+      ]);
+      const petaCatatan = {};
+      (snapCatatanSemua.docs || []).forEach((d) => {
+        const x = d.data() || {};
+        const sid = String(x.studentId || '');
+        const isi = String(x.catatan || '').trim();
+        if (!sid || !isi) return;
+        const baris = `${x.mapel || 'Umum'}: ${isi}`;
+        petaCatatan[sid] = petaCatatan[sid] ? `${petaCatatan[sid]}\n${baris}` : baris;
+      });
       const payload = daftar.map((r) => {
         const { docsAkademik, dokProses } = bangunDokumenRaport(r);
         return {
           dokAkademik: docsAkademik.map((d) => d.data),
           dokProses: dokProses.data,
-          laporanGuru: petaLaporan[r.studentId] || [],
+          catatanGuru: petaCatatan[r.studentId] || '',
+          laporanGuru: petaLaporan[r.studentId] || petaLaporan[r.studentDocId] || [],
           identitas: { jenjang: r.jenjang },
         };
       });
@@ -840,6 +953,45 @@ export default function RaportOtomatisPage() {
 
         {/* ============ PANEL KONTROL ============ */}
         <div style={{ ...gayaKartu, marginBottom: 14 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10, alignItems: 'center' }}>
+            <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>Pilih cepat:</span>
+            <button
+              type="button"
+              onClick={() => { setModePeriode('bulan'); setBulan(bulanIni()); }}
+              style={{
+                padding: '4px 10px', borderRadius: 99, fontSize: 11, fontWeight: 700, cursor: 'pointer',
+                border: `1px solid ${modePeriode === 'bulan' && bulan === bulanIni() ? '#4f46e5' : '#cbd5e1'}`,
+                background: modePeriode === 'bulan' && bulan === bulanIni() ? '#eef2ff' : '#fff',
+                color: modePeriode === 'bulan' && bulan === bulanIni() ? '#3730a3' : '#475569',
+              }}
+            >
+              📅 Bulan Ini ({labelPeriodeManusiawi(bulanIni())})
+            </button>
+            <button
+              type="button"
+              onClick={() => { setModePeriode('rentang'); setMulaiBulan(geserBulan(bulanIni(), -2)); setSelesaiBulan(bulanIni()); }}
+              style={{
+                padding: '4px 10px', borderRadius: 99, fontSize: 11, fontWeight: 700, cursor: 'pointer',
+                border: `1px solid ${modePeriode === 'rentang' && mulaiBulan === geserBulan(bulanIni(), -2) && selesaiBulan === bulanIni() ? '#4f46e5' : '#cbd5e1'}`,
+                background: modePeriode === 'rentang' && mulaiBulan === geserBulan(bulanIni(), -2) && selesaiBulan === bulanIni() ? '#eef2ff' : '#fff',
+                color: modePeriode === 'rentang' && mulaiBulan === geserBulan(bulanIni(), -2) && selesaiBulan === bulanIni() ? '#3730a3' : '#475569',
+              }}
+            >
+              📊 Triwulan Terakhir (3 Bulan)
+            </button>
+            <button
+              type="button"
+              onClick={() => { setModePeriode('rentang'); setMulaiBulan(awalSemesterIni()); setSelesaiBulan(bulanIni()); }}
+              style={{
+                padding: '4px 10px', borderRadius: 99, fontSize: 11, fontWeight: 700, cursor: 'pointer',
+                border: `1px solid ${modePeriode === 'rentang' && mulaiBulan === awalSemesterIni() && selesaiBulan === bulanIni() ? '#0d9488' : '#cbd5e1'}`,
+                background: modePeriode === 'rentang' && mulaiBulan === awalSemesterIni() && selesaiBulan === bulanIni() ? '#f0fdfa' : '#fff',
+                color: modePeriode === 'rentang' && mulaiBulan === awalSemesterIni() && selesaiBulan === bulanIni() ? '#0f766e' : '#475569',
+              }}
+            >
+              🎓 Laporan Akhir Tahun / Semester ({awalSemesterIni()} s.d. {bulanIni()})
+            </button>
+          </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
             <label style={{ fontSize: 12 }}>
               <div style={{ marginBottom: 4, fontWeight: 700 }}>Mode periode</div>

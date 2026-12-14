@@ -19,11 +19,12 @@ import SidebarGuru from '../../../components/SidebarGuru';
 import { db } from '../../../firebase';
 import { collection, getDocs, query, where, doc, setDoc, serverTimestamp, onSnapshot } from 'firebase/firestore';
 import {
-  DIMENSI_LAPORAN, PREDIKAT_CAPAIAN,
+  DIMENSI_LAPORAN, PREDIKAT_CAPAIAN, predikatDariAngka,
   capaianKosong, statusPengisianSiswa, progresPengisian,
   mapelDiampuGuru, filterSiswaUntukGuru, namaMapelGuru,
   kunciDokLaporan, bentukDokumenLaporan, FIELD_LAPORAN_BELAJAR, pengisianDibuka,
 } from '../../../utils/laporanBelajar';
+import { normalisasiMapelKuis } from '../../../utils/raportOtomatis';
 
 const KOLEKSI_LAPORAN = 'laporan_belajar';
 const IKON_DIMENSI = { Brain, Hand, ShieldCheck, TrendingUp };
@@ -45,6 +46,7 @@ export default function LaporanBelajarPage() {
   const [kodeMapelAktif, setKodeMapelAktif] = useState('');
   const [siswa, setSiswa] = useState([]);      // siswa mapel aktif (terdaftar + aktif)
   const [petaLaporan, setPetaLaporan] = useState({}); // studentId -> dok laporan
+  const [petaKuisSiswa, setPetaKuisSiswa] = useState({}); // studentDocId -> [{ judul, skor, tanggal, sumber }]
   const [terpilih, setTerpilih] = useState(null);      // siswa yang dibuka formnya
   const [form, setForm] = useState(null);              // capaian draft lokal
   const [memuat, setMemuat] = useState(true);
@@ -90,9 +92,11 @@ export default function LaporanBelajarPage() {
     if (!guru || !dibuka || !periode || !kodeMapelAktif) { setMemuat(false); return; }
     setMemuat(true);
     try {
-      const [snapSiswa, snapLaporan] = await Promise.all([
+      const [snapSiswa, snapLaporan, snapKuis, snapTerbitan] = await Promise.all([
         getDocs(collection(db, 'students')),
         getDocs(query(collection(db, KOLEKSI_LAPORAN), where('periode', '==', periode))),
+        getDocs(collection(db, 'jawaban_kuis')).catch(() => ({ docs: [] })),
+        getDocs(collection(db, 'gemilang_hasil_terbitan_siswa')).catch(() => ({ docs: [] })),
       ]);
       const semuaSiswa = snapSiswa.docs.map((d) => ({ id: d.id, ...d.data() }));
       const guruMapel = { ...guru, kodeMapel: kodeMapelAktif, mapelDetails: [{ kodeMapel: kodeMapelAktif, namaMapel: namaMapelGuru(guru, kodeMapelAktif) }] };
@@ -103,10 +107,74 @@ export default function LaporanBelajarPage() {
       for (const d of snapLaporan.docs) {
         const x = d.data();
         if (String(x.kodeMapel || '').toLowerCase() === String(kodeMapelAktif).toLowerCase()) {
-          peta[String(x.studentId || '')] = { id: d.id, ...x };
+          const dok = { id: d.id, ...x };
+          if (x.studentId) peta[String(x.studentId)] = dok;
+          if (x.studentNim) peta[String(x.studentNim)] = dok;
         }
       }
       setPetaLaporan(peta);
+
+      // Rangkum nilai kuis AI (jawaban_kuis) & paket pendampingan (gemilang_hasil_terbitan_siswa)
+      // untuk mapel aktif agar tentor langsung melihat nilai UAS/kuis siswa saat mengisi rapor.
+      const kodeMapelNorm = normalisasiMapelKuis({ kodeMapel: kodeMapelAktif, subject: namaMapelGuru(guru, kodeMapelAktif) });
+      const kunciKeDocId = new Map();
+      daftar.forEach((s) => {
+        [s.id, s.studentId, s.nim].filter(Boolean).forEach((k) => {
+          kunciKeDocId.set(String(k).trim().toLowerCase(), s.id);
+        });
+      });
+
+      const petaKuis = {};
+      const tambahKuis = (docId, item) => {
+        if (!docId || !Number.isFinite(item.skor)) return;
+        (petaKuis[docId] = petaKuis[docId] || []).push(item);
+      };
+
+      const cocokMapel = (dokObj) => {
+        const km = normalisasiMapelKuis(dokObj);
+        if (km === kodeMapelNorm) return true;
+        const namaGuru = String(namaMapelGuru(guru, kodeMapelAktif) || '').toLowerCase();
+        const namaDok = String(dokObj.subject || dokObj.mapel || '').toLowerCase();
+        if (namaGuru && namaDok && (namaDok.includes(namaGuru) || namaGuru.includes(namaDok))) return true;
+        return false;
+      };
+
+      (snapKuis.docs || []).forEach((d) => {
+        const x = d.data() || {};
+        const docId = kunciKeDocId.get(String(x.studentNim || x.studentId || '').trim().toLowerCase());
+        if (!docId || !cocokMapel(x)) return;
+        const skor = Number(x.score ?? x.nilai);
+        if (!Number.isFinite(skor)) return;
+        const ms = x.submittedAt?.toMillis?.() || Date.parse(x.submittedAt || '') || 0;
+        tambahKuis(docId, {
+          id: d.id,
+          judul: x.modulTitle || x.judul || 'Kuis AI',
+          skor: Math.round(skor),
+          tanggal: ms ? new Date(ms).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : '',
+          ms,
+          sumber: 'Kuis AI',
+        });
+      });
+
+      (snapTerbitan.docs || []).forEach((d) => {
+        const x = d.data() || {};
+        const docId = kunciKeDocId.get(String(x.studentId || x.studentNim || '').trim().toLowerCase());
+        if (!docId || !cocokMapel({ kodeMapel: x.subtesKode || x.kodeMapel, subject: x.mapel || x.subtes })) return;
+        const skor = Number(x.skor ?? x.score ?? x.totalSkorPersen);
+        if (!Number.isFinite(skor)) return;
+        const ms = Number(x.waktu || 0) || x.createdAt?.toMillis?.() || 0;
+        tambahKuis(docId, {
+          id: d.id,
+          judul: x.judulPaket || x.bab || 'Latihan Pendampingan',
+          skor: Math.round(skor),
+          tanggal: ms ? new Date(ms).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : '',
+          ms,
+          sumber: 'Pendampingan',
+        });
+      });
+
+      Object.values(petaKuis).forEach((arr) => arr.sort((a, b) => (b.ms || 0) - (a.ms || 0)));
+      setPetaKuisSiswa(petaKuis);
     } catch (e) {
       console.error('Gagal memuat data laporan belajar:', e);
     } finally {
@@ -122,7 +190,7 @@ export default function LaporanBelajarPage() {
   // ---- buka form satu siswa ----
   const bukaSiswa = (s) => {
     setTerpilih(s);
-    const dok = petaLaporan[s.id];
+    const dok = petaLaporan[s.id] || (s.studentId ? petaLaporan[s.studentId] : null);
     setForm(dok
       ? { capaian: { ...capaianKosong(), ...(dok.capaian || {}) }, catatanGuru: dok.catatanGuru || '', pengayaan: dok.pengayaan || '' }
       : { capaian: capaianKosong(), catatanGuru: '', pengayaan: '' });
@@ -145,9 +213,15 @@ export default function LaporanBelajarPage() {
         capaian: data.capaian, catatanGuru: data.catatanGuru, pengayaan: data.pengayaan,
       });
       await setDoc(doc(db, KOLEKSI_LAPORAN, kunciDokLaporan(periode, terpilih.id, kodeMapelAktif)), {
-        ...dok, diperbaruiAt: serverTimestamp(),
+        ...dok,
+        studentNim: terpilih.studentId || terpilih.nim || '',
+        diperbaruiAt: serverTimestamp(),
       }, { merge: true });
-      setPetaLaporan((prev) => ({ ...prev, [terpilih.id]: { ...prev[terpilih.id], ...dok } }));
+      setPetaLaporan((prev) => ({
+        ...prev,
+        [terpilih.id]: { ...prev[terpilih.id], ...dok, studentNim: terpilih.studentId || terpilih.nim || '' },
+        ...(terpilih.studentId ? { [terpilih.studentId]: { ...prev[terpilih.studentId], ...dok, studentNim: terpilih.studentId } } : {}),
+      }));
       if (!senyap) setPesanSimpan(`Tersimpan ${new Date().toLocaleTimeString('id-ID')} · status: ${dok.status}`);
     } catch (e) {
       setPesanSimpan(`Gagal menyimpan: ${e.message}`);
@@ -255,6 +329,10 @@ export default function LaporanBelajarPage() {
                       const meta = STATUS_META[st];
                       const Ikon = meta.ikon;
                       const aktif = terpilih?.id === s.id;
+                      const kuisAnak = petaKuisSiswa[s.id] || [];
+                      const rataKuis = kuisAnak.length > 0
+                        ? Math.round(kuisAnak.reduce((acc, x) => acc + x.skor, 0) / kuisAnak.length)
+                        : null;
                       return (
                         <button
                           key={s.id}
@@ -271,6 +349,11 @@ export default function LaporanBelajarPage() {
                             <div style={{ fontSize: 13, fontWeight: 700, color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.nama}</div>
                             <div style={{ fontSize: 10.5, color: '#94a3b8' }}>{s.kelasSekolah || s.kelas || '—'} · {meta.label}</div>
                           </div>
+                          {rataKuis !== null && (
+                            <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 7px', borderRadius: 99, background: rataKuis >= 75 ? '#dcfce7' : '#fef3c7', color: rataKuis >= 75 ? '#166534' : '#92400e', whiteSpace: 'nowrap' }}>
+                              Kuis {rataKuis} ({kuisAnak.length}×)
+                            </span>
+                          )}
                         </button>
                       );
                     })}
@@ -297,6 +380,54 @@ export default function LaporanBelajarPage() {
                         </div>
                       </div>
                     </div>
+
+                    {/* Rekap Nilai Kuis AI & Latihan Pendampingan (Otomatis dari Sistem) */}
+                    {(() => {
+                      const kuisAnak = petaKuisSiswa[terpilih.id] || [];
+                      if (kuisAnak.length === 0) {
+                        return (
+                          <div style={{ background: '#f8fafc', border: '1px dashed #cbd5e1', borderRadius: 10, padding: '9px 12px', marginBottom: 12, fontSize: 11.5, color: '#64748b' }}>
+                            📊 Belum ada rekaman nilai Kuis AI / Latihan untuk mapel ini — penilaian langsung mengacu pada observasi kelas Anda.
+                          </div>
+                        );
+                      }
+                      const rata = Math.round(kuisAnak.reduce((a, x) => a + x.skor, 0) / kuisAnak.length);
+                      const predSaran = predikatDariAngka(rata);
+                      return (
+                        <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: '10px 12px', marginBottom: 12 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
+                            <div style={{ fontSize: 12, fontWeight: 800, color: '#166534' }}>
+                              📊 Rekap Kuis AI &amp; Latihan ({kuisAnak.length}×) · Rata-rata: <b>{rata}</b> (Saran Predikat: <b>{predSaran}</b>)
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setForm((f) => ({
+                                  ...f,
+                                  capaian: {
+                                    ...f.capaian,
+                                    pemahaman: {
+                                      ...f.capaian.pemahaman,
+                                      predikat: predSaran,
+                                    },
+                                  },
+                                }));
+                              }}
+                              style={{ padding: '4px 10px', borderRadius: 99, border: '1px solid #86efac', background: '#ffffff', color: '#15803d', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                            >
+                              ✨ Terapkan Predikat {predSaran} ke Pemahaman
+                            </button>
+                          </div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                            {kuisAnak.slice(0, 8).map((k) => (
+                              <span key={k.id} style={{ fontSize: 10.5, background: '#ffffff', border: '1px solid #d1fae5', borderRadius: 8, padding: '2px 8px', color: '#1e293b' }}>
+                                <b>{k.skor}</b> · {k.judul}{k.tanggal ? ` (${k.tanggal})` : ''}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {/* dimensi capaian */}
                     {DIMENSI_LAPORAN.map((dim) => {

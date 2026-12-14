@@ -620,6 +620,9 @@ export function cssRaport() {
 .rp-muted { color: #64748b; } .rp-warn { color: #b45309; } .rp-bad { color: #991b1b; }
 .rp-catatan { border: 1px dashed #94a3b8; border-radius: 8px; padding: 8px 10px; min-height: 46px;
   white-space: pre-wrap; font-size: 11px; page-break-inside: avoid; }
+.rp-narasi { background: #f8fafc; border: 1px solid #e2e8f0; border-left: 3.5px solid #4338ca;
+  border-radius: 8px; padding: 9px 12px; margin: 8px 0 10px; font-size: 11px; line-height: 1.5;
+  color: #1e293b; page-break-inside: avoid; }
 .rp-ttd { margin-top: 20px; display: flex; justify-content: space-between; font-size: 10.5px;
   page-break-inside: avoid; }
 .rp-ttd .garis { margin-top: 42px; }
@@ -821,7 +824,7 @@ ${(() => {
     }).join('')}</div>`
     : '<div class="rp-muted rp-kecil">Peta topik dirakit otomatis dari log pengerjaan kuis dan try out yang sudah dilaksanakan.</div>'}`;
     })()}
-${rekomendasi.length ? `<div class="rp-bad rp-kecil" style="margin-top:6px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:6px 10px"><b>Rencana pendampingan periode depan:</b><ul style="margin:4px 0 0;padding-left:18px">${rekomendasi.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}</ul></div>` : ''}
+${rekomendasi.length ? `<div class="rp-kecil" style="margin-top:6px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:7px 10px;color:#1e3a8a"><b>Rencana pendampingan periode depan:</b><ul style="margin:4px 0 0;padding-left:18px">${rekomendasi.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}</ul></div>` : ''}
 
 <h3>Dimensi global (proksi otomatis dari log)</h3>
 <table class="rp-kecil"><tbody>
@@ -869,7 +872,7 @@ function bagianSiswa(m, { kodeCetak = '', logoUrl = '' } = {}) {
   <div class="rp-ringkas">
     <div class="rp-angka">
       <div class="besar" style="color:${warnaPredikatHuruf(m.ringkasan.predikatAkademik.huruf)}">${fmt(m.ringkasan.rataRataAkademik)}</div>
-      <div class="kecil">${Number.isFinite(m.ringkasan.rataRataAkademik) ? 'CAPAIAN AKADEMIK TERUKUR' : 'CAPAIAN AKADEMIK · TERISI OTOMATIS DARI ASEMEN BERIKUTNYA'} · ${escapeHtml(m.ringkasan.predikatAkademik.huruf)} (${escapeHtml(m.ringkasan.predikatAkademik.label || '')})</div>
+      <div class="kecil">${Number.isFinite(m.ringkasan.rataRataAkademik) ? 'CAPAIAN AKADEMIK TERUKUR' : 'CAPAIAN AKADEMIK · TERISI OTOMATIS DARI ASESMEN BERIKUTNYA'} · ${escapeHtml(m.ringkasan.predikatAkademik.huruf)} (${escapeHtml(m.ringkasan.predikatAkademik.label || '')})</div>
     </div>
     <div class="rp-angka">
       <div class="besar" style="color:${warnaPredikatHuruf(m.ringkasan.predikatProses.huruf)}">${fmt(m.ringkasan.nilaiProses)}</div>
@@ -963,7 +966,7 @@ export function htmlRaportMassal({ daftar = [], judul = '', periodeLabel = '', l
     <thead><tr><th>No</th><th>Nama</th><th>Kelas</th><th>Akademik</th><th>Pred.</th><th>Proses</th><th>Pred.</th><th>Mapel terukur</th></tr></thead>
     <tbody>${barisSampul || '<tr><td colspan="8" class="rp-muted">Tidak ada siswa untuk dicetak.</td></tr>'}</tbody>
   </table>
-  <div class="rp-muted rp-kecil">Catatan guru tidak disertakan pada cetak massal (opsional per siswa lewat cetak tunggal). Nilai akademik dan proses/karakter adalah dua angka terpisah sesuai keputusan owner.</div>
+  <div class="rp-muted rp-kecil">Catatan guru dan capaian pengamatan tentor ikut disertakan secara otomatis bila tersedia untuk periode terkait. Nilai akademik dan proses/karakter adalah dua angka terpisah sesuai keputusan owner.</div>
 </div>`;
   const halaman = models.map((m, i) => (
     `<div${i > 0 ? ' class="rp-hal"' : ' style="page-break-before:always"'}>${bagianSiswa(m, { logoUrl })}</div>`

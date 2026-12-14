@@ -74,17 +74,50 @@ const StudentSmartReport = () => {
       const semua = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
       const data = semua.filter(r => r.sumber !== 'otomatis' && r.blok !== 'proses');
       setReports(data);
-      setGrupOtomatis(kelompokDokOtomatis(semua));
-      // v1.5.1: capaian yang diisi tentor (laporan_belajar) ikut tampil di layar
-      // siswa — bahasa sama dengan PDF orang tua. Gagal baca = tidak menampilkan,
-      // tidak boleh mengganggu rapor otomatis.
+      const grupBaru = kelompokDokOtomatis(semua);
+      setGrupOtomatis(grupBaru);
+      // v1.5.2: capaian yang diisi tentor (laporan_belajar) dicari lewat NIM (`studentId`),
+      // `studentDocId` (karena LaporanBelajarPage menyimpan doc.id), DAN `studentNim`
+      // lalu dipetakan juga ke periode rentang laporan besar (mis. 2026-07..2026-12)
+      // agar tampilan layar siswa 100% selaras dengan PDF cetakan Admin!
       try {
-        const snapCap = await getDocs(query(collection(db, 'laporan_belajar'), where('studentId', '==', studentId)));
-        const perPeriode = {};
-        for (const dc of snapCap.docs) {
-          const x = dc.data();
-          (perPeriode[x.periode] = perPeriode[x.periode] || []).push(x);
+        const studentDocId = localStorage.getItem('studentDocId') || '';
+        const qList = [];
+        if (studentId) {
+          qList.push(getDocs(query(collection(db, 'laporan_belajar'), where('studentId', '==', studentId))).catch(() => ({ docs: [] })));
+          qList.push(getDocs(query(collection(db, 'laporan_belajar'), where('studentNim', '==', studentId))).catch(() => ({ docs: [] })));
         }
+        if (studentDocId && studentDocId !== studentId) {
+          qList.push(getDocs(query(collection(db, 'laporan_belajar'), where('studentId', '==', studentDocId))).catch(() => ({ docs: [] })));
+        }
+        const snaps = await Promise.all(qList);
+        const unikDok = new Map();
+        snaps.forEach((sn) => {
+          (sn.docs || []).forEach((dc) => {
+            if (!unikDok.has(dc.id)) unikDok.set(dc.id, { id: dc.id, ...dc.data() });
+          });
+        });
+        const semuaCap = [...unikDok.values()];
+        const perPeriode = {};
+        for (const x of semuaCap) {
+          if (x.periode) (perPeriode[x.periode] = perPeriode[x.periode] || []).push(x);
+        }
+        // Petakan juga capaian bulanan ke setiap periode rentang (laporan besar)
+        grupBaru.forEach((g) => {
+          if (String(g.periode || '').includes('..')) {
+            const [pA, pB] = String(g.periode).split('..');
+            const perMapel = new Map();
+            semuaCap.forEach((x) => {
+              const p = String(x.periode || '');
+              if (p === g.periode || (/^\d{4}-\d{2}$/.test(p) && p >= pA && p <= pB)) {
+                const mk = String(x.kodeMapel || x.namaMapel || 'umum').toLowerCase();
+                const lama = perMapel.get(mk);
+                if (!lama || p >= String(lama.periode || '')) perMapel.set(mk, x);
+              }
+            });
+            if (perMapel.size > 0) perPeriode[g.periode] = [...perMapel.values()];
+          }
+        });
         setCapaianPerPeriode(perPeriode);
       } catch {
         setCapaianPerPeriode({});

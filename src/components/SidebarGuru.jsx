@@ -56,6 +56,13 @@ const SidebarGuru = () => {
     { name: 'Perpustakaan', path: '/guru/perpustakaan', icon: <Library size={20} /> },
     { name: 'Buku PDF Gemilang', path: '/guru/buku-pdf', icon: <BookMarked size={20} /> },
     { name: 'Alat Bantu Guru', path: '/guru/alat-bantu', icon: <GraduationCap size={20} /> },
+    {
+      name: 'Laporan Belajar (Rapor)',
+      path: '/guru/laporan-belajar',
+      icon: <ClipboardCheck size={20} />,
+      badge: 'Rapor',
+      badgeColor: '#7c3aed',
+    },
     { name: 'Input Nilai / Rapor', path: '/guru/grades/input', icon: <Edit size={20} /> },
     { name: 'Generate Raport', path: '/guru/generate-raport', icon: <Database size={20} /> },
     { name: 'Riwayat Sesi', path: '/guru/history', icon: <History size={20} /> },
