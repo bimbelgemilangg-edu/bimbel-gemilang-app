@@ -226,7 +226,7 @@ export const NAMA_PENERBIT = 'Bimbingan Belajar Gemilang';
 /** Nama agen penghitung otomatis (keputusan owner 31 Okt 2026: istilah
  * 'otomatis' harus dinamai — bukan 'dihitung otomatis' anonim, tapi
  * 'dihitung otomatis oleh Asisten Belajar Gemilang'). */
-export const NAMA_ASISTEN = 'Asisten Belajar Gemilang';
+export const NAMA_ASISTEN = 'Astro Gemilang';
 
 /** Logo kop cetakan. Default = logo PWA yang sudah dipakai watermark.
  * 🖼️ Cara memasang LOGO TRANSPARAN (keputusan owner: kop manual / logo
@@ -1038,7 +1038,7 @@ export function htmlRaportMassal({ daftar = [], judul = '', periodeLabel = '', l
     <thead><tr><th>No</th><th>Nama</th><th>Kelas</th><th>Akademik</th><th>Pred.</th><th>Proses</th><th>Pred.</th><th>Mapel terukur</th></tr></thead>
     <tbody>${barisSampul || '<tr><td colspan="8" class="rp-muted">Tidak ada siswa untuk dicetak.</td></tr>'}</tbody>
   </table>
-  <div class="rp-muted rp-kecil">Catatan guru dan capaian pengamatan tentor ikut disertakan secara otomatis bila tersedia untuk periode terkait. Nilai akademik dan proses/karakter adalah dua angka terpisah sesuai keputusan owner.</div>
+  <div class="rp-muted rp-kecil">Catatan guru dan capaian pengamatan tentor ikut disertakan secara otomatis bila tersedia untuk periode terkait. Nilai akademik dan proses/karakter disajikan secara terpisah oleh Astro Gemilang agar orang tua memperoleh gambaran belajar yang utuh.</div>
 </div>`;
   const halaman = models.map((m, i) => (
     `<div${i > 0 ? ' class="rp-hal"' : ' style="page-break-before:always"'}>${bagianSiswa(m, { logoUrl })}</div>`

@@ -1313,7 +1313,7 @@ export default function RaportOtomatisPage() {
             )}
             {h.ringkasan.siswaDikecualikan && (
               <div style={{ fontSize: 11.5, color: '#475569', background: '#f1f5f9', border: '1px solid #e2e8f0', borderRadius: 8, padding: '6px 10px', marginBottom: 8 }}>
-                🚫 {h.ringkasan.siswaDikecualikan.jumlah} siswa nonaktif/diblokir TIDAK diikutkan ke laporan (kebijakan owner): {h.ringkasan.siswaDikecualikan.daftar.map((x) => `${x.nama || x.studentId} — ${x.alasan}`).join('; ')}. Log mereka dihitung terpisah, tidak dicampur ke siswa lain.
+                🚫 {h.ringkasan.siswaDikecualikan.jumlah} siswa nonaktif/diblokir TIDAK diikutkan ke laporan (standar Astro Gemilang): {h.ringkasan.siswaDikecualikan.daftar.map((x) => `${x.nama || x.studentId} — ${x.alasan}`).join('; ')}. Log mereka dihitung terpisah, tidak dicampur ke siswa lain.
               </div>
             )}
             {h.ringkasan.dataBermasalah?.length > 0 && (
