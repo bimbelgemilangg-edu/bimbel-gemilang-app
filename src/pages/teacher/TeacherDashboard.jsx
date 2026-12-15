@@ -40,6 +40,7 @@ import {
 } from '../../utils/kodeAbsenHarian';
 import { kebijakanGagalMuat } from '../../utils/keputusanMuat';
 import { hapusSesiGuru } from '../../utils/sesiLoginGuru';
+import { isSesiClinicTsp } from '../../utils/tarifHonorGuru';
 import { bacaLogMengajar, BATAS_LOG_DASBOR } from '../../services/logMengajarService';
 import {
   bacaKodeHarianCadangan,
@@ -1346,7 +1347,9 @@ const TeacherDashboard = () => {
                   disabled = false;
                 }
 
+                const isClinic = isSesiClinicTsp(item);
                 const isSD = (() => {
+                  if (isClinic) return false;
                   const lvl = String(item.level || '').toUpperCase();
                   if (lvl.includes('SD')) return true;
                   const prog = String(item.program || '').toUpperCase();
@@ -1381,7 +1384,9 @@ const TeacherDashboard = () => {
                       </div>
                       <div style={styles.scheduleMeta}>
                         <span><MapPin size={10} /> {item.planet || 'Ruang'}</span>
-                        <span><Users size={10} /> {item.students?.length || 0} siswa</span>
+                        <span>
+                          <Users size={10} /> {isClinic && !(item.students?.length) ? 'Walk-in / Bebas' : `${item.students?.length || 0} siswa`}
+                        </span>
                         <span style={styles.programBadge(item.program)}>
                           {item.program || 'Reguler'}
                         </span>
@@ -1405,7 +1410,7 @@ const TeacherDashboard = () => {
                       )}
                     </div>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                      {!isSD ? (
+                      {!isSD && !isClinic ? (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -2197,14 +2202,18 @@ const styles = {
     color: '#64748b',
     flexWrap: 'wrap'
   },
-  programBadge: (p) => ({
-    fontSize: 11,
-    fontWeight: 700,
-    padding: '2px 8px',
-    borderRadius: 12,
-    background: p === 'English' ? '#fef3c7' : '#dbeafe',
-    color: p === 'English' ? '#b45309' : '#2563eb',
-  }),
+  programBadge: (p) => {
+    const lc = String(p || '').toLowerCase();
+    const isClinic = lc.includes('tsp') || lc.includes('clinic');
+    return {
+      fontSize: 11,
+      fontWeight: 700,
+      padding: '2px 8px',
+      borderRadius: 12,
+      background: isClinic ? '#ccfbf1' : p === 'English' ? '#fef3c7' : '#dbeafe',
+      color: isClinic ? '#0f766e' : p === 'English' ? '#b45309' : '#2563eb',
+    };
+  },
   teacherIdBadge: {
     fontSize: 11,
     fontWeight: 600,

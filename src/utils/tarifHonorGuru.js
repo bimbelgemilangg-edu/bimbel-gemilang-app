@@ -38,6 +38,21 @@ export function hitungHonorKosong50Persen(tarifPenuh) {
 }
 
 /**
+ * Deteksi apakah jadwal merupakan sesi Clinic Service / TSP (bimbingan di luar reguler).
+ */
+export function isSesiClinicTsp(schedule = {}) {
+  if (!schedule || typeof schedule !== 'object') return false;
+  if (schedule.isClinicTsp === true) return true;
+  const prog = String(schedule.program || '').toLowerCase();
+  const mapel = String(schedule.mapelId || '').toLowerCase();
+  const title = String(schedule.title || '').toLowerCase();
+  if (/\btsp\b/.test(prog) || prog.includes('clinic') || prog.includes('klinik')) return true;
+  if (mapel === 'tsp' || mapel === 'clinic_tsp') return true;
+  if (/\btsp\b/.test(title) || title.includes('clinic service') || title.includes('klinik pr')) return true;
+  return false;
+}
+
+/**
  * Tentukan tarif per sesi & nominal honor mengajar dari jadwal + daftar tarif aktif + jumlah siswa hadir.
  */
 export function hitungHonorSesiMengajar({
@@ -45,17 +60,19 @@ export function hitungHonorSesiMengajar({
   rates = TARIF_STANDAR_GEMILANG,
   siswaHadirList = [],
   materiAktual = '',
+  adaSiswaHadirClinic = undefined,
 }) {
   const daftarTarif = Array.isArray(rates) && rates.length > 0 ? rates : TARIF_STANDAR_GEMILANG;
   const level = String(schedule.level || 'SD').trim();
   const levelLc = level.toLowerCase();
   const teksJadwal = `${schedule.title || ''} ${schedule.program || ''} ${schedule.namaKelas || ''} ${materiAktual || ''}`.toLowerCase();
+  const clinicTsp = isSesiClinicTsp(schedule);
 
   const cariTarif = (predikat) => daftarTarif.find(predikat) || null;
   let match = null;
 
-  // 1. Prioritas 1: TSP (Pendampingan luar jam reguler -> Rp 20.000)
-  if (/\btsp\b/.test(teksJadwal) || teksJadwal.includes('pendampingan')) {
+  // 1. Prioritas 1: TSP / Clinic Service (Pendampingan luar jam reguler -> Rp 20.000)
+  if (clinicTsp || /\btsp\b/.test(teksJadwal) || teksJadwal.includes('pendampingan')) {
     match = cariTarif((r) => (r.id || '').toLowerCase() === 'tsp' || (r.label || '').toLowerCase().includes('tsp'));
     if (!match) match = { id: 'tsp', label: 'TSP', pricePerHour: 20000 };
   }
@@ -92,7 +109,10 @@ export function hitungHonorSesiMengajar({
   const tarifPenuh = Number(match?.pricePerHour) || tarifDefault;
 
   // 5. Aturan Kelas Kosong (0 siswa hadir, tentor sudah datang) -> 50% dibulatkan ke bawah ke ribuan
-  const isKelasKosong = siswaHadirList.length === 0;
+  // Khusus Clinic Service / TSP tanpa roster tetap, bila tentor menandai ada siswa datang walk-in (adaSiswaHadirClinic === true), honor penuh.
+  const isKelasKosong = typeof adaSiswaHadirClinic === 'boolean'
+    ? (siswaHadirList.length === 0 && !adaSiswaHadirClinic)
+    : siswaHadirList.length === 0;
   const nominal = isKelasKosong ? hitungHonorKosong50Persen(tarifPenuh) : Math.round(tarifPenuh);
 
   const labelTarif = match?.label || level;
@@ -112,6 +132,7 @@ export function hitungHonorSesiMengajar({
 export default {
   TARIF_STANDAR_GEMILANG,
   NOMINAL_CEPAT_HONOR,
+  isSesiClinicTsp,
   hitungHonorKosong50Persen,
   hitungHonorSesiMengajar,
 };

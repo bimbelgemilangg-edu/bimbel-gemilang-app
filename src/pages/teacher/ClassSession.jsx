@@ -28,7 +28,7 @@ import {
   namaMapelLengkap,
 } from '../../utils/silabusKurikulumMerdeka';
 import ModalSiapkanLatihanSesi from '../../components/guru/ModalSiapkanLatihanSesi';
-import { TARIF_STANDAR_GEMILANG, hitungHonorSesiMengajar } from '../../utils/tarifHonorGuru';
+import { TARIF_STANDAR_GEMILANG, hitungHonorSesiMengajar, isSesiClinicTsp } from '../../utils/tarifHonorGuru';
 import {
   bacaCacheJadwalSesi,
   simpanCacheJadwalSesi,
@@ -87,13 +87,23 @@ const ClassSession = () => {
     return '9';
   }, [schedule]);
 
+  // Khusus Program Clinic Service / TSP (Bimbingan di luar reguler - tanpa mapel & siswa walk-in opsional)
+  const isClinicTsp = useMemo(() => isSesiClinicTsp(schedule), [schedule]);
+  const [clinicAdaSiswa, setClinicAdaSiswa] = useState(true);
+  const [clinicJumlahEstimasi, setClinicJumlahEstimasi] = useState('1');
+  const [clinicWalkInStudents, setClinicWalkInStudents] = useState([]);
+  const [clinicAllStudents, setClinicAllStudents] = useState([]);
+  const [clinicLoadingStudents, setClinicLoadingStudents] = useState(false);
+  const [clinicSearch, setClinicSearch] = useState('');
+  const [clinicPickerOpen, setClinicPickerOpen] = useState(false);
+
   // Khusus Program English Course (Kurikulum Mandiri Tentor - Pengecualian Kurmer)
   const isEnglishCourse = useMemo(() => {
-    if (!schedule) return false;
+    if (!schedule || isClinicTsp) return false;
     const prog = String(schedule.program || '').toLowerCase();
     const title = String(schedule.title || '').toLowerCase();
     return prog.includes('english') || title.includes('english course');
-  }, [schedule]);
+  }, [schedule, isClinicTsp]);
 
   const [englishFocus, setEnglishFocus] = useState('🗣️ Speaking & Conversation');
   const [englishTopic, setEnglishTopic] = useState('');
@@ -101,7 +111,7 @@ const ClassSession = () => {
 
   // Pengecualian Sementara Jenjang SD (Sistem Silabus & Bank Soal difokuskan ke SMP & SMA)
   const isJenjangSD = useMemo(() => {
-    if (!schedule) return false;
+    if (!schedule || isClinicTsp) return false;
     const lvl = String(schedule.level || '').toUpperCase();
     if (lvl.includes('SD')) return true;
     const prog = String(schedule.program || '').toUpperCase();
@@ -110,7 +120,7 @@ const ClassSession = () => {
     if (title.includes(' SD')) return true;
     const k = parseInt(kelasAngka, 10);
     return k >= 1 && k <= 6;
-  }, [schedule, kelasAngka]);
+  }, [schedule, kelasAngka, isClinicTsp]);
 
   const [sdMapelPilihan, setSdMapelPilihan] = useState('Matematika SD');
   const [sdTopikMateri, setSdTopikMateri] = useState('');
@@ -194,7 +204,7 @@ const ClassSession = () => {
         }
         if (!data) { alert('⚠️ Jadwal tidak ditemukan!'); navigate('/guru/dashboard'); return; }
         setSchedule(data);
-        setMateriAktual(data.title || '');
+        setMateriAktual(isSesiClinicTsp(data) ? '' : (data.title || ''));
         if (data.modeBelajar === 'Online' || data.tipeKelas === 'online') {
           setTipeKelas('online');
         }
@@ -243,6 +253,79 @@ const ClassSession = () => {
     });
     return () => un();
   }, [schedule]);
+
+  // Muat daftar siswa aktif secara hemat kuota (cache 30 menit di sessionStorage) HANYA untuk sesi Clinic Service / TSP
+  useEffect(() => {
+    if (!isClinicTsp) return;
+    if (clinicAllStudents.length > 0) return;
+    const CACHE_KEY = 'gemilang_clinic_students_v1';
+    try {
+      const raw = sessionStorage.getItem(CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.list) && (Date.now() - (parsed.ts || 0)) < 30 * 60 * 1000) {
+          setClinicAllStudents(parsed.list);
+          return;
+        }
+      }
+    } catch { /* ignore cache parse error */ }
+
+    let aktif = true;
+    setClinicLoadingStudents(true);
+    getDocs(collection(db, 'students'))
+      .then((snap) => {
+        if (!aktif) return;
+        const list = snap.docs
+          .map((d) => {
+            const x = d.data() || {};
+            return {
+              id: d.id,
+              studentId: x.studentId || d.id,
+              nama: x.nama || 'Siswa',
+              kelasSekolah: x.kelasSekolah || x.kelas || '-',
+              jenjang: x.jenjang || '',
+              status: x.status || 'aktif',
+            };
+          })
+          .filter((s) => String(s.status || 'aktif').toLowerCase() !== 'nonaktif' && String(s.status || '').toLowerCase() !== 'diblokir')
+          .sort((a, b) => a.nama.localeCompare(b.nama));
+        setClinicAllStudents(list);
+        try {
+          sessionStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), list }));
+        } catch { /* ignore storage full */ }
+      })
+      .catch((err) => {
+        console.warn('Gagal memuat daftar siswa walk-in Clinic:', err?.message);
+      })
+      .finally(() => {
+        if (aktif) setClinicLoadingStudents(false);
+      });
+    return () => { aktif = false; };
+  }, [isClinicTsp, clinicAllStudents.length]);
+
+  const toggleClinicWalkInStudent = (student) => {
+    setClinicWalkInStudents((prev) => {
+      const ada = prev.some((s) => s.id === student.id);
+      const next = ada ? prev.filter((s) => s.id !== student.id) : [...prev, student];
+      if (next.length > 0) setClinicAdaSiswa(true);
+      return next;
+    });
+  };
+
+  const clinicStudentsFiltered = useMemo(() => {
+    if (!isClinicTsp) return [];
+    const rosterIds = new Set((schedule?.students || []).map((s) => s.id));
+    const q = clinicSearch.trim().toLowerCase();
+    return clinicAllStudents
+      .filter((s) => !rosterIds.has(s.id))
+      .filter((s) => {
+        if (!q) return true;
+        return (s.nama || '').toLowerCase().includes(q)
+          || (s.kelasSekolah || '').toLowerCase().includes(q)
+          || (s.studentId || '').toLowerCase().includes(q);
+      })
+      .slice(0, 40);
+  }, [isClinicTsp, clinicAllStudents, clinicSearch, schedule]);
 
   const unggahBuktiAbsensi = async (file) => {
     setAbsensiError(''); setUploadingAbsensi(true);
@@ -305,14 +388,24 @@ const ClassSession = () => {
     } catch { setAttendanceMap((p) => ({ ...p, [student.id]: cur })); }
   };
 
+  const getHadirGabungan = () => {
+    const hadirRoster = (schedule?.students || []).filter((s) => attendanceMap[s.id] === 'Hadir');
+    if (!isClinicTsp) return hadirRoster;
+    const map = new Map();
+    hadirRoster.forEach((s) => map.set(s.id, s));
+    clinicWalkInStudents.forEach((s) => map.set(s.id, s));
+    return Array.from(map.values());
+  };
+
   const hitungHonor = () => {
     if (!salaryRules) return { nominal: 0, detailTxt: ' ', statusGaji: 'Menunggu Validasi' };
-    const hadir = (schedule.students || []).filter((s) => attendanceMap[s.id] === 'Hadir');
+    const hadir = getHadirGabungan();
     return hitungHonorSesiMengajar({
       schedule,
       rates: salaryRules.rates || TARIF_STANDAR_GEMILANG,
       siswaHadirList: hadir,
-      materiAktual,
+      materiAktual: materiAktual || (isClinicTsp ? (clinicAdaSiswa || hadir.length > 0 ? 'Bimbingan Clinic Service (TSP)' : 'Jaga Clinic Service (TSP) — 0 siswa datang') : ''),
+      adaSiswaHadirClinic: isClinicTsp ? (hadir.length > 0 || clinicAdaSiswa) : undefined,
     });
   };
 
@@ -321,13 +414,19 @@ const ClassSession = () => {
   const semuaTerabsen = jumlahSiswaRoster === 0 || jumlahTerabsen === jumlahSiswaRoster;
 
   const handleFinalizeClass = async () => {
-    const materiSimpan = isEnglishCourse
+    const hadirGabungan = getHadirGabungan();
+    const adaSiswaClinicEfektif = hadirGabungan.length > 0 || clinicAdaSiswa;
+    const materiSimpan = isClinicTsp
+      ? (materiAktual.trim() || (adaSiswaClinicEfektif
+        ? `Clinic Service (TSP) — ${hadirGabungan.length > 0 ? `${hadirGabungan.length} siswa hadir` : `${Math.max(1, parseInt(clinicJumlahEstimasi, 10) || 1)} siswa konsultasi`}`
+        : 'Jaga Clinic Service (TSP) — 0 siswa datang'))
+      : isEnglishCourse
       ? (materiAktual || `[English Course] ${englishFocus}: ${englishTopic || 'Session Practice'}${englishVocab ? ' (Vocab: ' + englishVocab + ')' : ''}`)
       : isJenjangSD
       ? (materiAktual || `[Kelas SD] ${sdMapelPilihan}: ${sdTopikMateri || 'Materi Harian'}${sdCatatan ? ' (' + sdCatatan + ')' : ''}`)
       : materiAktual;
 
-    if (!materiSimpan) return alert('Mohon isi materi yang diajarkan!');
+    if (!materiSimpan) return alert('Mohon isi materi / catatan bimbingan yang diajarkan!');
     if (!absensiUploadedUrl) { alert('⚠️ Bukti kehadiran wajib diunggah dulu.'); setStep(1); return; }
     const now = new Date();
     const [eh, em] = schedule.end.split(':').map(Number);
@@ -338,16 +437,24 @@ const ClassSession = () => {
       const rem = dm >= 60 ? Math.floor(dm / 60) + ' jam ' + (dm % 60) + ' menit' : dm + ' menit';
       if (!window.confirm('⏰ Kelas belum mencapai jam selesai (' + schedule.end + ')!\n⏳ Sisa: ' + rem + '\nYakin akhiri lebih awal?')) return;
     }
-    if (!window.confirm('Yakin akhiri kelas? Siswa berstatus Belum akan dicatat Alpha.')) return;
+    const konfirmMsg = isClinicTsp
+      ? 'Yakin simpan laporan & akhiri sesi Clinic Service (TSP)?'
+      : 'Yakin akhiri kelas? Siswa berstatus Belum akan dicatat Alpha.';
+    if (!window.confirm(konfirmMsg)) return;
     setLoading(true);
     const today = tanggalLokalStr(); // tanggal LOKAL, bukan UTC (A5/v1.6.4)
     const honor = hitungHonor();
-    const hadirList = (schedule.students || []).filter((s) => attendanceMap[s.id] === 'Hadir');
+    const hadirList = hadirGabungan;
+    const siswaHadirAngka = isClinicTsp
+      ? (hadirList.length > 0 ? hadirList.length : (clinicAdaSiswa ? Math.max(1, parseInt(clinicJumlahEstimasi, 10) || 1) : 0))
+      : hadirList.length;
     const [sh, sm] = schedule.start.split(':');
     const diff = (new Date(0, 0, 0, eh, em) - new Date(0, 0, 0, sh, sm)) / 36e5;
-    const kelasNama = [...new Set(hadirList.map((s) => s.kelas || s.kelasSekolah).filter(Boolean))].join(', ') || (schedule.title || 'Umum');
+    const kelasNama = isClinicTsp
+      ? (schedule.title || 'Clinic Service (TSP)')
+      : ([...new Set(hadirList.map((s) => s.kelas || s.kelasSekolah).filter(Boolean))].join(', ') || (schedule.title || 'Umum'));
 
-    const attendanceDocs = (schedule.students || []).map((s) => {
+    const rosterAttendanceDocs = (schedule.students || []).map((s) => {
       const present = (attendanceMap[s.id] || 'Alpha') === 'Hadir';
       return {
         id: kunciDokumenAbsensi(s.id, today, schedule.id),
@@ -366,11 +473,12 @@ const ClassSession = () => {
           keterangan: (STATUS_ABSENSI.includes(attendanceMap[s.id]) && attendanceMap[s.id] !== 'Hadir') ? keteranganAbsensi('', attendanceMap[s.id]) : (present ? 'Sesi Selesai' : 'Siswa tidak hadir (Otomatis Alpha)'),
           mapel: schedule.title || 'Umum', scheduleId: schedule.id || '', planet: schedule.planet || 'Ruang Umum',
           materiHariIni: materiSimpan,
-          babId: (isEnglishCourse || isJenjangSD) ? null : (selectedBabId || null),
-          babJudul: (isEnglishCourse || isJenjangSD) ? null : (babTerpilihObj?.judul || null),
-          subBab: (isEnglishCourse || isJenjangSD) ? null : (selectedSubBab || null),
+          babId: (isEnglishCourse || isJenjangSD || isClinicTsp) ? null : (selectedBabId || null),
+          babJudul: (isEnglishCourse || isJenjangSD || isClinicTsp) ? null : (babTerpilihObj?.judul || null),
+          subBab: (isEnglishCourse || isJenjangSD || isClinicTsp) ? null : (selectedSubBab || null),
           isEnglishCourse: !!isEnglishCourse,
           isJenjangSD: !!isJenjangSD,
+          isClinicTsp: !!isClinicTsp,
           sdMapel: isJenjangSD ? sdMapelPilihan : null,
           sdTopik: isJenjangSD ? sdTopikMateri : null,
           sdCatatan: isJenjangSD ? sdCatatan : null,
@@ -383,21 +491,51 @@ const ClassSession = () => {
       };
     });
 
+    const walkInAttendanceDocs = isClinicTsp
+      ? clinicWalkInStudents.map((s) => ({
+          id: kunciDokumenAbsensi(s.id, today, schedule.id),
+          data: {
+            studentId: s.id,
+            studentDocId: s.id,
+            nim: s.studentId || s.id,
+            studentKodeUnik: s.studentId || '',
+            studentName: s.nama,
+            namaSiswa: s.nama,
+            program: 'Clinic Service (TSP)',
+            kelasSekolah: s.kelas || s.kelasSekolah || '-',
+            teacherId: teacher.id, teacherName: teacher.nama,
+            date: today, tanggal: today,
+            status: 'Hadir',
+            keterangan: 'Hadir Clinic Service (TSP) Walk-in',
+            mapel: schedule.title || 'Clinic Service (TSP)',
+            scheduleId: schedule.id || '',
+            planet: schedule.planet || 'Ruang Umum',
+            materiHariIni: materiSimpan,
+            isClinicTsp: true,
+            isWalkInClinic: true,
+          },
+        }))
+      : [];
+
+    const attendanceDocs = [...rosterAttendanceDocs, ...walkInAttendanceDocs];
+
     const teacherLogPlain = {
       teacherId: teacher.id, namaGuru: teacher.nama, tanggal: today, waktu: new Date().toLocaleTimeString(),
-      jadwalId: schedule.id, program: schedule.program, level: schedule.level || 'SD',
-      kegiatan: 'Mengajar', detail: honor.detailTxt, siswaHadir: hadirList.length, durasiJam: diff,
-      siswaTotal: (schedule.students || []).length,
+      jadwalId: schedule.id, program: schedule.program, level: schedule.level || (isClinicTsp ? 'Umum' : 'SD'),
+      kegiatan: isClinicTsp ? 'Clinic Service (TSP)' : 'Mengajar',
+      detail: honor.detailTxt, siswaHadir: siswaHadirAngka, durasiJam: diff,
+      siswaTotal: isClinicTsp ? Math.max((schedule.students || []).length, siswaHadirAngka) : (schedule.students || []).length,
       nominal: honor.nominal, status: honor.statusGaji,
       tipeKelas, kelasNama,
       daftarSiswaHadir: hadirList.map((s) => ({ id: s.id, nama: s.nama, kelas: s.kelas || s.kelasSekolah || '-' })),
       fotoAbsensiUrl: absensiUploadedUrl, materiFileUrl: materiFileUploadedUrl || null,
       materiHariIni: materiSimpan,
-      babId: (isEnglishCourse || isJenjangSD) ? null : (selectedBabId || null),
-      babJudul: (isEnglishCourse || isJenjangSD) ? null : (babTerpilihObj?.judul || null),
-      subBab: (isEnglishCourse || isJenjangSD) ? null : (selectedSubBab || null),
+      babId: (isEnglishCourse || isJenjangSD || isClinicTsp) ? null : (selectedBabId || null),
+      babJudul: (isEnglishCourse || isJenjangSD || isClinicTsp) ? null : (babTerpilihObj?.judul || null),
+      subBab: (isEnglishCourse || isJenjangSD || isClinicTsp) ? null : (selectedSubBab || null),
       isEnglishCourse: !!isEnglishCourse,
       isJenjangSD: !!isJenjangSD,
+      isClinicTsp: !!isClinicTsp,
       sdMapel: isJenjangSD ? sdMapelPilihan : null,
       sdTopik: isJenjangSD ? sdTopikMateri : null,
       sdCatatan: isJenjangSD ? sdCatatan : null,
@@ -413,11 +551,13 @@ const ClassSession = () => {
       status: 'completed',
       completedEarly: !isPast,
       materiTerakhir: materiSimpan,
-      babId: (isEnglishCourse || isJenjangSD) ? null : (selectedBabId || null),
-      babJudul: (isEnglishCourse || isJenjangSD) ? null : (babTerpilihObj?.judul || null),
-      subBab: (isEnglishCourse || isJenjangSD) ? null : (selectedSubBab || null),
+      babId: (isEnglishCourse || isJenjangSD || isClinicTsp) ? null : (selectedBabId || null),
+      babJudul: (isEnglishCourse || isJenjangSD || isClinicTsp) ? null : (babTerpilihObj?.judul || null),
+      subBab: (isEnglishCourse || isJenjangSD || isClinicTsp) ? null : (selectedSubBab || null),
       isEnglishCourse: !!isEnglishCourse,
       isJenjangSD: !!isJenjangSD,
+      isClinicTsp: !!isClinicTsp,
+      ...(isClinicTsp ? { siswaHadirClinic: siswaHadirAngka } : {}),
       sdMapel: isJenjangSD ? sdMapelPilihan : null,
       sdTopik: isJenjangSD ? sdTopikMateri : null,
       sdCatatan: isJenjangSD ? sdCatatan : null,
@@ -434,7 +574,10 @@ const ClassSession = () => {
       ));
       await addDoc(collection(db, 'teacher_logs'), { ...teacherLogPlain, createdAt: serverTimestamp() });
       await updateDoc(doc(db, 'jadwal_bimbel', schedule.id), { ...jadwalPatchPlain, completedAt: serverTimestamp() });
-      alert('✅ Kelas Berhasil Disimpan!\n\n📚 Materi: ' + materiSimpan + '\n👥 Kehadiran: ' + hadirList.length + '/' + (schedule.students || []).length);
+      const infoKehadiran = isClinicTsp
+        ? `${siswaHadirAngka} siswa · Honor: Rp ${honor.nominal.toLocaleString('id-ID')}`
+        : `${hadirList.length}/${(schedule.students || []).length}`;
+      alert('✅ Sesi Berhasil Disimpan!\n\n📚 Catatan: ' + materiSimpan + '\n👥 Kehadiran: ' + infoKehadiran);
       navigate('/guru/dashboard');
     } catch (e) {
       console.warn('Simpan sesi ke Firestore gagal, simpan ke server cadangan Supabase:', e?.message);
@@ -448,7 +591,7 @@ const ClassSession = () => {
         sumber: 'class_session',
       });
       if (resCad.okSupabase) {
-        alert('✅ Absensi & Foto Kehadiran Tersimpan Aman (Server Cadangan Supabase)!\n\n📚 Materi: ' + materiSimpan + '\n👥 Kehadiran: ' + hadirList.length + '/' + (schedule.students || []).length + '\n\nData & honor otomatis masuk ke rekap utama begitu kuota Firebase kembali normal.');
+        alert('✅ Absensi & Foto Kehadiran Tersimpan Aman (Server Cadangan Supabase)!\n\n📚 Catatan: ' + materiSimpan + '\n👥 Kehadiran: ' + siswaHadirAngka + '\n\nData & honor otomatis masuk ke rekap utama begitu kuota Firebase kembali normal.');
         navigate('/guru/dashboard');
       } else {
         alert('⚠️ Koneksi server terganggu (' + e.message + '), namun catatan absensi sudah diamankan di antrean perangkat ini dan akan terkirim otomatis saat sinyal/server normal.');
@@ -599,28 +742,30 @@ const ClassSession = () => {
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span style={st.badge(isMobile)}>{schedule.planet || 'Ruang Umum'}</span>
-            <button
-              type="button"
-              onClick={() => setBukaModalLatihan(true)}
-              title="Siapkan butir soal latihan pemahaman untuk sesi ini"
-              style={{
-                background: schedule.latihanSesi?.status === 'aktif' ? '#f0fdf4' : '#ffffff',
-                border: schedule.latihanSesi?.status === 'aktif' ? '1px solid #86efac' : '1px solid #cbd5e1',
-                borderRadius: 8,
-                padding: '5px 10px',
-                fontSize: 11,
-                fontWeight: 700,
-                color: schedule.latihanSesi?.status === 'aktif' ? '#15803d' : '#475569',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-              }}
-            >
-              {schedule.latihanSesi?.status === 'aktif'
-                ? `✓ Latihan Aktif (${schedule.latihanSesi.totalSoal || schedule.latihanSesi.soalList?.length || 5})`
-                : '🎯 Siapkan Latihan'}
-            </button>
+            {!isClinicTsp && (
+              <button
+                type="button"
+                onClick={() => setBukaModalLatihan(true)}
+                title="Siapkan butir soal latihan pemahaman untuk sesi ini"
+                style={{
+                  background: schedule.latihanSesi?.status === 'aktif' ? '#f0fdf4' : '#ffffff',
+                  border: schedule.latihanSesi?.status === 'aktif' ? '1px solid #86efac' : '1px solid #cbd5e1',
+                  borderRadius: 8,
+                  padding: '5px 10px',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: schedule.latihanSesi?.status === 'aktif' ? '#15803d' : '#475569',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                }}
+              >
+                {schedule.latihanSesi?.status === 'aktif'
+                  ? `✓ Latihan Aktif (${schedule.latihanSesi.totalSoal || schedule.latihanSesi.soalList?.length || 5})`
+                  : '🎯 Siapkan Latihan'}
+              </button>
+            )}
             <button
               type="button"
               onClick={handleResetSesi}
@@ -697,7 +842,7 @@ const ClassSession = () => {
               🔒 Bukti Kehadiran Guru {!absensiUploadedUrl && <span style={st.tabDot} />}
             </button>
             <button type="button" onClick={() => setStep1Tab('absensiSiswa')} style={st.step1TabBtn(step1Tab === 'absensiSiswa')}>
-              📋 Absensi Siswa
+              {isClinicTsp ? `🩺 Siswa Clinic (${clinicWalkInStudents.length + (schedule.students || []).filter((x) => attendanceMap[x.id] === 'Hadir').length})` : '📋 Absensi Siswa'}
             </button>
           </div>
           {step1Tab === 'absensiSiswa' && <p style={st.tabSafeNote(isMobile)}>💡 Tab ini aman ditunjukkan ke layar kelas.</p>}
@@ -736,26 +881,106 @@ const ClassSession = () => {
                 <p style={st.qrHint(isMobile)}>Siswa silakan scan</p>
               </div>
               <div style={st.card(isMobile)}>
-                <h4 style={{ ...st.cardTitle, color: '#3498db' }}>Siswa ({(schedule.students || []).filter((x) => STATUS_ABSENSI.includes(attendanceMap[x.id])).length}/{(schedule.students || []).length})</h4>
-                <div style={st.studentScrollArea}>
-                  {(schedule.students || []).map((s) => {
-                    const p = attendanceMap[s.id];
-                    const warna = p === 'Hadir' ? '#27ae60' : p === 'Izin' ? '#3b82f6' : p === 'Sakit' ? '#f59e0b' : p === 'Alpha' ? '#ef4444' : '#f8fafc';
-                    return (
-                      <div key={s.id} onClick={() => setSiswaTerpilih(s)} style={{ ...st.studentItem(isMobile), background: warna, color: p ? 'white' : '#64748b', border: p ? 'none' : '1px solid #e2e8f0' }}>
-                        <div style={st.studentName(isMobile)}>{s.nama}</div>
-                        <div style={st.studentStatus}>{p ? String(p).toUpperCase() : 'KETUK'}</div>
-                        {izinPerSiswa[s.id] ? <div style={{ fontSize: 12, marginTop: 2 }} title={izinPerSiswa[s.id]}>🔓</div> : null}
+                <h4 style={{ ...st.cardTitle, color: isClinicTsp ? '#0f766e' : '#3498db' }}>
+                  {isClinicTsp
+                    ? `🩺 Siswa Datang Clinic / TSP (${clinicWalkInStudents.length + (schedule.students || []).filter((x) => attendanceMap[x.id] === 'Hadir').length})`
+                    : `Siswa (${(schedule.students || []).filter((x) => STATUS_ABSENSI.includes(attendanceMap[x.id])).length}/${(schedule.students || []).length})`}
+                </h4>
+                {(schedule.students || []).length > 0 && (
+                  <div style={st.studentScrollArea}>
+                    {(schedule.students || []).map((s) => {
+                      const p = attendanceMap[s.id];
+                      const warna = p === 'Hadir' ? '#27ae60' : p === 'Izin' ? '#3b82f6' : p === 'Sakit' ? '#f59e0b' : p === 'Alpha' ? '#ef4444' : '#f8fafc';
+                      return (
+                        <div key={s.id} onClick={() => setSiswaTerpilih(s)} style={{ ...st.studentItem(isMobile), background: warna, color: p ? 'white' : '#64748b', border: p ? 'none' : '1px solid #e2e8f0' }}>
+                          <div style={st.studentName(isMobile)}>{s.nama}</div>
+                          <div style={st.studentStatus}>{p ? String(p).toUpperCase() : 'KETUK'}</div>
+                          {izinPerSiswa[s.id] ? <div style={{ fontSize: 12, marginTop: 2 }} title={izinPerSiswa[s.id]}>🔓</div> : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {isClinicTsp && (
+                  <div style={{ marginTop: (schedule.students || []).length > 0 ? 12 : 0 }}>
+                    <div style={{ fontSize: 11.5, color: '#0f766e', marginBottom: 6, lineHeight: 1.45 }}>
+                      Opsional: cari &amp; centang siswa yang datang bimbingan walk-in, atau langsung lanjut ke Laporan untuk mengisi catatan bebas.
+                    </div>
+                    {clinicWalkInStudents.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                        {clinicWalkInStudents.map((s) => (
+                          <span
+                            key={s.id}
+                            onClick={() => toggleClinicWalkInStudent(s)}
+                            style={{
+                              display: 'inline-flex', alignItems: 'center', gap: 4,
+                              padding: '4px 9px', borderRadius: 20, fontSize: 11, fontWeight: 700,
+                              background: '#ccfbf1', color: '#115e59', border: '1px solid #5eead4', cursor: 'pointer',
+                            }}
+                          >
+                            ✓ {s.nama} ({s.kelasSekolah}) ×
+                          </span>
+                        ))}
                       </div>
-                    );
-                  })}
-                </div>
+                    )}
+                    <input
+                      type="text"
+                      value={clinicSearch}
+                      onChange={(e) => setClinicSearch(e.target.value)}
+                      placeholder="🔍 Cari nama atau kelas siswa walk-in..."
+                      style={{
+                        width: '100%', boxSizing: 'border-box', padding: '8px 10px',
+                        borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12, marginBottom: 8, outline: 'none',
+                      }}
+                    />
+                    <div style={{ maxHeight: 180, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      {clinicLoadingStudents ? (
+                        <div style={{ fontSize: 11.5, color: '#94a3b8', padding: 8, textAlign: 'center' }}>Memuat daftar siswa...</div>
+                      ) : clinicStudentsFiltered.length === 0 ? (
+                        <div style={{ fontSize: 11.5, color: '#94a3b8', padding: 8, textAlign: 'center' }}>Tidak ada siswa yang cocok.</div>
+                      ) : (
+                        clinicStudentsFiltered.map((s) => {
+                          const terpilih = clinicWalkInStudents.some((x) => x.id === s.id);
+                          return (
+                            <div
+                              key={s.id}
+                              onClick={() => toggleClinicWalkInStudent(s)}
+                              style={{
+                                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                padding: '6px 10px', borderRadius: 8, cursor: 'pointer',
+                                background: terpilih ? '#f0fdfa' : '#f8fafc',
+                                border: terpilih ? '1.5px solid #0d9488' : '1px solid #e2e8f0',
+                              }}
+                            >
+                              <div style={{ fontSize: 12, fontWeight: 700, color: terpilih ? '#0f766e' : '#1e293b' }}>
+                                {terpilih ? '✅ ' : '⬜ '}{s.nama}
+                              </div>
+                              <span style={{ fontSize: 10.5, color: '#64748b', background: '#e2e8f0', padding: '2px 6px', borderRadius: 5 }}>
+                                {s.kelasSekolah}
+                              </span>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
-          <button onClick={() => setStep(2)} disabled={!absensiUploadedUrl || !semuaTerabsen} style={{ ...st.btnMain(isMobile), ...(absensiUploadedUrl && semuaTerabsen ? {} : st.btnDisabled), marginTop: 12 }}>
-
-            {!absensiUploadedUrl ? '🔒 Foto bukti kehadiran (real-time) dulu' : !semuaTerabsen ? `🔒 Absen semua siswa dulu (${jumlahTerabsen}/${jumlahSiswaRoster})` : 'Selesai & Masuk Kelas Live ⮕'}
+          <button
+            onClick={() => setStep(isClinicTsp ? 3 : 2)}
+            disabled={!absensiUploadedUrl || !semuaTerabsen}
+            style={{ ...st.btnMain(isMobile), ...(absensiUploadedUrl && semuaTerabsen ? {} : st.btnDisabled), marginTop: 12 }}
+          >
+            {!absensiUploadedUrl
+              ? '🔒 Foto bukti kehadiran (real-time) dulu'
+              : !semuaTerabsen
+              ? `🔒 Absen semua siswa dulu (${jumlahTerabsen}/${jumlahSiswaRoster})`
+              : isClinicTsp
+              ? '🩺 Lanjut ke Laporan Clinic Service (TSP) ⮕'
+              : 'Selesai & Masuk Kelas Live ⮕'}
           </button>
         </div>
       )}
@@ -778,17 +1003,19 @@ const ClassSession = () => {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
             <div>
               <h4 style={{ ...st.step2Title(isMobile), margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <BookOpen size={18} color={isEnglishCourse ? '#7c3aed' : (isJenjangSD ? '#16a34a' : '#e67e22')} /> 📝 Laporan Materi Pembelajaran
+                <BookOpen size={18} color={isClinicTsp ? '#0d9488' : isEnglishCourse ? '#7c3aed' : (isJenjangSD ? '#16a34a' : '#e67e22')} /> {isClinicTsp ? '🩺 Laporan Clinic Service (TSP)' : '📝 Laporan Materi Pembelajaran'}
               </h4>
               <p style={{ fontSize: 11.5, color: '#64748b', margin: '4px 0 0' }}>
-                {isEnglishCourse
+                {isClinicTsp
+                  ? '🩺 Bimbingan di luar reguler (non-mapel) • Tarif standar TSP (Rp 20.000 penuh / Rp 10.000 bila 0 siswa datang)'
+                  : isEnglishCourse
                   ? '🗣️ Program Khusus: English Course (Kurikulum Mandiri Tentor)'
                   : isJenjangSD
                   ? '🌱 Kelas SD (Pengecualian Kurmer • Materi Mandiri Tentor • Fokus Sistem: SMP & SMA)'
                   : `Silabus Kurikulum Merdeka • Kelas ${kelasAngka} (${namaMapelLengkap(mapelTerdeteksi)})`}
               </p>
             </div>
-            {!isEnglishCourse && !isJenjangSD && (
+            {!isClinicTsp && !isEnglishCourse && !isJenjangSD && (
               <div style={{ display: 'flex', gap: 4, background: '#f1f5f9', padding: 3, borderRadius: 8 }}>
                 <button
                   type="button"
@@ -826,8 +1053,168 @@ const ClassSession = () => {
             )}
           </div>
 
-          {/* Pemilihan Bab: English Course (Mandiri) vs SD (Mandiri) vs Kurikulum Merdeka (SMP & SMA) */}
-          {isEnglishCourse ? (
+          {/* Pemilihan Bab: Clinic Service (TSP) vs English Course vs SD vs Kurikulum Merdeka */}
+          {isClinicTsp ? (() => {
+            const hadirSaatIni = getHadirGabungan();
+            const honorPreview = hitungHonor();
+            return (
+              <div style={{ background: '#f0fdfa', border: '1.5px solid #99f6e4', borderRadius: 12, padding: 14, marginBottom: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: '#115e59' }}>
+                    🩺 Kehadiran Siswa &amp; Perhitungan Honor TSP
+                  </div>
+                  <span style={{
+                    fontSize: 11.5, fontWeight: 800, padding: '4px 10px', borderRadius: 20,
+                    background: honorPreview.isKelasKosong ? '#fef3c7' : '#ccfbf1',
+                    color: honorPreview.isKelasKosong ? '#92400e' : '#0f766e',
+                    border: honorPreview.isKelasKosong ? '1px solid #fcd34d' : '1px solid #5eead4',
+                  }}>
+                    💰 Estimasi Honor: Rp {(honorPreview.nominal || 0).toLocaleString('id-ID')} {honorPreview.isKelasKosong ? '(50% · 0 Siswa)' : '(Penuh)'}
+                  </span>
+                </div>
+
+                {hadirSaatIni.length > 0 ? (
+                  <div style={{ marginBottom: 10 }}>
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: '#0f766e', marginBottom: 6 }}>
+                      ✅ {hadirSaatIni.length} siswa tercatat hadir di Clinic Service:
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      {hadirSaatIni.map((s) => {
+                        const isWalkIn = clinicWalkInStudents.some((w) => w.id === s.id);
+                        return (
+                          <span
+                            key={s.id}
+                            onClick={() => isWalkIn && toggleClinicWalkInStudent(s)}
+                            style={{
+                              display: 'inline-flex', alignItems: 'center', gap: 4,
+                              padding: '4px 9px', borderRadius: 20, fontSize: 11, fontWeight: 700,
+                              background: '#ffffff', color: '#115e59', border: '1px solid #5eead4',
+                              cursor: isWalkIn ? 'pointer' : 'default',
+                            }}
+                          >
+                            ✓ {s.nama} ({s.kelas || s.kelasSekolah || '-'}){isWalkIn ? ' ×' : ''}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ marginBottom: 10 }}>
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+                      Apakah ada siswa yang datang bimbingan hari ini?
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 8 }}>
+                      <button
+                        type="button"
+                        onClick={() => setClinicAdaSiswa(true)}
+                        style={{
+                          padding: '10px 12px', borderRadius: 10, textAlign: 'left', cursor: 'pointer',
+                          border: clinicAdaSiswa ? '2px solid #0d9488' : '1px solid #cbd5e1',
+                          background: clinicAdaSiswa ? '#ffffff' : '#f8fafc',
+                          color: clinicAdaSiswa ? '#0f766e' : '#64748b',
+                        }}
+                      >
+                        <div style={{ fontSize: 12, fontWeight: 800 }}>👥 Ada Siswa Datang Bimbingan</div>
+                        <div style={{ fontSize: 10.5, marginTop: 2 }}>Honor TSP Penuh (Rp 20.000/sesi)</div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setClinicAdaSiswa(false)}
+                        style={{
+                          padding: '10px 12px', borderRadius: 10, textAlign: 'left', cursor: 'pointer',
+                          border: !clinicAdaSiswa ? '2px solid #d97706' : '1px solid #cbd5e1',
+                          background: !clinicAdaSiswa ? '#fffbeb' : '#f8fafc',
+                          color: !clinicAdaSiswa ? '#92400e' : '#64748b',
+                        }}
+                      >
+                        <div style={{ fontSize: 12, fontWeight: 800 }}>🫥 0 Siswa Datang (Klinik Kosong)</div>
+                        <div style={{ fontSize: 10.5, marginTop: 2 }}>Honor 50% (Rp 10.000/sesi)</div>
+                      </button>
+                    </div>
+
+                    {clinicAdaSiswa && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                        <label style={{ fontSize: 11.5, fontWeight: 700, color: '#334155' }}>
+                          Perkiraan jumlah siswa datang:
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          max="50"
+                          value={clinicJumlahEstimasi}
+                          onChange={(e) => setClinicJumlahEstimasi(e.target.value)}
+                          style={{
+                            width: 70, padding: '5px 8px', borderRadius: 8,
+                            border: '1px solid #99f6e4', fontSize: 12.5, fontWeight: 700, textAlign: 'center',
+                          }}
+                        />
+                        <span style={{ fontSize: 11, color: '#64748b' }}>siswa (atau centang nama di bawah)</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setClinicPickerOpen((p) => !p)}
+                  style={{
+                    width: '100%', padding: '8px 10px', borderRadius: 8,
+                    border: '1px dashed #0d9488', background: '#ffffff', color: '#0f766e',
+                    fontSize: 11.5, fontWeight: 700, cursor: 'pointer', textAlign: 'left',
+                  }}
+                >
+                  {clinicPickerOpen
+                    ? `▼ Tutup Daftar Siswa Walk-in (${clinicWalkInStudents.length} dicentang)`
+                    : `➕ Centang Nama Siswa Walk-in yang Datang (Opsional · ${clinicWalkInStudents.length} dicentang)`}
+                </button>
+
+                {clinicPickerOpen && (
+                  <div style={{ marginTop: 8, background: '#ffffff', border: '1px solid #ccfbf1', borderRadius: 10, padding: 10 }}>
+                    <input
+                      type="text"
+                      value={clinicSearch}
+                      onChange={(e) => setClinicSearch(e.target.value)}
+                      placeholder="🔍 Cari nama atau kelas siswa..."
+                      style={{
+                        width: '100%', boxSizing: 'border-box', padding: '7px 10px',
+                        borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12, marginBottom: 8, outline: 'none',
+                      }}
+                    />
+                    <div style={{ maxHeight: 170, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      {clinicLoadingStudents ? (
+                        <div style={{ fontSize: 11.5, color: '#94a3b8', padding: 8, textAlign: 'center' }}>Memuat daftar siswa...</div>
+                      ) : clinicStudentsFiltered.length === 0 ? (
+                        <div style={{ fontSize: 11.5, color: '#94a3b8', padding: 8, textAlign: 'center' }}>Tidak ada siswa yang cocok.</div>
+                      ) : (
+                        clinicStudentsFiltered.map((s) => {
+                          const terpilih = clinicWalkInStudents.some((x) => x.id === s.id);
+                          return (
+                            <div
+                              key={s.id}
+                              onClick={() => toggleClinicWalkInStudent(s)}
+                              style={{
+                                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                padding: '6px 9px', borderRadius: 7, cursor: 'pointer',
+                                background: terpilih ? '#f0fdfa' : '#f8fafc',
+                                border: terpilih ? '1.5px solid #0d9488' : '1px solid #e2e8f0',
+                              }}
+                            >
+                              <span style={{ fontSize: 12, fontWeight: 700, color: terpilih ? '#0f766e' : '#1e293b' }}>
+                                {terpilih ? '✅ ' : '⬜ '}{s.nama}
+                              </span>
+                              <span style={{ fontSize: 10.5, color: '#64748b', background: '#e2e8f0', padding: '2px 6px', borderRadius: 5 }}>
+                                {s.kelasSekolah}
+                              </span>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })() : isEnglishCourse ? (
             <div style={{ background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: 12, padding: 14, marginBottom: 14 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
                 <div style={{ fontSize: 12.5, fontWeight: 800, color: '#5b21b6', display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -1077,8 +1464,8 @@ const ClassSession = () => {
             </div>
           )}
 
-          {/* Latihan Pemahaman Sesi Tatap Muka (Hanya SMP & SMA) */}
-          {!isJenjangSD && (
+          {/* Latihan Pemahaman Sesi Tatap Muka (Hanya SMP & SMA, bukan Clinic TSP) */}
+          {!isJenjangSD && !isClinicTsp && (
             <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: 12, marginBottom: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                 <div>
@@ -1111,7 +1498,8 @@ const ClassSession = () => {
             </div>
           )}
 
-          {/* Status Ketuntasan Materi & Pemahaman Siswa */}
+          {/* Status Ketuntasan Materi & Pemahaman Siswa (Untuk kelas mapel, tidak perlu di Clinic TSP) */}
+          {!isClinicTsp && (
           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 10, marginBottom: 14 }}>
             <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: 12 }}>
               <div style={{ fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
@@ -1199,15 +1587,18 @@ const ClassSession = () => {
               </div>
             </div>
           </div>
+          )}
 
           <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-            Rincian Pembahasan / Catatan Kelas:
+            {isClinicTsp ? 'Catatan Bimbingan Clinic Service / TSP (Bebas):' : 'Rincian Pembahasan / Catatan Kelas:'}
           </label>
           <textarea
             rows={isMobile ? 3 : 4}
             value={materiAktual}
             onChange={(e) => setMateriAktual(e.target.value)}
-            placeholder="Tuliskan materi yang diajarkan hari ini..."
+            placeholder={isClinicTsp
+              ? 'Contoh: 3 siswa konsultasi PR MTK Persamaan Linear & IPA Kalor (atau tulis: Tidak ada siswa datang)'
+              : 'Tuliskan materi yang diajarkan hari ini...'}
             style={st.textarea(isMobile)}
           />
 
@@ -1226,9 +1617,9 @@ const ClassSession = () => {
           </div>
 
           <div style={st.footerBtns(isMobile)}>
-            <button onClick={() => setStep(2)} style={st.btnSecondary(isMobile)}>⬅ Kembali</button>
+            <button onClick={() => setStep(isClinicTsp ? 1 : 2)} style={st.btnSecondary(isMobile)}>⬅ Kembali</button>
             <button onClick={handleFinalizeClass} disabled={loading} style={st.btnSave(isMobile, loading)}>
-              {loading ? 'Menyimpan...' : '💾 Simpan Sesi & Selesai'}
+              {loading ? 'Menyimpan...' : (isClinicTsp ? '💾 Simpan Sesi Clinic & Selesai' : '💾 Simpan Sesi & Selesai')}
             </button>
           </div>
         </div>

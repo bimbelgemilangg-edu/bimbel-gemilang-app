@@ -197,6 +197,21 @@ export default function CalmendarTimetableView({
     const prog = (item.program || '').toUpperCase();
     const title = (item.title || item.mapelName || '').toUpperCase();
 
+    // 0. Clinic Service / TSP (Teal / Tosca)
+    if (item.isClinicTsp || prog.includes('TSP') || prog.includes('CLINIC') || title.includes('CLINIC SERVICE') || /\bTSP\b/.test(title)) {
+      return {
+        jenjangLabel: 'Clinic / TSP',
+        bg: isDarkMode ? '#134e4a' : '#f0fdfa',
+        cardBorder: isDarkMode ? '#14b8a6' : '#5eead4',
+        borderAccent: '#0d9488',
+        titleColor: isDarkMode ? '#ccfbf1' : '#115e59',
+        textColor: isDarkMode ? '#5eead4' : '#0f766e',
+        badgeBg: isDarkMode ? 'rgba(20, 184, 166, 0.35)' : '#ccfbf1',
+        badgeColor: isDarkMode ? '#99f6e4' : '#0f766e',
+        dotColor: '#0d9488'
+      };
+    }
+
     // 1. English Course (Cyan / Biru Muda)
     if (prog.includes('ENGLISH') || level.includes('ENGLISH') || title.includes('ENGLISH')) {
       return {

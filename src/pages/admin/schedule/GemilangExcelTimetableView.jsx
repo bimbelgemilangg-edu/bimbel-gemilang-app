@@ -34,6 +34,9 @@ export default function GemilangExcelTimetableView({
   const detectClassCategory = (item) => {
     const text = `${item.title || ''} ${item.mapelName || ''} ${item.level || ''} ${(item.students || []).map(s => s.kelasSekolah || '').join(' ')}`.toUpperCase();
 
+    if (item.isClinicTsp || String(item.program || '').toUpperCase().includes('TSP') || String(item.program || '').toUpperCase().includes('CLINIC') || text.includes('CLINIC SERVICE') || /\bTSP\b/.test(text)) {
+      return 'CLINIC_TSP';
+    }
     if (item.program === 'English Course' || text.includes('ENGLISH COURSE') || text.includes('ENGLISH')) {
       return 'ENGLISH_COURSE';
     }
@@ -77,6 +80,7 @@ export default function GemilangExcelTimetableView({
   const SMA_EC_CONFIGS = [
     { key: 'SMA_ALL', title: 'KELAS 10, 11, 12 SMA (90 MENIT)', headerBg: '#7c3aed', defaultRoom: 'BUMI', level: 'SMA' },
     { key: 'ENGLISH_COURSE', title: 'ENGLISH COURSE (KIDS & TEENS)', headerBg: '#0891b2', defaultRoom: 'VENUS', level: 'Umum' },
+    { key: 'CLINIC_TSP', title: 'CLINIC SERVICE / TSP (60 MENIT)', headerBg: '#0d9488', defaultRoom: 'MERKURIUS', level: 'Umum' },
   ];
 
   // Helper render tabel untuk 1 kelas
@@ -364,7 +368,9 @@ export default function GemilangExcelTimetableView({
                           {s.title || s.mapelName}
                         </div>
                         <div style={{ fontSize: 10, color: '#94a3b8' }}>
-                          📚 {s.level || s.program} · 👥 {s.students?.length || 0} siswa
+                          {(s.isClinicTsp || String(s.program || '').toUpperCase().includes('TSP') || String(s.program || '').toUpperCase().includes('CLINIC'))
+                            ? `🩺 Clinic / TSP · ${s.students?.length ? `👥 ${s.students.length} siswa` : 'Walk-in / Bebas'}`
+                            : `📚 ${s.level || s.program} · 👥 ${s.students?.length || 0} siswa`}
                         </div>
                       </div>
 

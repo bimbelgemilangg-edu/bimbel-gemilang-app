@@ -21,6 +21,7 @@ import { normalisasiKodeMapel, namaMapelLengkap, isJadwalJenjangSD } from '../..
 import ModalSiapkanLatihanSesi from '../../../components/guru/ModalSiapkanLatihanSesi';
 import { isOwnerSession } from '../../../utils/roleAkses';
 import { simpanKodeHarianCadangan } from '../../../utils/absensiCadanganStore';
+import { isSesiClinicTsp } from '../../../utils/tarifHonorGuru';
 
 // Modular Sub-Components
 import GemilangExcelTimetableView from './GemilangExcelTimetableView';
@@ -169,6 +170,40 @@ const SchedulePage = () => {
   // Filter Siswa di Modal
   const [studentSearch, setStudentSearch] = useState("");
   const [studentFilterKelas, setStudentFilterKelas] = useState("Semua");
+  const [showClinicStudentPicker, setShowClinicStudentPicker] = useState(false);
+
+  const isFormClinicTsp = isSesiClinicTsp({ program: formData.program });
+
+  const handleProgramChange = (nextProgram) => {
+    const jadiClinic = isSesiClinicTsp({ program: nextProgram });
+    setFormData(prev => {
+      if (jadiClinic) {
+        const endBaru = (!editId && prev.start === "14:00" && prev.end === "15:30") ? "15:00" : prev.end;
+        const titleBaru = (!prev.title || prev.title === prev.mapelName) ? "Clinic Service (TSP)" : prev.title;
+        return {
+          ...prev,
+          program: nextProgram,
+          level: "Umum",
+          mapelId: "TSP",
+          mapelName: "Clinic Service (TSP)",
+          title: titleBaru,
+          end: endBaru,
+        };
+      }
+      const dariClinic = isSesiClinicTsp({ program: prev.program });
+      return {
+        ...prev,
+        program: nextProgram,
+        level: dariClinic && prev.level === "Umum" ? "SD" : prev.level,
+        mapelId: dariClinic && prev.mapelId === "TSP" ? "" : prev.mapelId,
+        mapelName: dariClinic && prev.mapelName === "Clinic Service (TSP)" ? "" : prev.mapelName,
+        title: dariClinic && prev.title === "Clinic Service (TSP)" ? "" : prev.title,
+      };
+    });
+    if (jadiClinic) {
+      setShowClinicStudentPicker(false);
+    }
+  };
   
   // Detail Modal
   const [detailSchedule, setDetailSchedule] = useState(null);
@@ -425,6 +460,7 @@ const SchedulePage = () => {
     }
     setStudentSearch("");
     setStudentFilterKelas("Semua");
+    setShowClinicStudentPicker(Boolean(isEdit && item && isSesiClinicTsp(item) && (item.students?.length || 0) > 0));
     setIsModalOpen(true);
   };
 
@@ -450,8 +486,8 @@ const SchedulePage = () => {
     if (e) e.preventDefault();
     
     if (!formData.teacherId) return showAlert("❌ Pilih guru terlebih dahulu!");
-    if (!formData.mapelId) return showAlert("❌ Pilih mata pelajaran!");
-    if (formData.selectedStudents.length === 0) return showAlert("❌ Minimal 1 siswa wajib dipilih!");
+    if (!isFormClinicTsp && !formData.mapelId) return showAlert("❌ Pilih mata pelajaran!");
+    if (!isFormClinicTsp && formData.selectedStudents.length === 0) return showAlert("❌ Minimal 1 siswa wajib dipilih!");
 
     try {
       const targetDateStr = getSmartDateString(selectedDate);
@@ -485,17 +521,20 @@ const SchedulePage = () => {
         if (!proceed) return;
       }
 
-      const namaMapelFinal = formData.mapelName || (formData.mapelId ? namaMapelLengkap(formData.mapelId) : '');
+      const namaMapelFinal = isFormClinicTsp
+        ? 'Clinic Service (TSP)'
+        : (formData.mapelName || (formData.mapelId ? namaMapelLengkap(formData.mapelId) : ''));
       const judulFinal = (formData.title && formData.title.trim() && formData.title.trim() !== 'Materi Umum')
         ? formData.title.trim()
-        : (namaMapelFinal || 'Sesi Belajar');
+        : (namaMapelFinal || (isFormClinicTsp ? 'Clinic Service (TSP)' : 'Sesi Belajar'));
 
       const scheduleData = {
         planet: activePlanet,
         program: formData.program,
-        level: formData.level,
+        isClinicTsp: isFormClinicTsp,
+        level: formData.level || (isFormClinicTsp ? 'Umum' : 'SD'),
         title: judulFinal,
-        mapelId: formData.mapelId || normalisasiKodeMapel(namaMapelFinal || judulFinal),
+        mapelId: isFormClinicTsp ? 'TSP' : (formData.mapelId || normalisasiKodeMapel(namaMapelFinal || judulFinal)),
         mapelName: namaMapelFinal || judulFinal,
         teacherId: formData.teacherId,
         teacherName: formData.teacherName,
@@ -722,7 +761,7 @@ const SchedulePage = () => {
       const studentId = s.studentId || s.id;
       if (!studentId) return false;
 
-      if (formData.mapelId) {
+      if (!isFormClinicTsp && formData.mapelId) {
         if (!isStudentEnrolledInMapel(s.enrolledSubjects, formData.mapelId, formData.mapelName)) {
           return false;
         }
@@ -1047,7 +1086,9 @@ const SchedulePage = () => {
                               👨‍🏫 {item.teacherName || item.booker || '-'}
                             </div>
                             <div style={{ fontSize: 10, color: '#94a3b8' }}>
-                              📚 {item.level || "SD"} · 👥 {item.students?.length || 0} siswa
+                              {isSesiClinicTsp(item)
+                                ? `🩺 Clinic / TSP · ${item.students?.length ? `👥 ${item.students.length} siswa` : 'Walk-in / Bebas'}`
+                                : `📚 ${item.level || "SD"} · 👥 ${item.students?.length || 0} siswa`}
                             </div>
                           </div>
                         </div>
@@ -1276,7 +1317,7 @@ const SchedulePage = () => {
             </div>
 
             <div style={styles.detailRow}>
-              <span>📘 Mata Pelajaran</span>
+              <span>{isSesiClinicTsp(detailSchedule) ? '🩺 Jenis Sesi' : '📘 Mata Pelajaran'}</span>
               <strong>{detailSchedule.mapelName || detailSchedule.title || '-'}</strong>
             </div>
 
@@ -1329,7 +1370,11 @@ const SchedulePage = () => {
             
             <div style={styles.detailDivider} />
             
-            <h4 style={{margin: '8px 0', fontSize: 13}}>👥 Siswa Terdaftar ({detailSchedule.students?.length || 0})</h4>
+            <h4 style={{margin: '8px 0', fontSize: 13}}>
+              {isSesiClinicTsp(detailSchedule)
+                ? `🩺 Peserta Clinic / TSP (${detailSchedule.students?.length ? `${detailSchedule.students.length} terdaftar` : 'Walk-in / Bebas'})`
+                : `👥 Siswa Terdaftar (${detailSchedule.students?.length || 0})`}
+            </h4>
             {detailSchedule.students && detailSchedule.students.length > 0 ? (
               <div style={styles.detailStudentList}>
                 {detailSchedule.students.map((s, i) => (
@@ -1341,7 +1386,11 @@ const SchedulePage = () => {
                 ))}
               </div>
             ) : (
-              <p style={{color: '#94a3b8', fontSize: 12}}>Belum ada siswa</p>
+              <p style={{color: isSesiClinicTsp(detailSchedule) ? '#0f766e' : '#94a3b8', fontSize: 12}}>
+                {isSesiClinicTsp(detailSchedule)
+                  ? 'Sesi Clinic Service (TSP) bebas / walk-in. Siswa yang datang dapat dicatat langsung oleh tentor saat sesi.'
+                  : 'Belum ada siswa'}
+              </p>
             )}
 
             {/* Tombol Aksi Detail: Edit Lengkap & Hapus Jadwal */}
@@ -1818,6 +1867,67 @@ const SchedulePage = () => {
                   </div>
                 )}
 
+                {/* PILIHAN CEPAT: KELAS BELAJAR vs CLINIC SERVICE (TSP) */}
+                <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+                  <button
+                    type="button"
+                    onClick={() => { if (isFormClinicTsp) handleProgramChange('Reguler'); }}
+                    style={{
+                      flex: 1,
+                      padding: '10px 12px',
+                      borderRadius: 10,
+                      border: !isFormClinicTsp ? '2px solid #4f46e5' : (isDarkMode ? '1px solid #475569' : '1px solid #cbd5e1'),
+                      background: !isFormClinicTsp ? (isDarkMode ? '#1e1b4b' : '#eef2ff') : (isDarkMode ? '#0f172a' : '#ffffff'),
+                      color: !isFormClinicTsp ? (isDarkMode ? '#c7d2fe' : '#3730a3') : (isDarkMode ? '#94a3b8' : '#64748b'),
+                      fontWeight: 800,
+                      fontSize: 12.5,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    📚 Kelas Belajar (Mapel)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleProgramChange('Clinic Service (TSP)')}
+                    style={{
+                      flex: 1,
+                      padding: '10px 12px',
+                      borderRadius: 10,
+                      border: isFormClinicTsp ? '2px solid #0d9488' : (isDarkMode ? '1px solid #475569' : '1px solid #cbd5e1'),
+                      background: isFormClinicTsp ? (isDarkMode ? '#134e4a' : '#f0fdfa') : (isDarkMode ? '#0f172a' : '#ffffff'),
+                      color: isFormClinicTsp ? (isDarkMode ? '#5eead4' : '#0f766e') : (isDarkMode ? '#94a3b8' : '#64748b'),
+                      fontWeight: 800,
+                      fontSize: 12.5,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    🩺 Clinic Service (TSP)
+                  </button>
+                </div>
+
+                {isFormClinicTsp && (
+                  <div style={{
+                    background: isDarkMode ? '#134e4a' : '#f0fdfa',
+                    border: isDarkMode ? '1px solid #0d9488' : '1px solid #99f6e4',
+                    borderRadius: 10,
+                    padding: '10px 12px',
+                    marginBottom: 12,
+                    fontSize: 11.5,
+                    color: isDarkMode ? '#ccfbf1' : '#115e59',
+                    lineHeight: 1.5,
+                  }}>
+                    <strong>🩺 Mode Clinic Service / TSP (Bimbingan di Luar Reguler)</strong><br />
+                    Cukup pilih <strong>Ruang Kelas</strong>, <strong>Jam</strong>, dan <strong>Tentor</strong> — tanpa wajib pilih mapel maupun daftar siswa. Tarif honor otomatis mengikuti standar <strong>TSP (Rp 20.000/sesi)</strong>.
+                  </div>
+                )}
+
+                <div style={styles.formGroup}>
+                  <label style={styles.formLabel}>🪐 Ruang Kelas</label>
+                  <select value={activePlanet} onChange={e => setActivePlanet(e.target.value)} style={styles.formSelect}>
+                    {PLANETS.map(p => <option key={p} value={p}>Ruang {p}</option>)}
+                  </select>
+                </div>
+
                 <div style={styles.modalRow}>
                   <div style={styles.formGroup}>
                     <label style={styles.formLabel}>⏰ Jam Mulai</label>
@@ -1832,15 +1942,16 @@ const SchedulePage = () => {
                 <div style={styles.modalRow}>
                   <div style={styles.formGroup}>
                     <label style={styles.formLabel}>Program</label>
-                    <select value={formData.program} onChange={e => setFormData({...formData, program: e.target.value})} style={styles.formSelect}>
+                    <select value={formData.program} onChange={e => handleProgramChange(e.target.value)} style={styles.formSelect}>
                       <option value="Reguler">📚 Reguler</option>
                       <option value="English Course">🗣️ English Course</option>
                       <option value="English">🗣️ English</option>
                       <option value="Privat">⭐ Privat (1-on-1)</option>
+                      <option value="Clinic Service (TSP)">🩺 Clinic Service (TSP)</option>
                     </select>
                   </div>
                   <div style={styles.formGroup}>
-                    <label style={styles.formLabel}>Jenjang</label>
+                    <label style={styles.formLabel}>Jenjang {isFormClinicTsp ? '(Opsional)' : ''}</label>
                     <select value={formData.level} onChange={e => setFormData({...formData, level: e.target.value})} style={styles.formSelect}>
                       {LEVELS.map(l => <option key={l} value={l}>{l}</option>)}
                     </select>
@@ -1961,25 +2072,61 @@ const SchedulePage = () => {
                   </div>
                 )}
 
-                <div style={styles.formGroup}>
-                  <label style={styles.formLabel}>📘 Mata Pelajaran</label>
-                  <select required value={formData.mapelId} onChange={e => handleMapelSelect(e.target.value)} style={styles.formSelect}>
-                    <option value="">-- Pilih Mapel --</option>
-                    {availableMapel.map(m => (
-                      <option key={m.id} value={m.kodeMapel || m.id}>
-                        {m.namaMapel} ({m.kodeMapel})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {!isFormClinicTsp && (
+                  <div style={styles.formGroup}>
+                    <label style={styles.formLabel}>📘 Mata Pelajaran</label>
+                    <select required value={formData.mapelId} onChange={e => handleMapelSelect(e.target.value)} style={styles.formSelect}>
+                      <option value="">-- Pilih Mapel --</option>
+                      {availableMapel.map(m => (
+                        <option key={m.id} value={m.kodeMapel || m.id}>
+                          {m.namaMapel} ({m.kodeMapel})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 <div style={styles.formGroup}>
-                  <label style={styles.formLabel}>📝 Materi / Judul Kelas</label>
-                  <input type="text" value={formData.title} onChange={e => setFormData({...formData, title: e.target.value})} style={styles.formInput} placeholder="Contoh: Matematika Persamaan Kuadrat" />
+                  <label style={styles.formLabel}>
+                    {isFormClinicTsp ? '📝 Keterangan / Judul Clinic (Opsional)' : '📝 Materi / Judul Kelas'}
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.title}
+                    onChange={e => setFormData({...formData, title: e.target.value})}
+                    style={styles.formInput}
+                    placeholder={isFormClinicTsp ? 'Contoh: Clinic Service (TSP) — Konsultasi PR & Remedi' : 'Contoh: Matematika Persamaan Kuadrat'}
+                  />
                 </div>
 
-                {/* ASSIGN SISWA */}
-                {renderStudentSelectorUI()}
+                {/* ASSIGN SISWA (Wajib untuk kelas reguler, opsional untuk Clinic Service / TSP) */}
+                {isFormClinicTsp ? (
+                  <div style={{ marginTop: 10, marginBottom: 10 }}>
+                    <button
+                      type="button"
+                      onClick={() => setShowClinicStudentPicker(prev => !prev)}
+                      style={{
+                        width: '100%',
+                        padding: '9px 12px',
+                        borderRadius: 10,
+                        border: isDarkMode ? '1px dashed #0d9488' : '1px dashed #14b8a6',
+                        background: isDarkMode ? '#0f172a' : '#f0fdfa',
+                        color: isDarkMode ? '#5eead4' : '#0f766e',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                      }}
+                    >
+                      {showClinicStudentPicker
+                        ? `▼ Sembunyikan Pilihan Siswa Awal (${formData.selectedStudents.length} dipilih)`
+                        : `➕ Pilih Siswa Awal (Opsional · ${formData.selectedStudents.length > 0 ? `${formData.selectedStudents.length} dipilih` : 'kosongkan bila walk-in bebas'})`}
+                    </button>
+                    {showClinicStudentPicker && renderStudentSelectorUI()}
+                  </div>
+                ) : (
+                  renderStudentSelectorUI()
+                )}
 
                 {!editId && (
                   <div style={styles.formGroup}>
@@ -2302,14 +2449,17 @@ const styles = {
   scheduleItem: { padding: 12, borderRadius: 12, border: '1px solid', display: 'flex', flexDirection: 'column', gap: 6 },
   scheduleTop: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 4 },
   timeBadge: { fontSize: 10.5, fontWeight: 800, color: '#1e293b', background: '#e2e8f0', padding: '2px 7px', borderRadius: 6 },
-  programBadge: (p) => ({
-    fontSize: 9.5,
-    fontWeight: 'bold',
-    color: (p === 'English' || p === 'English Course') ? '#7c3aed' : p === 'Privat' ? '#b45309' : '#047857',
-    background: (p === 'English' || p === 'English Course') ? '#f5f3ff' : p === 'Privat' ? '#fffbeb' : '#ecfdf5',
-    padding: '2px 6px',
-    borderRadius: 4,
-  }),
+  programBadge: (p) => {
+    const isClinic = String(p || '').toLowerCase().includes('tsp') || String(p || '').toLowerCase().includes('clinic');
+    return {
+      fontSize: 9.5,
+      fontWeight: 'bold',
+      color: isClinic ? '#0f766e' : (p === 'English' || p === 'English Course') ? '#7c3aed' : p === 'Privat' ? '#b45309' : '#047857',
+      background: isClinic ? '#ccfbf1' : (p === 'English' || p === 'English Course') ? '#f5f3ff' : p === 'Privat' ? '#fffbeb' : '#ecfdf5',
+      padding: '2px 6px',
+      borderRadius: 4,
+    };
+  },
   draftBadge: { fontSize: 9, fontWeight: 800, background: '#fef3c7', color: '#b45309', padding: '2px 6px', borderRadius: 4 },
   draftBadgeInline: { marginLeft: 8, fontSize: 10, fontWeight: 700, background: '#ede9fe', color: '#6d28d9', padding: '2px 8px', borderRadius: 6 },
   seriesBadge: { display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 9, fontWeight: 700, color: '#b45309', background: '#fef3c7', padding: '2px 6px', borderRadius: 6 },
