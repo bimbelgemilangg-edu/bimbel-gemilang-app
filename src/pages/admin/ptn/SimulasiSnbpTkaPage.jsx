@@ -23,6 +23,7 @@ import { bolehMasukAreaAdmin } from '../../../utils/roleAkses';
 import { ambilSesiAdmin } from '../../../utils/adminAuth';
 import { getDaftarPtnAmbis, getDaftarProdiAmbis } from '../../../utils/ambisPtnDataHelper';
 import {
+  JADWAL_RESMI_SNBP_2027,
   DAFTAR_MAPEL_PENDUKUNG,
   TINGKAT_PRESTASI,
   AKREDITASI_SEKOLAH,
@@ -634,13 +635,13 @@ export default function SimulasiSnbpTkaPage() {
         }}>
           <div>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,0.16)', padding: '3px 10px', borderRadius: 20, fontSize: 11, fontWeight: 700, marginBottom: 6 }}>
-              <GraduationCap size={14} /> PENDAMPINGAN SMA · SNBP + TKA (SNPMB 2026)
+              <GraduationCap size={14} /> PENDAMPINGAN SMA · SNBP 2027 + TKA (RILIS RESMI SNPMB 15 DES 2026)
             </div>
             <h1 style={{ margin: 0, fontSize: isMobile ? 19 : 23, fontWeight: 900 }}>
-              Simulasi &amp; Konsultasi SNBP + TKA Otomatis
+              Simulasi &amp; Konsultasi SNBP 2027 + TKA Otomatis
             </h1>
-            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#e0e7ff', maxWidth: 680 }}>
-              Terhubung ke <b>{semuaUni.length} PTN &amp; {semuaProdi.length.toLocaleString('id-ID')} Program Studi Nasional</b>. Input nilai rapor semester 1–5 &amp; nilai TKA siswa untuk melihat validasi rapor, peluang target PTN, dan rekomendasi jurusan otomatis.
+            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#e0e7ff', maxWidth: 720 }}>
+              Terhubung ke <b>{semuaUni.length} PTN &amp; {semuaProdi.length.toLocaleString('id-ID')} Program Studi Nasional</b>. Diperbarui sesuai <b>Konferensi Pers SNPMB 2027 (15 Des 2026)</b>: kuota akreditasi A 40% · B 30% · C 20% (+5% e-Rapor), wajib nilai lengkap TKA Kemendikdasmen, &amp; aturan larangan lintas jalur bila lulus SNBP.
             </p>
           </div>
 
@@ -855,11 +856,11 @@ export default function SimulasiSnbpTkaPage() {
               </div>
             </div>
 
-            {/* 3. NILAI TKA (VALIDATOR RESMI SNBP 2026) */}
+            {/* 3. NILAI TKA (VALIDATOR RESMI SNBP 2027) */}
             <div style={{ ...S.card, borderColor: '#99f6e4', background: '#f0fdfa' }}>
-              <div style={S.cardTitle}><Sparkles size={16} color="#0d9488" /> 3. Nilai TKA (Validator Resmi SNBP 2026)</div>
+              <div style={S.cardTitle}><Sparkles size={16} color="#0d9488" /> 3. Nilai TKA Wajib &amp; Pilihan (Syarat Mutlak SNBP 2027)</div>
               <div style={{ fontSize: 11.5, color: '#115e59', marginBottom: 10, lineHeight: 1.45 }}>
-                Bisa input <b>skala 0–100</b> maupun <b>skala rubrik 200–800</b> (Istimewa ≥ 725) — sistem otomatis mengkalibrasi &amp; mengecek validitas terhadap rapor.
+                Sesuai rilis resmi SNPMB 2027 (15 Des 2026), peserta <b>wajib memiliki nilai lengkap TKA Kemendikdasmen</b>. Bisa input <b>skala 0–100</b> maupun <b>200–800</b> (Istimewa ≥ 725).
               </div>
 
               <div style={{ fontSize: 11, fontWeight: 800, color: '#0f766e', marginBottom: 6 }}>TKA WAJIB (3 MAPEL)</div>
@@ -1110,6 +1111,13 @@ export default function SimulasiSnbpTkaPage() {
                     {hasil.cekProvinsi.peringatan}
                   </div>
                 )}
+
+                <div style={{
+                  padding: '9px 12px', borderRadius: 10, fontSize: 11.5, fontWeight: 600,
+                  background: '#fffbeb', color: '#92400e', border: '1px solid #fde68a', marginTop: 8, lineHeight: 1.5,
+                }}>
+                  ⚠️ <b>Aturan Komitmen SNBP 2027:</b> Siswa yang dinyatakan <b>LULUS SNBP 2027 tidak dapat mendaftar UTBK-SNBT 2027 maupun Seleksi Mandiri di PTN mana pun</b>. Pastikan Pilihan 1 &amp; Pilihan 2 benar-benar jurusan yang siap diambil!
+                </div>
 
                 {hasil.rekomendasi.alternatifTarget1.length > 0 && (
                   <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid #e2e8f0' }}>
@@ -1362,6 +1370,36 @@ export default function SimulasiSnbpTkaPage() {
                   ))}
                 </div>
               )}
+            </div>
+
+            {/* JADWAL RESMI SNBP 2027 (RILIS 15 DESEMBER 2026) */}
+            <div style={{ ...S.card, background: '#f8fafc', borderColor: '#cbd5e1' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                <div style={{ ...S.cardTitle, marginBottom: 0 }}>
+                  🗓️ Jadwal &amp; Aturan Resmi SNBP 2027 (Rilis SNPMB 15 Des 2026)
+                </div>
+                <span style={{ fontSize: 10.5, fontWeight: 700, color: '#4f46e5', background: '#eef2ff', padding: '2px 8px', borderRadius: 99 }}>
+                  portal.snpmb.id · Pukul 15.00 WIB · Gratis
+                </span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 6 }}>
+                {JADWAL_RESMI_SNBP_2027.map((j) => (
+                  <div
+                    key={j.tahap}
+                    style={{
+                      background: j.penting ? '#eef2ff' : '#ffffff',
+                      border: j.penting ? '1.5px solid #818cf8' : '1px solid #e2e8f0',
+                      borderRadius: 9, padding: '7px 10px',
+                    }}
+                  >
+                    <div style={{ fontSize: 10.5, fontWeight: 700, color: j.penting ? '#3730a3' : '#64748b' }}>{j.tahap}</div>
+                    <div style={{ fontSize: 12, fontWeight: 800, color: j.penting ? '#1e1b4b' : '#0f172a', marginTop: 1 }}>{j.tanggal}</div>
+                  </div>
+                ))}
+              </div>
+              <div style={{ fontSize: 11, color: '#475569', marginTop: 8, lineHeight: 1.5 }}>
+                <b>Catatan SNPMB 2027:</b> Kuota sekolah Akreditasi <b>A 40%</b> · <b>B 30%</b> (naik) · <b>C/lainnya 20%</b> (naik) + bonus <b>5% e-Rapor</b> (tersedia juga metode PDSS <i>Hybrid</i>). Pada jalur <b>UTBK-SNBT 2027</b>, subtes <i>Literasi dalam Bahasa Indonesia</i> kini disesuaikan menjadi <b>Literasi Ilmu Pengetahuan</b>.
+              </div>
             </div>
           </div>
         </div>

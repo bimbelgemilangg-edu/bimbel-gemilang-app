@@ -1,22 +1,38 @@
 // src/utils/simulasiSnbpEngine.js
 // ============================================================
-// MESIN RISET & SIMULASI SNBP + TKA (SNPMB 2026 / KEPMENDIKDASMEN 102/M/2025)
+// MESIN RISET & SIMULASI SNBP 2027 + TKA (RILIS RESMI SNPMB 15 DESEMBER 2026)
 // Terhubung langsung dengan 173 PTN & 4.594 Program Studi Nasional (ambisPtnData)
 //
-// Landasan regulasi & riset yang diterapkan:
+// Landasan regulasi resmi SNPMB 2027 (Konferensi Pers 15 Des 2026) &
+// Kepmendikdasmen No. 102/M/2025:
 // 1. Komponen 1 SNBP (min. 50%): Rata-rata nilai rapor seluruh mapel Sem 1-5 + tren kenaikan.
 // 2. Komponen 2 SNBP (maks. 50%): Maks. 2 mata pelajaran pendukung prodi sesuai
 //    Kepmendikdasmen No. 102/M/2025 + prestasi akademik/non-akademik + portofolio.
-// 3. Validasi TKA (Tes Kemampuan Akademik):
+// 3. Wajib Nilai Lengkap TKA (Tes Kemampuan Akademik Kemendikdasmen):
 //    - 3 Mapel Wajib: Bahasa Indonesia, Matematika Wajib, Bahasa Inggris.
 //    - 2 Mapel Pilihan: disesuaikan dengan mapel pendukung prodi tujuan.
 //    - Fungsi validator nilai rapor (mendeteksi keselarasan vs inflasi nilai rapor).
 //    - Auto-deteksi skala TKA: 0-100 maupun skala rubrik 200-800 (Istimewa >= 725).
-// 4. Aturan domisili provinsi SNPMB: bila memilih 2 prodi SNBP, minimal 1 PTN
-//    harus berada di provinsi yang sama dengan sekolah asal.
+// 4. Kuota Sekolah SNBP 2027 (diperbarui 15 Des 2026):
+//    - Akreditasi A: 40%, Akreditasi B: 30% (naik), Akreditasi C/lainnya: 20% (naik)
+//    - Tambahan +5% bagi sekolah pengisi PDSS dengan e-Rapor lengkap (tersedia juga metode Hybrid).
+// 5. Aturan pilihan & komitmen SNBP 2027:
+//    - Memilih 2 prodi -> minimal 1 PTN wajib di provinsi sekolah asal.
+//    - Lulus SNBP 2027 dilarang mendaftar UTBK-SNBT 2027 maupun Seleksi Mandiri di PTN mana pun.
 // ============================================================
 
 import { getDaftarPtnAmbis, getDaftarProdiAmbis } from './ambisPtnDataHelper.js';
+
+export const JADWAL_RESMI_SNBP_2027 = [
+  { tahap: 'Pengumuman Kuota Sekolah', tanggal: '29 Desember 2026' },
+  { tahap: 'Masa Sanggah Kuota Sekolah', tanggal: '29 Des 2026 – 15 Jan 2027' },
+  { tahap: 'Registrasi Akun SNPMB Sekolah', tanggal: '4 – 22 Januari 2027' },
+  { tahap: 'Pengisian PDSS (e-Rapor / Hybrid)', tanggal: '4 Jan – 1 Feb 2027' },
+  { tahap: 'Registrasi Akun SNPMB Siswa', tanggal: '13 Jan – 16 Feb 2027' },
+  { tahap: 'Pendaftaran SNBP 2027', tanggal: '2 – 16 Februari 2027', penting: true },
+  { tahap: 'Unduh Kartu Peserta SNBP', tanggal: '2 Feb – 30 Apr 2027' },
+  { tahap: 'Pengumuman Hasil SNBP 2027', tanggal: '30 Maret 2027', penting: true },
+];
 
 export const DAFTAR_MAPEL_PENDUKUNG = [
   { id: 'matematika_lanjut', label: 'Matematika Tingkat Lanjut', rumpun: 'saintek' },
@@ -48,8 +64,8 @@ export const TINGKAT_PRESTASI = [
 
 export const AKREDITASI_SEKOLAH = [
   { id: 'A', label: 'Akreditasi A / Unggul (Kuota 40% + 5% e-Rapor)', bonus: 0.8, kuota: '40%' },
-  { id: 'B', label: 'Akreditasi B / Baik Sekali (Kuota 20% + 5% e-Rapor)', bonus: 0.0, kuota: '20%' },
-  { id: 'C', label: 'Akreditasi C / Baik (Kuota 5% + 5% e-Rapor)', bonus: -1.4, kuota: '5%' },
+  { id: 'B', label: 'Akreditasi B / Baik Sekali (Kuota 30% + 5% e-Rapor)', bonus: 0.2, kuota: '30%' },
+  { id: 'C', label: 'Akreditasi C & Lainnya (Kuota 20% + 5% e-Rapor)', bonus: -0.9, kuota: '20%' },
 ];
 
 export const REKAM_JEJAK_ALUMNI = [
@@ -323,7 +339,7 @@ export function analisisProfilSiswaSnbp(input = {}) {
     warna: '#64748b',
     bg: '#f1f5f9',
     penyesuaian: -1.5,
-    catatan: 'Pada aturan SNBP 2026, nilai TKA menjadi syarat & validator kredibilitas rapor. Masukkan nilai TKA agar simulasi lebih akurat.',
+    catatan: 'Pada aturan resmi SNBP 2027 (rilis 15 Des 2026), nilai lengkap TKA Kemendikdasmen wajib dimiliki untuk status eligible sekaligus menjadi validator kredibilitas rapor.',
   };
 
   if (rataTkaGabungan !== null && rataRapor > 0) {
@@ -733,7 +749,7 @@ export function buatNarasiStrategiFallback(hasil, namaSiswa = 'Siswa') {
     `1. Evaluasi Profil Rapor & Validasi TKA: ${namaSiswa} memiliki rata-rata rapor semester 1–5 sebesar ${p.rataRapor} dengan tren ${p.trenRapor.label.toLowerCase()}. ` +
     (p.rataTkaGabungan !== null
       ? `Nilai TKA gabungan berada di skala ekuivalen ${p.rataTkaGabungan}/100 (${p.kategoriTkaUtama.label}) dengan status "${p.validitasTka.label}". ${p.validitasTka.catatan}`
-      : `Nilai TKA belum dilengkapi — sangat disarankan menginput nilai TKA Wajib & Pilihan karena pada SNBP 2026 TKA berfungsi sebagai validator resmi nilai rapor sekolah.`)
+      : `Nilai TKA belum dilengkapi — pada aturan resmi SNBP 2027 (rilis 15 Des 2026), siswa wajib memiliki nilai lengkap TKA Kemendikdasmen sebagai syarat eligible sekaligus validator rapor.`)
   );
 
   if (hasil.evalP1 || hasil.evalP2) {
@@ -760,13 +776,14 @@ export function buatNarasiStrategiFallback(hasil, namaSiswa = 'Siswa') {
   }
 
   bagian.push(
-    `3. Rencana Aksi Pendampingan SMA: Pastikan kelengkapan berkas PDSS, sertifikat prestasi terbaik yang linear dengan prodi, serta tetap jalankan program pendampingan intensif UTBK-SNBT sebagai jalur pengaman utama bila persaingan kuota SNBP nasional meningkat.`
+    `3. Rencana Aksi & Komitmen SNBP 2027: Ingat aturan ketat SNPMB 2027 bahwa siswa yang lulus SNBP tidak boleh mendaftar UTBK-SNBT maupun Seleksi Mandiri di PTN mana pun — pastikan Pilihan 1 & 2 benar-benar prodi yang siap diambil. Pantau jadwal resmi (Pengisian PDSS 4 Jan–1 Feb 2027, Pendaftaran SNBP 2–16 Feb 2027, Pengumuman 30 Mar 2027) sambil tetap menyiapkan pendampingan UTBK-SNBT 2027 (termasuk subtes terbaru Literasi Ilmu Pengetahuan).`
   );
 
   return bagian.join('\n\n');
 }
 
 export default {
+  JADWAL_RESMI_SNBP_2027,
   DAFTAR_MAPEL_PENDUKUNG,
   LABEL_MAPEL_BY_ID,
   TINGKAT_PRESTASI,

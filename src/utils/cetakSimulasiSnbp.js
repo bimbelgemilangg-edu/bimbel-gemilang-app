@@ -108,7 +108,7 @@ export function cetakHasilSimulasiSnbp({
   <div class="header">
     <div>
       <div class="brand">BIMBEL GEMILANG · ASTRO GEMILANG</div>
-      <div class="brand-sub">Lembar Analisis &amp; Simulasi Pemetaan SNBP + TKA (173 PTN · 4.594 Prodi Nasional)</div>
+      <div class="brand-sub">Lembar Analisis &amp; Simulasi Pemetaan SNBP 2027 + TKA · Rilis Resmi SNPMB 15 Des 2026 (173 PTN · 4.594 Prodi)</div>
     </div>
     <div class="tgl">
       <div><b>Tanggal Konsultasi:</b> ${esc(tanggal)}</div>
@@ -170,6 +170,13 @@ export function cetakHasilSimulasiSnbp({
     <div class="section-title">D. Rekomendasi Strategi Pendampingan Astro Gemilang</div>
     <div class="narasi-box">${paragrafHtml}</div>
   ` : ''}
+
+  <div class="section-title">E. Linimasa Resmi SNBP 2027 &amp; Catatan Penting SNPMB (Rilis 15 Des 2026)</div>
+  <div class="valid-box" style="background:#f8fafc; color:#1e293b; border:1px solid #cbd5e1; line-height:1.55;">
+    <b>Kuota Sekolah SNBP 2027:</b> Akreditasi A 40% · Akreditasi B 30% · Akreditasi C/Lainnya 20% (+5% e-Rapor penuh). <b>Wajib nilai lengkap TKA Kemendikdasmen.</b><br/>
+    <b>Jadwal Penting:</b> Kuota Sekolah <b>29 Des 2026</b> · PDSS <b>4 Jan–1 Feb 2027</b> · Akun Siswa <b>13 Jan–16 Feb 2027</b> · <b>Pendaftaran SNBP 2–16 Feb 2027</b> · <b>Pengumuman 30 Mar 2027</b> (portal.snpmb.id · 15.00 WIB).<br/>
+    <b>Komitmen Lulus:</b> Peserta yang dinyatakan <b>lulus SNBP 2027 tidak dapat mendaftar UTBK-SNBT 2027 maupun Seleksi Mandiri di PTN mana pun</b>.
+  </div>
 
   <div class="footer">
     <div>Catatan: Hasil simulasi merupakan proyeksi berbasis data daya tampung nasional, Kepmendikdasmen 102/M/2025, dan validasi TKA — bukan jaminan mutlak kelulusan SNPMB.</div>
