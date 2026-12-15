@@ -194,6 +194,7 @@ const SidebarAdmin = () => {
         { name: 'Galeri Mengajar', path: '/admin/teachers/galeri', icon: <Camera size={18} /> },
         { name: 'E-Learning (Modul & Kuis Guru)', path: '/guru/modul', icon: <BookOpen size={18} /> },
         { name: 'Rapor & Prestasi', path: '/admin/raport', icon: <BarChart3 size={18} /> },
+        { name: 'Simulasi SNBP & TKA (SMA)', path: '/admin/snbp-simulasi', icon: <Landmark size={18} /> },
       ]
     },
     {

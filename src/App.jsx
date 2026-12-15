@@ -82,6 +82,7 @@ import AuditLogPage from './pages/admin/AuditLogPage';
 // kelola akun admin: mengelola database kampus bukan kerja kasir.
 import ImporDatabasePtnPage from './pages/admin/ptn/ImporDatabasePtnPage';
 import TargetKampusSiswaPage from './pages/admin/ptn/TargetKampusSiswaPage';
+import SimulasiSnbpTkaPage from './pages/admin/ptn/SimulasiSnbpTkaPage';
 import TargetKampuskuPage from './pages/student/TargetKampuskuPage';
 import StatistikBelajarPage from './pages/student/StatistikBelajarPage';
 import TesMinatBakatPage from './pages/student/TesMinatBakatPage';
@@ -935,6 +936,10 @@ function App() {
         <Route
           path="/admin/ptn/target"
           element={<AdminRoute><TargetKampusSiswaPage /></AdminRoute>}
+        />
+        <Route
+          path="/admin/snbp-simulasi"
+          element={<AdminRoute><SimulasiSnbpTkaPage /></AdminRoute>}
         />
         <Route
           path="/admin/pengguna-admin"
