@@ -24,13 +24,13 @@ import {
 import SidebarGuru from '../../../components/SidebarGuru';
 import { db } from '../../../firebase';
 import {
-  collection, getDocs, query, where, doc, setDoc, addDoc, deleteDoc,
+  collection, getDocs, getDoc, query, where, doc, setDoc, addDoc, deleteDoc,
   serverTimestamp, onSnapshot,
 } from 'firebase/firestore';
 import {
   DIMENSI_LAPORAN, PREDIKAT_CAPAIAN,
   capaianKosong, statusPengisianSiswa, progresPengisian,
-  mapelDiampuGuru, filterSiswaUntukGuru, namaMapelGuru, siswaAktif, isMapelEnglishCourse,
+  mapelDiampuGuru, filterSiswaUntukGuru, namaMapelGuru, siswaAktif, isMapelEnglishCourse, normalisasiAliasMapel,
   kunciDokLaporan, bentukDokumenLaporan, FIELD_LAPORAN_BELAJAR, pengisianDibuka,
 } from '../../../utils/laporanBelajar';
 import {
@@ -48,6 +48,24 @@ const KOLEKSI_LAPORAN = 'laporan_belajar';
 const IKON_DIMENSI = { Brain, Hand, ShieldCheck, TrendingUp };
 const KEY_CACHE_TRACKER = 'gemilang_tracker_tentor_cache_v2';
 const TTL_CACHE_TRACKER_MS = 15 * 60 * 1000;
+
+const MAPEL_REGULER_STANDAR = [
+  { kodeMapel: 'mtk', namaMapel: 'Matematika' },
+  { kodeMapel: 'bind', namaMapel: 'Bahasa Indonesia' },
+  { kodeMapel: 'bing', namaMapel: 'Bahasa Inggris' },
+  { kodeMapel: 'ipa', namaMapel: 'IPA' },
+  { kodeMapel: 'ips', namaMapel: 'IPS' },
+  { kodeMapel: 'ipas', namaMapel: 'IPAS' },
+  { kodeMapel: 'fis', namaMapel: 'Fisika' },
+  { kodeMapel: 'kim', namaMapel: 'Kimia' },
+  { kodeMapel: 'bio', namaMapel: 'Biologi' },
+  { kodeMapel: 'eko', namaMapel: 'Ekonomi' },
+  { kodeMapel: 'geo', namaMapel: 'Geografi' },
+  { kodeMapel: 'sos', namaMapel: 'Sosiologi' },
+  { kodeMapel: 'sej', namaMapel: 'Sejarah' },
+  { kodeMapel: 'pkn', namaMapel: 'PPKn' },
+  { kodeMapel: 'prog_engc', namaMapel: 'English Course' },
+];
 
 const STATUS_META = {
   selesai: { label: 'Rapor Selesai', warna: '#16a34a', bg: '#dcfce7', ikon: CheckCircle2 },
@@ -167,7 +185,7 @@ function GrafikTrenMini({ aktivitas = [] }) {
 
 export default function LaporanBelajarPage() {
   const navigate = useNavigate();
-  const [guru] = useState(() => {
+  const [guru, setGuru] = useState(() => {
     try { return JSON.parse(localStorage.getItem('teacherData') || 'null'); } catch { return null; }
   });
 
@@ -238,18 +256,54 @@ export default function LaporanBelajarPage() {
     ? cfg.periodeLabel
     : labelPeriodeManusiawi(periodeAktif);
 
-  // Mapel yang diampu tentor
+  // Sinkronkan profil mapel guru terbaru dari Firestore (agar update mapel dari Admin langsung masuk tanpa logout)
+  useEffect(() => {
+    if (!guru?.id) return;
+    let aktif = true;
+    getDoc(doc(db, 'teachers', guru.id))
+      .then((snap) => {
+        if (!aktif || !snap.exists()) return;
+        const fresh = { ...guru, ...snap.data(), id: snap.id };
+        const lamaKey = JSON.stringify({ m: guru.mapel, k: guru.kodeMapel, d: guru.mapelDetails });
+        const baruKey = JSON.stringify({ m: fresh.mapel, k: fresh.kodeMapel, d: fresh.mapelDetails });
+        if (lamaKey !== baruKey) {
+          setGuru(fresh);
+          try { localStorage.setItem('teacherData', JSON.stringify(fresh)); } catch {}
+        }
+      })
+      .catch(() => {});
+    return () => { aktif = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guru?.id]);
+
+  // Mapel yang diampu tentor (prioritaskan mapel reguler sebagai pilihan awal bila tentor punya reguler + English Course)
   useEffect(() => {
     if (!guru) return;
     const dm = mapelDiampuGuru(guru);
     setDaftarMapel(dm);
-    setKodeMapelAktif((prev) => prev || (dm[0]?.kodeMapel || ''));
+    setKodeMapelAktif((prev) => {
+      if (prev) return prev;
+      const regulerPertama = dm.find((m) => !isMapelEnglishCourse(m.kodeMapel, m.namaMapel));
+      return regulerPertama?.kodeMapel || dm[0]?.kodeMapel || 'mtk';
+    });
   }, [guru]);
 
-  const namaMapelAktif = useMemo(
-    () => namaMapelGuru(guru, kodeMapelAktif) || kodeMapelAktif || 'Mapel',
-    [guru, kodeMapelAktif]
-  );
+  const mapelTambahanStandar = useMemo(() => {
+    const sudahAdaKode = new Set(daftarMapel.map((m) => String(m.kodeMapel || '').toLowerCase()));
+    const sudahAdaAlias = new Set(daftarMapel.map((m) => normalisasiAliasMapel(m.kodeMapel || m.namaMapel)));
+    return MAPEL_REGULER_STANDAR.filter((m) => {
+      const k = String(m.kodeMapel || '').toLowerCase();
+      return !sudahAdaKode.has(k) && !sudahAdaAlias.has(normalisasiAliasMapel(k));
+    });
+  }, [daftarMapel]);
+
+  const namaMapelAktif = useMemo(() => {
+    const dariProfil = daftarMapel.find((m) => String(m.kodeMapel || '').toLowerCase() === String(kodeMapelAktif || '').toLowerCase());
+    if (dariProfil?.namaMapel) return dariProfil.namaMapel;
+    const dariStandar = MAPEL_REGULER_STANDAR.find((m) => String(m.kodeMapel || '').toLowerCase() === String(kodeMapelAktif || '').toLowerCase());
+    if (dariStandar?.namaMapel) return dariStandar.namaMapel;
+    return namaMapelGuru(guru, kodeMapelAktif) || kodeMapelAktif || 'Mapel';
+  }, [guru, daftarMapel, kodeMapelAktif]);
 
   // Muat data mentah tracker + laporan_belajar (pakai cache sessionStorage 15 menit agar hemat kuota)
   const muatSemuaData = useCallback(async (paksaSegar = false) => {
@@ -314,9 +368,11 @@ export default function LaporanBelajarPage() {
         } catch {}
 
         const peta = {};
+        const aliasAktif = normalisasiAliasMapel(kodeMapelAktif);
         for (const d of (snapLaporan.docs || [])) {
           const x = d.data();
-          if (String(x.kodeMapel || '').toLowerCase() === String(kodeMapelAktif).toLowerCase()) {
+          const kDok = String(x.kodeMapel || '').toLowerCase();
+          if (kDok === String(kodeMapelAktif).toLowerCase() || (aliasAktif && normalisasiAliasMapel(kDok) === aliasAktif)) {
             const dok = { id: d.id, ...x };
             if (x.studentId) peta[String(x.studentId)] = dok;
             if (x.studentNim) peta[String(x.studentNim)] = dok;
@@ -326,9 +382,11 @@ export default function LaporanBelajarPage() {
       } else {
         const snapLaporan = await tugasLaporan;
         const peta = {};
+        const aliasAktif = normalisasiAliasMapel(kodeMapelAktif);
         for (const d of (snapLaporan.docs || [])) {
           const x = d.data();
-          if (String(x.kodeMapel || '').toLowerCase() === String(kodeMapelAktif).toLowerCase()) {
+          const kDok = String(x.kodeMapel || '').toLowerCase();
+          if (kDok === String(kodeMapelAktif).toLowerCase() || (aliasAktif && normalisasiAliasMapel(kDok) === aliasAktif)) {
             const dok = { id: d.id, ...x };
             if (x.studentId) peta[String(x.studentId)] = dok;
             if (x.studentNim) peta[String(x.studentNim)] = dok;
@@ -791,15 +849,27 @@ export default function LaporanBelajarPage() {
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            {daftarMapel.length > 1 && (
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ fontSize: 11.5, fontWeight: 700, color: '#475569' }}>📘 Mapel:</span>
               <select
                 value={kodeMapelAktif}
-                onChange={(e) => { setKodeMapelAktif(e.target.value); tutupForm(); }}
-                style={{ padding: '7px 12px', borderRadius: 9, border: '1.5px solid #c7d2fe', background: '#fff', fontSize: 12.5, fontWeight: 700, color: '#3730a3' }}
+                onChange={(e) => { setKodeMapelAktif(e.target.value); setTerpilih(null); setForm(null); }}
+                style={{ padding: '7px 12px', borderRadius: 9, border: '1.5px solid #4f46e5', background: '#fff', fontSize: 12.5, fontWeight: 800, color: '#3730a3', cursor: 'pointer' }}
               >
-                {daftarMapel.map((m) => <option key={m.kodeMapel} value={m.kodeMapel}>{m.namaMapel || m.kodeMapel}</option>)}
+                {daftarMapel.length > 0 && (
+                  <optgroup label="Mapel di Profil Anda">
+                    {daftarMapel.map((m) => (
+                      <option key={m.kodeMapel} value={m.kodeMapel}>{m.namaMapel || m.kodeMapel}</option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label="Pilih Mapel Reguler Lainnya">
+                  {mapelTambahanStandar.map((m) => (
+                    <option key={m.kodeMapel} value={m.kodeMapel}>{m.namaMapel}</option>
+                  ))}
+                </optgroup>
               </select>
-            )}
+            </div>
             <button
               type="button"
               onClick={() => muatSemuaData(true)}
