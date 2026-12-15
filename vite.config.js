@@ -22,6 +22,9 @@ export default defineConfig({
       includeAssets: ['pwa-192x192.png', 'pwa-512x512.png', 'apple-touch-icon.png'],
       workbox: {
         maximumFileSizeToCacheInBytes: 12000000,
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
         globIgnores: ['**/ekstraksi-buku/**', '**/modul-pdf/**', '**/data-bank-*.js'],
         // PENTING: jangan pernah intercept file PDF atau API dengan fallback index.html!
         // Tanpa denylist ini, link Unduh PDF di PWA malah mengunduh file .html (index.html).
