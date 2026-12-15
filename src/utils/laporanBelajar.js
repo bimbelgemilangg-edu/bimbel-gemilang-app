@@ -219,14 +219,76 @@ export function progresPengisian(daftarSiswa = [], petaLaporan = {}) {
 
 const norm = (s) => String(s ?? '').toLowerCase().trim();
 
+const ALIAS_MAPEL_KANONIK = [
+  { kanonik: 'prog_engc', keys: ['prog_engc', 'english course', 'english_course', 'engc', 'ec', 'english kids', 'english teens'] },
+  { kanonik: 'mtk', keys: ['mtk', 'mat', 'matematika', 'math', 'mapel-001', 'mapel-004'] },
+  { kanonik: 'bing', keys: ['bing', 'bahasa inggris', 'b inggris', 'b.inggris', 'binggris', 'inggris', 'mapel-002'] },
+  { kanonik: 'bind', keys: ['bind', 'bindo', 'bahasa indonesia', 'b indonesia', 'b.indonesia', 'indonesia', 'mapel-005'] },
+  { kanonik: 'ipa', keys: ['ipa', 'ilmu pengetahuan alam', 'mapel-003'] },
+  { kanonik: 'ips', keys: ['ips', 'ilmu pengetahuan sosial', 'mapel-008', 'mapel-012'] },
+  { kanonik: 'ipas', keys: ['ipas'] },
+  { kanonik: 'fis', keys: ['fis', 'fisika', 'physics'] },
+  { kanonik: 'kim', keys: ['kim', 'kimia', 'chemistry'] },
+  { kanonik: 'bio', keys: ['bio', 'biologi', 'biology'] },
+  { kanonik: 'eko', keys: ['eko', 'ekonomi', 'economy'] },
+  { kanonik: 'geo', keys: ['geo', 'geografi', 'geography'] },
+  { kanonik: 'sos', keys: ['sos', 'sosiologi', 'sosio'] },
+  { kanonik: 'sej', keys: ['sej', 'sejarah', 'history'] },
+  { kanonik: 'pkn', keys: ['pkn', 'ppkn', 'pendidikan pancasila', 'kewarganegaraan'] },
+];
+
+export function normalisasiAliasMapel(kodeAtauNama = '') {
+  const n = norm(kodeAtauNama);
+  if (!n) return '';
+  for (const row of ALIAS_MAPEL_KANONIK) {
+    if (row.keys.some((k) => n === k || (k.length >= 4 && n.includes(k)))) {
+      return row.kanonik;
+    }
+  }
+  return n;
+}
+
+export function isMapelEnglishCourse(kode = '', nama = '') {
+  const gab = `${norm(kode)} ${norm(nama)}`;
+  return (
+    gab.includes('english course') ||
+    gab.includes('prog_engc') ||
+    gab.includes('engc') ||
+    gab.includes('english kids') ||
+    gab.includes('english teens') ||
+    /\bec\b/.test(gab)
+  );
+}
+
+export function siswaTerdaftarEnglishCourse(siswa = {}) {
+  const enrolled = Array.isArray(siswa.enrolledSubjects) ? siswa.enrolledSubjects.map(norm) : [];
+  if (enrolled.some((c) => isMapelEnglishCourse(c, c) || c === 'english')) return true;
+
+  const meta = `${norm(siswa.kategori)} ${norm(siswa.programType)} ${norm(siswa.program)} ${norm(siswa.detailProgram)} ${norm(siswa.jenjang)} ${norm(siswa.kelasSekolah)} ${norm(siswa.kelas)}`;
+  if (meta.includes('english') || meta.includes('prog_engc') || /\bec\b/.test(meta)) return true;
+
+  if (Array.isArray(siswa.extraPrograms)) {
+    const adaExtraEc = siswa.extraPrograms.some((ep) => {
+      const st = norm(ep?.status || 'aktif');
+      if (st && st !== 'aktif' && st !== 'active') return false;
+      const nm = `${norm(ep?.namaProgram)} ${norm(ep?.programType)}`;
+      return nm.includes('english') || nm.includes('ec');
+    });
+    if (adaExtraEc) return true;
+  }
+  return false;
+}
+
 /** Daftar mapel yang dipegang guru: [{kodeMapel, namaMapel}] (unik, ternormalkan). */
 export function mapelDiampuGuru(guru = {}) {
   const out = [];
   const push = (kode, nama) => {
     const k = String(kode || '').trim();
-    if (!k) return;
-    if (out.some((x) => norm(x.kodeMapel) === norm(k))) return;
-    out.push({ kodeMapel: k, namaMapel: String(nama || '').trim() });
+    const nm = String(nama || '').trim();
+    const kEfektif = k || nm;
+    if (!kEfektif) return;
+    if (out.some((x) => norm(x.kodeMapel) === norm(kEfektif))) return;
+    out.push({ kodeMapel: kEfektif, namaMapel: nm || kEfektif });
   };
   // mapelDetails (array) — sumber paling kaya
   if (Array.isArray(guru.mapelDetails)) {
@@ -235,7 +297,11 @@ export function mapelDiampuGuru(guru = {}) {
   // field lama: kodeMapel & mapel = string digabung koma, posisi berpasangan
   const kodeList = String(guru.kodeMapel || '').split(',').map((x) => x.trim()).filter(Boolean);
   const namaList = String(guru.mapel || '').split(',').map((x) => x.trim()).filter(Boolean);
-  kodeList.forEach((kode, i) => push(kode, namaList[i] || ''));
+  if (kodeList.length > 0) {
+    kodeList.forEach((kode, i) => push(kode, namaList[i] || ''));
+  } else if (namaList.length > 0) {
+    namaList.forEach((nama) => push(nama, nama));
+  }
   return out;
 }
 
@@ -250,22 +316,62 @@ export function namaMapelGuru(guru, kodeMapel) {
   return m?.namaMapel || String(kodeMapel || '');
 }
 
-/** Apakah siswa terdaftar pada salah satu mapel guru? ('semua' = lolos). */
+/** Apakah siswa terdaftar pada salah satu mapel guru? ('semua' = lolos).
+ *  Mendukung:
+ *  - Pencocokan kode eksak (mis. kodeMapel baru maupun MAPEL-XXX legacy)
+ *  - Pencocokan alias kanonik (mtk <-> mat <-> MAPEL-001, ipa <-> MAPEL-003, bind <-> bindo, dll)
+ *  - Program khusus English Course (enrolledSubjects prog_engc/ec/english ATAU kategori/extraPrograms English Course)
+ */
 export function siswaTerdaftarMapelGuru(siswa = {}, guru = {}) {
-  const enrolled = Array.isArray(siswa.enrolledSubjects) ? siswa.enrolledSubjects.map(norm) : [];
+  const enrolled = Array.isArray(siswa.enrolledSubjects) ? siswa.enrolledSubjects.map(norm).filter(Boolean) : [];
   if (enrolled.includes('semua')) return true;
-  const kodeGuru = setKodeMapelGuru(guru);
-  if (!kodeGuru.size) return false; // guru tanpa mapel jelas → jangan bocorkan semua siswa
-  return enrolled.some((c) => kodeGuru.has(c));
+
+  const daftarGuru = mapelDiampuGuru(guru);
+  if (!daftarGuru.length) return false; // guru tanpa mapel jelas → jangan bocorkan semua siswa
+
+  // 1. Cek khusus English Course (program terpisah dari Bahasa Inggris reguler)
+  const guruPegangEc = daftarGuru.some((m) => isMapelEnglishCourse(m.kodeMapel, m.namaMapel));
+  if (guruPegangEc && siswaTerdaftarEnglishCourse(siswa)) {
+    return true;
+  }
+
+  // 2. Pencocokan kode eksak + nama + alias kanonik (untuk seluruh mapel reguler & lokal)
+  const kodeEksakGuru = new Set();
+  const aliasKanonikGuru = new Set();
+  for (const m of daftarGuru) {
+    if (m.kodeMapel) kodeEksakGuru.add(norm(m.kodeMapel));
+    if (m.namaMapel) kodeEksakGuru.add(norm(m.namaMapel));
+    // Jangan campurkan English Course ke alias Bahasa Inggris reguler ('bing')
+    if (!isMapelEnglishCourse(m.kodeMapel, m.namaMapel)) {
+      const a1 = normalisasiAliasMapel(m.kodeMapel);
+      const a2 = normalisasiAliasMapel(m.namaMapel);
+      if (a1 && a1 !== 'prog_engc') aliasKanonikGuru.add(a1);
+      if (a2 && a2 !== 'prog_engc') aliasKanonikGuru.add(a2);
+    }
+  }
+
+  return enrolled.some((c) => {
+    if (kodeEksakGuru.has(c)) return true;
+    const aliasSiswa = normalisasiAliasMapel(c);
+    if (aliasSiswa && aliasSiswa !== 'prog_engc' && aliasKanonikGuru.has(aliasSiswa)) {
+      return true;
+    }
+    return false;
+  });
 }
 
 /** Siswa AKTIF untuk laporan (bukan diblokir / masa aktif habis / nonaktif).
  * Memakai kriteria yang sama dengan mesin rapor (alasanSiswaNonaktif) supaya
- * konsisten: siswa nonaktif TIDAK pernah muncul. */
-export function siswaAktif(siswa = {}, sekarangMs = Date.now()) {
+ * konsisten: siswa nonaktif TIDAK pernah muncul.
+ * Khusus English Course (kuota 8x sesi/bulan / extraPrograms aktif), siswa
+ * dengan program English Course aktif tidak otomatis dianggap expired kalender. */
+export function siswaAktif(siswa = {}, sekarangMs = Date.now(), { isEnglishCourse = false } = {}) {
   if (siswa.isBlocked === true || siswa.isBlocked === 'true') return false;
   const st = String(siswa.status ?? '').trim().toLowerCase();
   if (st && st !== 'aktif' && st !== 'active') return false;
+  if (isEnglishCourse && siswaTerdaftarEnglishCourse(siswa)) {
+    return true;
+  }
   const selesai = tanggalKeMs(siswa.tanggalSelesai);
   if (selesai !== null && selesai + 86400000 <= sekarangMs) return false;
   return true;
@@ -290,10 +396,11 @@ function tanggalKeMs(v) {
  * Inilah jawaban owner: "siswa yang muncul = yang didaftarkan sesuai mapel
  * yang dipegang guru itu" — tidak ada siswa kosong/nyasar. */
 export function filterSiswaUntukGuru(daftarSiswa = [], guru = {}, { sekarangMs = Date.now(), hanyaAktif = true } = {}) {
+  const isEc = mapelDiampuGuru(guru).some((m) => isMapelEnglishCourse(m.kodeMapel, m.namaMapel));
   return daftarSiswa
     .filter((s) => s && (s.id || s.studentId))
     .filter((s) => siswaTerdaftarMapelGuru(s, guru))
-    .filter((s) => (hanyaAktif ? siswaAktif(s, sekarangMs) : true))
+    .filter((s) => (hanyaAktif ? siswaAktif(s, sekarangMs, { isEnglishCourse: isEc }) : true))
     .sort((a, b) => String(a.nama || '').localeCompare(String(b.nama || ''), 'id'));
 }
 
@@ -318,10 +425,27 @@ export function kunciPencocokLaporan(studentId, kodeMapel) {
  * mapel guru, plus pemilik enrollment 'semua' (perilaku lama dipertahankan:
  * 'semua' lolos bahkan bila guru belum punya mapel jelas). */
 export function kunciQuerySiswaUntukGuru(guru = {}) {
-  const kode = mapelDiampuGuru(guru)
-    .map((m) => String(m.kodeMapel || '').trim())
-    .filter(Boolean);
-  return [...new Set([...kode, 'semua'])];
+  const out = new Set();
+  for (const m of mapelDiampuGuru(guru)) {
+    const k = String(m.kodeMapel || '').trim();
+    if (k) out.add(k);
+    if (isMapelEnglishCourse(m.kodeMapel, m.namaMapel)) {
+      out.add('prog_engc');
+      out.add('EC');
+      out.add('ec');
+      out.add('English Course');
+    } else {
+      const alias = normalisasiAliasMapel(m.kodeMapel) || normalisasiAliasMapel(m.namaMapel);
+      if (alias) {
+        out.add(alias);
+        out.add(alias.toUpperCase());
+        if (alias === 'mtk') out.add('mat');
+        if (alias === 'bind') out.add('bindo');
+      }
+    }
+  }
+  out.add('semua');
+  return [...out].slice(0, 10);
 }
 
 /** Hitung tugas pengisian laporan belajar: total = pasangan siswa×mapel

@@ -7,7 +7,7 @@
 // ==============================================================================
 
 import { normalisasiMapelKuis, waktuMs } from './raportOtomatis.js';
-import { predikatDariAngka } from './laporanBelajar.js';
+import { predikatDariAngka, isMapelEnglishCourse } from './laporanBelajar.js';
 
 export const TARGET_NILAI_RAPOR = 3;
 
@@ -17,9 +17,21 @@ function normStr(v) {
 
 export function cocokMapelAktif(dokObj = {}, kodeMapelAktif = '', namaMapelAktif = '') {
   const nTarget = normStr(namaMapelAktif);
+  const targetIsEc = isMapelEnglishCourse(kodeMapelAktif, namaMapelAktif);
   const judulDok = normStr(dokObj.modulTitle || dokObj.judul || dokObj.topik || '');
+  const metaDok = `${normStr(dokObj.kodeMapel)} ${normStr(dokObj.subject)} ${normStr(dokObj.mapel)} ${normStr(dokObj.program)} ${judulDok}`;
+  const dokIsEc = /\bec\s*lv\b|\bec\b|english\s*course|prog_engc|english\s*kids|english\s*teens/.test(metaDok) || Boolean(dokObj.isEnglishCourse);
+
+  // Khusus English Course: cocokkan dokumen bertanda EC / English Course / prog_engc
+  if (targetIsEc) {
+    if (dokIsEc) return true;
+    const nDok = normStr(dokObj.subject || dokObj.mapel || dokObj.mapelName || '');
+    if (nDok.includes('english') || nDok === 'ec') return true;
+    return false;
+  }
+
   // Cegah kuis English Course ("EC LV ...") ikut nyasar ke mapel non-Inggris
-  if (!nTarget.includes('inggris') && !nTarget.includes('english') && /\bec\s*lv\b|english\s*course/.test(judulDok)) {
+  if (!nTarget.includes('inggris') && !nTarget.includes('english') && dokIsEc) {
     return false;
   }
 

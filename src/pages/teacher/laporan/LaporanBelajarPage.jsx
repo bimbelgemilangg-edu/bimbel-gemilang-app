@@ -30,11 +30,12 @@ import {
 import {
   DIMENSI_LAPORAN, PREDIKAT_CAPAIAN,
   capaianKosong, statusPengisianSiswa, progresPengisian,
-  mapelDiampuGuru, filterSiswaUntukGuru, namaMapelGuru,
+  mapelDiampuGuru, filterSiswaUntukGuru, namaMapelGuru, siswaAktif, isMapelEnglishCourse,
   kunciDokLaporan, bentukDokumenLaporan, FIELD_LAPORAN_BELAJAR, pengisianDibuka,
 } from '../../../utils/laporanBelajar';
 import {
   TARGET_NILAI_RAPOR,
+  cocokMapelAktif,
   bangunTrackerSiswaMapel,
   hitungAnalisisAktivitas,
   pilihRekomendasiTigaNilai,
@@ -45,7 +46,7 @@ import { labelPeriodeManusiawi } from '../../../utils/raportCetak';
 
 const KOLEKSI_LAPORAN = 'laporan_belajar';
 const IKON_DIMENSI = { Brain, Hand, ShieldCheck, TrendingUp };
-const KEY_CACHE_TRACKER = 'gemilang_tracker_tentor_cache_v1';
+const KEY_CACHE_TRACKER = 'gemilang_tracker_tentor_cache_v2';
 const TTL_CACHE_TRACKER_MS = 15 * 60 * 1000;
 
 const STATUS_META = {
@@ -349,7 +350,7 @@ export default function LaporanBelajarPage() {
     muatSemuaData(false);
   }, [muatSemuaData]);
 
-  // Daftar siswa yang terdaftar pada mapel aktif tentor
+  // Daftar siswa yang terdaftar pada mapel aktif tentor + jaring pengaman dari riwayat absensi kelas tentor
   const daftarSiswaMapel = useMemo(() => {
     if (!rawData?.siswa || !guru || !kodeMapelAktif) return [];
     const guruMapel = {
@@ -357,7 +358,36 @@ export default function LaporanBelajarPage() {
       kodeMapel: kodeMapelAktif,
       mapelDetails: [{ kodeMapel: kodeMapelAktif, namaMapel: namaMapelAktif }],
     };
-    return filterSiswaUntukGuru(rawData.siswa, guruMapel);
+    const hasilUtama = filterSiswaUntukGuru(rawData.siswa, guruMapel);
+    const petaId = new Map(hasilUtama.map((s) => [s.id, s]));
+
+    // Jaring pengaman: bila ada siswa aktif yang nyata-nyata diajar oleh tentor ini di mapel aktif
+    // (tercatat di absensi kelas tentor), ikut tampilkan meski admin lupa mencentang enrolledSubjects.
+    const isEc = isMapelEnglishCourse(kodeMapelAktif, namaMapelAktif);
+    const idGuruSet = new Set(
+      [guru.id, guru.guruId, guru.docId].map((x) => String(x || '').trim().toLowerCase()).filter(Boolean)
+    );
+    const namaGuruNorm = String(guru.nama || '').trim().toLowerCase();
+    const siswaByKey = new Map();
+    for (const s of rawData.siswa) {
+      if (s?.id) siswaByKey.set(String(s.id), s);
+      if (s?.studentId) siswaByKey.set(String(s.studentId), s);
+    }
+
+    for (const ab of (rawData.absensi || [])) {
+      const tId = String(ab.teacherId || '').trim().toLowerCase();
+      const tNama = String(ab.teacherName || '').trim().toLowerCase();
+      const milikGuruIni = (tId && idGuruSet.has(tId)) || (namaGuruNorm && tNama && tNama === namaGuruNorm);
+      if (!milikGuruIni) continue;
+      if (!cocokMapelAktif(ab, kodeMapelAktif, namaMapelAktif)) continue;
+
+      const s = siswaByKey.get(String(ab.studentDocId || '')) || siswaByKey.get(String(ab.studentId || '')) || siswaByKey.get(String(ab.nim || ''));
+      if (!s || petaId.has(s.id)) continue;
+      if (!siswaAktif(s, Date.now(), { isEnglishCourse: isEc })) continue;
+      petaId.set(s.id, s);
+    }
+
+    return [...petaId.values()].sort((a, b) => String(a.nama || '').localeCompare(String(b.nama || ''), 'id'));
   }, [rawData, guru, kodeMapelAktif, namaMapelAktif]);
 
   // Bangun tracker lengkap per siswa khusus mapel aktif
