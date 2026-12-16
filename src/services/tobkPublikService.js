@@ -20,7 +20,13 @@ import {
   onSnapshot
 } from 'firebase/firestore';
 import { simpanHasilTryOutCadangan } from '../utils/tryoutCadanganStore';
-import { ambilOverrideEventMap } from '../data/eventTryoutTerjadwalData';
+import {
+  ambilOverrideEventMap,
+  DAFTAR_EVENT_TRYOUT_SD,
+  DAFTAR_EVENT_TRYOUT_SMP,
+  DAFTAR_EVENT_TRYOUT_SMA,
+  terapkanOverrideEvent,
+} from '../data/eventTryoutTerjadwalData';
 
 const LOCAL_STORAGE_KEY_EVENTS = 'gemilang_tobk_events_backup';
 const LOCAL_STORAGE_KEY_LEADS = 'gemilang_tobk_leads_backup';
@@ -137,16 +143,32 @@ export async function ambilEventTobkById(eventId) {
     }
   } catch { /* fallback ovLokal */ }
 
-  const base = remoteEv || localEv;
+  const masterEv =
+    [...DAFTAR_EVENT_TRYOUT_SD, ...DAFTAR_EVENT_TRYOUT_SMP, ...DAFTAR_EVENT_TRYOUT_SMA].find(
+      (ev) => ev.id === eventId
+    ) || null;
+
+  const base = masterEv || remoteEv || localEv;
   if (!base) return null;
-  const merged = {
+  const ovGabungan = { ...(ovLokal || {}), ...(ovRemote || {}) };
+  let merged = {
     ...(localEv || {}),
     ...(remoteEv || {}),
-    ...(ovLokal || {}),
-    ...(ovRemote || {}),
+    ...(masterEv ? {
+      subtes: masterEv.subtes,
+      daftarSoal: masterEv.daftarSoal,
+      daftarSubtes: masterEv.daftarSubtes,
+      durasiMenit: masterEv.durasiMenit,
+      formatUjian: masterEv.formatUjian,
+      kategori: masterEv.kategori,
+    } : {}),
+    ...ovGabungan,
     id: eventId,
   };
-  // Pastikan subtes/daftarSoal lengkap dari localEv tetap terjaga bila dokumen remote hanya metadata
+  if (Object.keys(ovGabungan).length > 0) {
+    merged = terapkanOverrideEvent(merged, { [eventId]: ovGabungan });
+  }
+  // Pastikan subtes/daftarSoal lengkap dari masterEv/localEv tetap terjaga bila dokumen remote hanya metadata
   if ((!Array.isArray(merged.subtes) || merged.subtes.length === 0) && Array.isArray(localEv?.subtes) && localEv.subtes.length > 0) {
     merged.subtes = localEv.subtes;
   }

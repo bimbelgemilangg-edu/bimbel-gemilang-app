@@ -260,12 +260,13 @@ export default function KelolaEventTryOutPage() {
   const [modalEditToken, setModalEditToken] = useState(null);
   const [tokenInput, setTokenInput] = useState('');
 
-  // Modal Geser / Ubah Jadwal Event
+  // Modal Geser / Ubah Jadwal & Durasi Subtes Event
   const [modalEditJadwal, setModalEditJadwal] = useState(null);
   const [jadwalTglInput, setJadwalTglInput] = useState('');
   const [jadwalJamMulaiInput, setJadwalJamMulaiInput] = useState('08:00');
   const [jadwalJamSelesaiInput, setJadwalJamSelesaiInput] = useState('23:59');
   const [jadwalJudulInput, setJadwalJudulInput] = useState('');
+  const [jadwalDurasiSubtesInput, setJadwalDurasiSubtesInput] = useState([]);
   const [sedangSimpanJadwal, setSedangSimpanJadwal] = useState(false);
 
   // Modal Pengelolaan Soal
@@ -468,16 +469,26 @@ export default function KelolaEventTryOutPage() {
     tampilkanNotif(`✅ Token event "${ev.judul}" berhasil diubah menjadi: ${tokenBersih} (tersinkron ke semua siswa)`);
   };
 
-  // Handler buka modal geser/ubah jadwal
+  // Handler buka modal geser/ubah jadwal & durasi per subtes
   const handleBukaModalJadwal = (ev) => {
     setModalEditJadwal(ev);
     setJadwalTglInput(ev.tanggalIso || hariIniIsoLokal());
     setJadwalJamMulaiInput(ekstrakJamHHMM(ev.jamMulai, '08:00'));
     setJadwalJamSelesaiInput(ekstrakJamHHMM(ev.jamSelesai, '23:59'));
     setJadwalJudulInput(ev.judul || '');
+    const listSub = (Array.isArray(ev.daftarSubtes) && ev.daftarSubtes.length > 0)
+      ? ev.daftarSubtes
+      : (Array.isArray(ev.subtes) ? ev.subtes : []);
+    setJadwalDurasiSubtesInput(
+      listSub.map((s, idx) => ({
+        nama: s.nama || `Subtes ${idx + 1}`,
+        jumlahSoal: s.jumlahSoal || (Array.isArray(s.soal) ? s.soal.length : 0),
+        durasiMenit: Number(s.durasiMenit) || 30,
+      }))
+    );
   };
 
-  // Handler simpan jadwal baru (sinkron ke localStorage + Firestore)
+  // Handler simpan jadwal & durasi subtes baru (sinkron ke localStorage + Firestore)
   const handleSimpanJadwalBaru = async () => {
     if (!modalEditJadwal) return;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(jadwalTglInput)) {
@@ -489,6 +500,10 @@ export default function KelolaEventTryOutPage() {
     const jamSelesaiBersih = `${ekstrakJamHHMM(jadwalJamSelesaiInput, '23:59')} WIB`;
     const judulBersih = (jadwalJudulInput || '').trim() || modalEditJadwal.judul;
     const hariBaru = formatTanggalInd(jadwalTglInput);
+    const durasiSubtesBaru = jadwalDurasiSubtesInput.map((s) => Math.max(1, Number(s.durasiMenit) || 1));
+    const totalDurasiBaru = durasiSubtesBaru.length > 0
+      ? Math.round(durasiSubtesBaru.reduce((a, b) => a + b, 0) * 10) / 10
+      : modalEditJadwal.durasiMenit;
 
     const synced = await simpanOverrideTerpadu(modalEditJadwal.id, {
       tanggalIso: jadwalTglInput,
@@ -496,14 +511,15 @@ export default function KelolaEventTryOutPage() {
       jamMulai: jamMulaiBersih,
       jamSelesai: jamSelesaiBersih,
       judul: judulBersih,
+      ...(durasiSubtesBaru.length > 0 ? { durasiSubtes: durasiSubtesBaru, durasiMenit: totalDurasiBaru } : {}),
       jadwalDiubah: true,
     });
     setSedangSimpanJadwal(false);
     setModalEditJadwal(null);
     tampilkanNotif(
       synced
-        ? `✅ Jadwal "${judulBersih}" berhasil digeser ke ${hariBaru} (${jamMulaiBersih} - ${jamSelesaiBersih}) & langsung aktif di seluruh akun siswa!`
-        : `✅ Jadwal "${judulBersih}" diubah ke ${hariBaru} (tersimpan di perangkat ini).`
+        ? `✅ Jadwal & durasi "${judulBersih}" berhasil diperbarui (${hariBaru}, ${totalDurasiBaru} menit) & langsung aktif di seluruh akun siswa!`
+        : `✅ Jadwal & durasi "${judulBersih}" diubah (${hariBaru}, ${totalDurasiBaru} menit).`
     );
   };
 
@@ -518,6 +534,8 @@ export default function KelolaEventTryOutPage() {
       hariFormatted: asli.hariFormatted,
       jamMulai: asli.jamMulai,
       jamSelesai: asli.jamSelesai,
+      durasiMenit: asli.durasiMenit,
+      durasiSubtes: (asli.daftarSubtes || asli.subtes || []).map((s) => Number(s.durasiMenit) || 30),
       judul: asli.judul,
       jadwalDiubah: false,
     });
@@ -1604,7 +1622,7 @@ export default function KelolaEventTryOutPage() {
             </div>
 
             {/* Jam Buka & Jam Tutup */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 14 }}>
               <div>
                 <label style={{ display: 'block', fontSize: 11.5, fontWeight: 800, color: '#334155', marginBottom: 4 }}>
                   Jam Buka (WIB)
@@ -1634,6 +1652,48 @@ export default function KelolaEventTryOutPage() {
                 />
               </div>
             </div>
+
+            {/* Pengaturan Durasi Waktu Per Subtes (SMP / SD / SMA) */}
+            {jadwalDurasiSubtesInput.length > 0 && (
+              <div style={{ marginBottom: 16, padding: 12, borderRadius: 10, background: '#f8fafc', border: '1px solid #cbd5e1' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <span style={{ fontSize: 11.5, fontWeight: 800, color: '#0f172a' }}>
+                    ⏱️ Durasi Pengerjaan per Subtes (Menit)
+                  </span>
+                  <span style={{ fontSize: 11, fontWeight: 800, color: '#1d4ed8', background: '#eff6ff', padding: '2px 8px', borderRadius: 999 }}>
+                    Total: {Math.round(jadwalDurasiSubtesInput.reduce((a, b) => a + (Number(b.durasiMenit) || 0), 0) * 10) / 10} menit
+                  </span>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 190, overflowY: 'auto' }}>
+                  {jadwalDurasiSubtesInput.map((sub, idx) => (
+                    <div key={idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, background: 'white', padding: '6px 10px', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                      <div style={{ fontSize: 11.5, fontWeight: 700, color: '#334155', flex: 1 }}>
+                        {idx + 1}. {sub.nama}
+                        {sub.jumlahSoal > 0 && <span style={{ color: '#64748b', fontWeight: 600 }}> ({sub.jumlahSoal} soal)</span>}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <input
+                          type="number"
+                          min="1"
+                          max="240"
+                          step="0.5"
+                          value={sub.durasiMenit}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setJadwalDurasiSubtesInput((prev) => prev.map((it, i) => (i === idx ? { ...it, durasiMenit: val } : it)));
+                          }}
+                          style={{
+                            width: 66, padding: '5px 7px', borderRadius: 7, border: '1px solid #94a3b8',
+                            fontSize: 12.5, fontWeight: 800, textAlign: 'center', color: '#0f172a',
+                          }}
+                        />
+                        <span style={{ fontSize: 11, color: '#64748b', fontWeight: 700 }}>mnt</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <button

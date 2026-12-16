@@ -70,7 +70,7 @@ import RendererEsai from './RendererEsai';
 import RendererIsianSingkat from './RendererIsianSingkat';
 import RingkasanPelanggaran from './RingkasanPelanggaran';
 import LencanaPencapaian from '../../../components/LencanaPencapaian';
-import { skorSatuSoal, hitungTotalSkor, soalBelumDijawab } from '../../../utils/skorSoalTryOut';
+import { skorSatuSoal, hitungTotalSkor, soalBelumDijawab, deteksiTipeSoalKanonik } from '../../../utils/skorSoalTryOut';
 import { hitungSkalaSesi } from '../../../utils/hitungSkalaSesi';
 import { pisahKodeSumber } from '../../../utils/strukturPembahasan';
 import RenderPembahasan from '../../../components/RenderPembahasan';
@@ -106,7 +106,7 @@ import { WATERMARK } from '../../../utils/fieldButirSoal';
 const XP_PER_SOAL = 10; // konsisten sama XP_PER_BENAR di Latihan Harian
 
 function RendererSoal(props) {
-  const tipe = props.soal.tipe || 'pg_sederhana';
+  const tipe = deteksiTipeSoalKanonik(props.soal);
   if (tipe === 'pg_kompleks') return <RendererPgKompleks {...props} />;
   if (tipe === 'benar_salah' || tipe === 'pg_kategori') return <RendererBenarSalah {...props} />;
   if (tipe === 'isian_singkat' || tipe === 'numerik') return <RendererIsianSingkat {...props} />;
@@ -1486,7 +1486,7 @@ export default function TryOutView() {
                       gayaTeks={{ marginBottom: 10 }}
                       gayaGambar={{ maxHeight: 280, marginBottom: 10 }}
                     />
-                    {(!['benar_salah', 'pg_kategori'].includes(s.tipe) || (!s.pernyataan?.length && !s.tabelBenarSalah?.length)) && (s.tabelSoal || s.tabel_soal || s.tabel || s.bacaan?.tabelSoal || s.stimulus?.tabel) && (
+                    {(!['benar_salah', 'pg_kategori'].includes(deteksiTipeSoalKanonik(s)) || (!s.pernyataan?.length && !s.tabelBenarSalah?.length && !s.tabel_benar_salah?.length)) && (s.tabelSoal || s.tabel_soal || s.tabel || s.bacaan?.tabelSoal || s.stimulus?.tabel) && (
                       <RenderTable table={s.tabelSoal || s.tabel_soal || s.tabel || s.bacaan?.tabelSoal || s.stimulus?.tabel} />
                     )}
                     <PenahanErrorSoal soalId={s.id}>
@@ -1910,7 +1910,7 @@ export default function TryOutView() {
           gayaTeks={{ fontSize: skalaFont.soal, lineHeight: skalaFont.lineHeight, marginBottom: 16 }}
           gayaGambar={{ maxHeight: 320, marginBottom: 16 }}
         />
-        {(!['benar_salah', 'pg_kategori'].includes(soalAktif.tipe) || (!soalAktif.pernyataan?.length && !soalAktif.tabelBenarSalah?.length)) && (soalAktif.tabelSoal || soalAktif.tabel_soal || soalAktif.tabel || soalAktif.bacaan?.tabelSoal || soalAktif.stimulus?.tabel) && (
+        {(!['benar_salah', 'pg_kategori'].includes(deteksiTipeSoalKanonik(soalAktif)) || (!soalAktif.pernyataan?.length && !soalAktif.tabelBenarSalah?.length && !soalAktif.tabel_benar_salah?.length)) && (soalAktif.tabelSoal || soalAktif.tabel_soal || soalAktif.tabel || soalAktif.bacaan?.tabelSoal || soalAktif.stimulus?.tabel) && (
           <RenderTable table={soalAktif.tabelSoal || soalAktif.tabel_soal || soalAktif.tabel || soalAktif.bacaan?.tabelSoal || soalAktif.stimulus?.tabel} />
         )}
         <PenahanErrorSoal key={soalAktif.id} soalId={soalAktif.id}>

@@ -17,8 +17,10 @@
 import {
   hitungSkorPgKompleks, hitungSkorBenarSalah, cariIndexBenar,
   barisBenarSalahBisaDinilai, kunciHurufPgKompleks,
-  opsiPgKompleks,
+  opsiPgKompleks, deteksiTipeSoalKanonik,
 } from './skoringSoalKompleks.js';
+
+export { deteksiTipeSoalKanonik };
 
 // 🔥 BARU: 1 fungsi bersama buat "apa soal ini beneran tidak dijawab
 // sama sekali" -- dipakai BARENG oleh RendererPgSederhana/PgKompleks/
@@ -52,7 +54,7 @@ export function poinEsai(soal, nilaiEsai) {
 }
 
 export function soalBelumDijawab(soal, jawaban) {
-  const tipe = soal.tipe || 'pg_sederhana';
+  const tipe = deteksiTipeSoalKanonik(soal);
   // 🔥 BARU: esai dianggap terjawab kalau ADA TEKS atau ADA FOTO --
   // dua-duanya jalur jawaban yang sah sesuai permintaan owner.
   // 🛡️ AUDIT 2026-10-13: pakai isSoalEsai() supaya alias lama 'uraian'
@@ -63,8 +65,16 @@ export function soalBelumDijawab(soal, jawaban) {
     const j = jawaban && typeof jawaban === 'object' ? jawaban : { teks: jawaban };
     return !String(j?.teks ?? '').trim() && !String(j?.foto ?? '').trim();
   }
-  if (tipe === 'pg_kompleks') return safeArrayLokal(jawaban).length === 0;
-  if (tipe === 'benar_salah' || tipe === 'pg_kategori') return safeArrayLokal(jawaban).filter(Boolean).length === 0;
+  if (tipe === 'pg_kompleks') {
+    if (Array.isArray(jawaban)) return jawaban.filter(Boolean).length === 0;
+    return !String(jawaban ?? '').trim();
+  }
+  if (tipe === 'benar_salah' || tipe === 'pg_kategori') {
+    if (jawaban && typeof jawaban === 'object' && !Array.isArray(jawaban)) {
+      return Object.values(jawaban).filter(Boolean).length === 0;
+    }
+    return safeArrayLokal(jawaban).filter(Boolean).length === 0;
+  }
   // 🔥 BARU: isian_singkat & numerik -- jawabannya teks bebas, dianggap
   // "belum dijawab" kalau kosong/cuma spasi (bukan soal jawaban 0 di
   // pg_sederhana, di sini jawaban SELALU string jadi aman dicek trim).
@@ -132,9 +142,9 @@ export function pilihBarisBenarSalah(soal) {
 export function soalBisaDinilai(soal) {
   // 🔥 FITUR KOREKSI TENTOR: Soal yang dianulir/bonus selalu bisa dinilai
   if (soal?.anulirBonus) return true;
-  const tipe = soal?.tipe || 'pg_sederhana';
+  const tipe = deteksiTipeSoalKanonik(soal);
   if (tipe === 'benar_salah' || tipe === 'pg_kategori') {
-    return barisBenarSalahBisaDinilai(pilihBarisBenarSalah(soal));
+    return barisBenarSalahBisaDinilai(pilihBarisBenarSalah(soal), soal);
   }
   if (tipe === 'pg_sederhana') {
     return cariIndexBenar(soal) >= 0;
@@ -163,7 +173,7 @@ export function skorSatuSoal(soal, jawaban) {
   // (misal soal cacat / impor AI salah total), siswa yang mengerjakan
   // langsung mendapat skor 1 (benar penuh).
   if (soal?.anulirBonus) return 1;
-  const tipe = soal.tipe || 'pg_sederhana';
+  const tipe = deteksiTipeSoalKanonik(soal);
   // 🔥 BARU: esai TIDAK punya skor otomatis. Kontribusi nilainya datang
   // dari penilaian manual admin (poinEsai), bukan dari fungsi ini.
   if (tipe === 'esai') return 0;
@@ -174,7 +184,7 @@ export function skorSatuSoal(soal, jawaban) {
     if (tipe === 'pg_kompleks') return hitungSkorPgKompleks(kunciHurufPgKompleks(soal), jawaban);
     if (tipe === 'benar_salah' || tipe === 'pg_kategori') {
       const baris = pilihBarisBenarSalah(soal);
-      return hitungSkorBenarSalah(baris, jawaban);
+      return hitungSkorBenarSalah(baris, jawaban, soal);
     }
     if (tipe === 'isian_singkat' || tipe === 'numerik') return cocokJawabanSingkat(soal, jawaban);
     const indexBenar = cariIndexBenar(soal);

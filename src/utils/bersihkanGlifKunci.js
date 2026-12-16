@@ -82,6 +82,10 @@ export function bersihkanTeksOpsi(teks) {
 function daftarOpsiMentah(soal) {
   const daftar = Array.isArray(soal?.opsiJawaban) ? soal.opsiJawaban : [];
   if (daftar.length) return daftar;
+  const opsiAlt = Array.isArray(soal?.opsi) ? soal.opsi : [];
+  if (opsiAlt.length) return opsiAlt;
+  const pilihan = Array.isArray(soal?.pilihan) ? soal.pilihan : [];
+  if (pilihan.length) return pilihan;
   return Array.isArray(soal?.pernyataan) ? soal.pernyataan : [];
 }
 

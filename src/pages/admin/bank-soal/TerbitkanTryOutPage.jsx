@@ -45,6 +45,7 @@ import RenderTable from '../../../components/RenderTable';
 // tinggal di src/utils/keranjangTryOut.js biar bisa di-test otomatis
 // (tests/keranjangTryOut.test.mjs) dan dipakai tombol BARU "＋ 1 Folder".
 import { tipeDidukung, hitungRincianMasukKeranjang, teksRincianKeranjang } from '../../../utils/keranjangTryOut';
+import { deteksiTipeSoalKanonik } from '../../../utils/skorSoalTryOut';
 // 🔥 BARU (2026-10-08, permintaan owner "cara edit tryout yang terbit
 // gimana?" & "mengembalikan soal dan poin XP anak biar bisa kerjain
 // ulang"): MODE EDIT paket terbit + panel RESET SESI. Logika murninya
@@ -153,7 +154,7 @@ function BadgeMapel({ mapel }) {
 // bakal dilihat siswa (bukan versi beda yang bisa aja ternyata beda
 // pas siswa asli ngerjain).
 function RendererSoalPreview({ soal }) {
-  const tipe = soal.tipe || 'pg_sederhana';
+  const tipe = deteksiTipeSoalKanonik(soal);
   if (tipe === 'pg_kompleks') return <RendererPgKompleks soal={soal} disabled modeTinjau />;
   if (tipe === 'benar_salah' || tipe === 'pg_kategori') return <RendererBenarSalah soal={soal} disabled modeTinjau />;
   if (tipe === 'isian_singkat' || tipe === 'numerik') return <RendererIsianSingkat soal={soal} disabled modeTinjau />;

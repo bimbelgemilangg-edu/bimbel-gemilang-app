@@ -79,7 +79,88 @@ export function hitungSkorPgKompleks(kunciJawaban, jawabanSiswa) {
 export function opsiPgKompleks(soal) {
   const opsi = safeArray(soal?.opsiJawaban);
   if (opsi.length) return opsi;
+  const opsiAlt = safeArray(soal?.opsi);
+  if (opsiAlt.length) return opsiAlt;
+  const pilihan = safeArray(soal?.pilihan);
+  if (pilihan.length) return pilihan;
   return safeArray(soal?.pernyataan);
+}
+
+/**
+ * Deteksi tipe soal kanonik lintas seluruh sistem TryOut (Event TOBK,
+ * TryOut Pendampingan/Bank Soal, Preview Admin, dan Skoring).
+ * Tahan terhadap semua variasi dialek (huruf besar, alias pgk/mcma/multi,
+ * kunci array/koma, teks perintah "pilihlah lebih dari satu", maupun
+ * tabel_benar_salah/tabelBenarSalah/pernyataan).
+ */
+export function deteksiTipeSoalKanonik(soal) {
+  if (!soal) return 'pg_sederhana';
+  const raw = String(soal.tipe || soal.jenisSoal || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+
+  if (raw === 'esai' || raw === 'uraian' || raw === 'essay') return 'esai';
+  if (raw === 'numerik' || raw === 'angka') return 'numerik';
+  if (raw === 'isian_singkat' || raw === 'isian' || raw === 'short_answer') return 'isian_singkat';
+
+  const punyaTabelBs =
+    (Array.isArray(soal.tabel_benar_salah) && soal.tabel_benar_salah.length > 0) ||
+    (Array.isArray(soal.tabelBenarSalah) && soal.tabelBenarSalah.length > 0);
+  const punyaPernyataan = Array.isArray(soal.pernyataan) && soal.pernyataan.length > 0;
+  const punyaOpsi =
+    (Array.isArray(soal.opsiJawaban) && soal.opsiJawaban.length > 0) ||
+    (Array.isArray(soal.opsi) && soal.opsi.length > 0) ||
+    (Array.isArray(soal.pilihan) && soal.pilihan.length > 0);
+
+  const isBsAlias =
+    raw === 'benar_salah' ||
+    raw === 'pg_kategori' ||
+    raw === 'pilihan_ganda_kompleks_kategori' ||
+    raw === 'kategori' ||
+    raw === 'true_false' ||
+    raw === 'truefalse' ||
+    raw === 'tabel_bs' ||
+    raw === 'bs';
+
+  if (isBsAlias || punyaTabelBs) return raw === 'pg_kategori' ? 'pg_kategori' : 'benar_salah';
+
+  const isPgkAlias =
+    raw === 'pg_kompleks' ||
+    raw === 'pgk' ||
+    raw === 'mcma' ||
+    raw === 'multiple_select' ||
+    raw === 'multiple_answers' ||
+    raw === 'multiple_response' ||
+    raw === 'multiple_choice_multiple_response' ||
+    raw === 'multi_choice' ||
+    raw === 'multiple_answer' ||
+    raw.includes('kompleks') ||
+    raw.includes('multi');
+
+  if (isPgkAlias) return 'pg_kompleks';
+
+  // Jika punya pernyataan tanpa opsi dan tanpa tipe PG Kompleks, cek apakah itu Benar/Salah
+  if (punyaPernyataan && !punyaOpsi) {
+    const kunci = soal.kunciJawaban ?? soal.kunci ?? soal.kunci_jawaban;
+    const teks = String(soal.teksSoal || soal.soal || soal.teks_soal || '');
+    const kunciPgk =
+      (Array.isArray(kunci) && kunci.length > 0 && kunci.every((x) => /^[A-E1-5]$/i.test(String(x || '').trim()))) ||
+      (typeof kunci === 'string' && /^[A-E](\s*[,;/]\s*[A-E])+$/i.test(kunci.trim()));
+    if (!kunciPgk || /benar\s*(atau|\/)\s*salah|sesuai\s*(atau|\/)\s*tidak\s*sesuai|tepat\s*(atau|\/)\s*tidak\s*tepat/i.test(teks)) {
+      return 'benar_salah';
+    }
+    return 'pg_kompleks';
+  }
+
+  // Fallback proteksi PG Kompleks (jika tipe salah impor jadi pg_sederhana/kosong
+  // padahal kunci ganda atau teks soal jelas meminta pilih lebih dari satu)
+  const kunci = soal.kunciJawaban ?? soal.kunci ?? soal.kunci_jawaban;
+  if (Array.isArray(kunci) && kunci.length > 1) return 'pg_kompleks';
+  if (typeof kunci === 'string' && /^[A-E](\s*[,;/]\s*[A-E])+$/i.test(kunci.trim())) return 'pg_kompleks';
+  const teks = String(soal.teksSoal || soal.soal || soal.teks_soal || '');
+  if (/pilihlah lebih dari satu|lebih dari satu pernyataan yang benar|lebih dari satu jawaban yang benar|beri tanda centang.*pernyataan yang benar|pilih semua jawaban yang benar/i.test(teks)) {
+    return 'pg_kompleks';
+  }
+
+  return 'pg_sederhana';
 }
 
 /**
@@ -139,18 +220,39 @@ export function bakuKategoriBenarSalah(kunci) {
   const t = String(kunci ?? '').trim().toLowerCase();
   if (t === 'b' || t === 'benar' || t === 'true') return 'benar';
   if (t === 's' || t === 'salah' || t === 'false') return 'salah';
+  if (t === 'sesuai') return 'sesuai';
+  if (t === 'tidak sesuai' || t === 'tidak_sesuai' || t === 'tdk sesuai') return 'tidak sesuai';
+  if (t === 'tepat') return 'tepat';
+  if (t === 'tidak tepat' || t === 'tidak_tepat' || t === 'tdk tepat') return 'tidak tepat';
   return String(kunci ?? '').trim();
 }
 
-export function kunciBarisBenarSalah(baris) {
-  return bakuKategoriBenarSalah(baris?.jawaban ?? baris?.kunci ?? baris?.value ?? '');
+export function kunciBarisBenarSalah(baris, idx = -1, soal = null) {
+  const langsung = bakuKategoriBenarSalah(baris?.jawaban ?? baris?.kunci ?? baris?.value ?? '');
+  if (langsung) return langsung;
+  if (soal && idx >= 0) {
+    const rawKunci = soal.kunciJawaban ?? soal.kunci ?? soal.kunci_jawaban;
+    if (Array.isArray(rawKunci) && rawKunci[idx] !== undefined) {
+      return bakuKategoriBenarSalah(rawKunci[idx]);
+    }
+    if (typeof rawKunci === 'string' && rawKunci.includes(',')) {
+      const parts = rawKunci.split(/[,;]+/).map((x) => x.trim());
+      if (parts[idx] !== undefined) return bakuKategoriBenarSalah(parts[idx]);
+    }
+    if (rawKunci && typeof rawKunci === 'object' && !Array.isArray(rawKunci)) {
+      const huruf = String.fromCharCode(65 + idx);
+      const val = rawKunci[huruf] ?? rawKunci[String(idx)] ?? rawKunci[String(idx + 1)];
+      if (val !== undefined) return bakuKategoriBenarSalah(val);
+    }
+  }
+  return '';
 }
 
-export function barisBenarSalahBisaDinilai(baris) {
-  return safeArray(baris).some((b) => kunciBarisBenarSalah(b) !== '');
+export function barisBenarSalahBisaDinilai(baris, soal = null) {
+  return safeArray(baris).some((b, i) => kunciBarisBenarSalah(b, i, soal) !== '');
 }
 
-export function hitungSkorBenarSalah(baris, jawabanSiswaPerBaris) {
+export function hitungSkorBenarSalah(baris, jawabanSiswaPerBaris, soal = null) {
   const daftar = safeArray(baris);
   if (daftar.length === 0) return 0;
 
@@ -160,13 +262,19 @@ export function hitungSkorBenarSalah(baris, jawabanSiswaPerBaris) {
   // hilang bernilai 0 sekalipun siswa menjawab sempurna baris lain.
   const berKunci = daftar
     .map((b, i) => [b, i])
-    .filter(([b]) => kunciBarisBenarSalah(b) !== '');
+    .filter(([b, i]) => kunciBarisBenarSalah(b, i, soal) !== '');
   if (berKunci.length === 0) return 0;
+
+  const isObjJawab = jawabanSiswaPerBaris && typeof jawabanSiswaPerBaris === 'object' && !Array.isArray(jawabanSiswaPerBaris);
+  const arrJawab = isObjJawab ? [] : safeArray(jawabanSiswaPerBaris);
 
   let jumlahBenar = 0;
   for (const [b, i] of berKunci) {
-    const kunci = kunciBarisBenarSalah(b).toLowerCase();
-    const jawabanSiswa = String(safeArray(jawabanSiswaPerBaris)[i] || '').toLowerCase().trim();
+    const kunci = kunciBarisBenarSalah(b, i, soal).toLowerCase();
+    const rawSiswa = isObjJawab
+      ? (jawabanSiswaPerBaris[String.fromCharCode(65 + i)] ?? jawabanSiswaPerBaris[String(i)] ?? jawabanSiswaPerBaris[String(i + 1)] ?? '')
+      : (arrJawab[i] ?? '');
+    const jawabanSiswa = bakuKategoriBenarSalah(rawSiswa).toLowerCase();
     if (kunci && jawabanSiswa && kunci === jawabanSiswa) jumlahBenar += 1;
   }
 

@@ -47,7 +47,7 @@ export default function RendererBenarSalah({ soal, jawabanTerpilih = [], onChang
   // otomatis balik ke tampilan 2 kolom kayak biasa; kalau ada 3-4
   // kategori beda, otomatis nambah kolomnya.
   const kategoriUnik = [...new Set(
-    baris.map((item) => kunciBarisBenarSalah(item)).filter(Boolean)
+    baris.map((item, idx) => kunciBarisBenarSalah(item, idx, soal)).filter(Boolean)
   )];
   // Urutan tampil: kalau kategorinya PERSIS "benar"/"salah" (case-
   // insensitive), taruh "Benar" duluan -- biar konsisten kayak sebelum-
@@ -60,8 +60,20 @@ export default function RendererBenarSalah({ soal, jawabanTerpilih = [], onChang
   const hanyaDialekBenarSalah = kategoriUnik.every(
     (k) => k.toLowerCase() === 'benar' || k.toLowerCase() === 'salah',
   );
-  const kategoriAda = kategoriUnik.length > 0 && !hanyaDialekBenarSalah;
-  const kolomDasar = kategoriAda ? kategoriUnik : ['Benar', 'Salah'];
+  const hanyaDialekSesuai = kategoriUnik.length > 0 && kategoriUnik.every(
+    (k) => k.toLowerCase() === 'sesuai' || k.toLowerCase() === 'tidak sesuai',
+  );
+  const hanyaDialekTepat = kategoriUnik.length > 0 && kategoriUnik.every(
+    (k) => k.toLowerCase() === 'tepat' || k.toLowerCase() === 'tidak tepat',
+  );
+  const kategoriAda = kategoriUnik.length > 0 && !hanyaDialekBenarSalah && !hanyaDialekSesuai && !hanyaDialekTepat;
+  const kolomDasar = kategoriAda
+    ? kategoriUnik
+    : hanyaDialekSesuai
+      ? ['Sesuai', 'Tidak Sesuai']
+      : hanyaDialekTepat
+        ? ['Tepat', 'Tidak Tepat']
+        : ['Benar', 'Salah'];
   const kolom = kolomDasar.some((k) => k.toLowerCase() === 'benar')
     ? [...kolomDasar].sort((a, b) => (a.toLowerCase() === 'benar' ? -1 : b.toLowerCase() === 'benar' ? 1 : 0))
     : kolomDasar.some((k) => k.toLowerCase() === 'sesuai')
@@ -72,9 +84,19 @@ export default function RendererBenarSalah({ soal, jawabanTerpilih = [], onChang
 
   const tidakDijawab = modeTinjau && soalBelumDijawab(soal, jawabanTerpilih);
 
+  const bacaJawabanBaris = (idx) => {
+    if (Array.isArray(jawabanTerpilih)) return jawabanTerpilih[idx] || '';
+    if (jawabanTerpilih && typeof jawabanTerpilih === 'object') {
+      return jawabanTerpilih[String.fromCharCode(65 + idx)] ?? jawabanTerpilih[String(idx)] ?? jawabanTerpilih[String(idx + 1)] ?? '';
+    }
+    return '';
+  };
+
   const pilihBaris = (index, nilai) => {
     if (disabled || modeTinjau) return;
-    const baru = [...jawabanTerpilih];
+    const baru = Array.isArray(jawabanTerpilih)
+      ? [...jawabanTerpilih]
+      : baris.map((_, idx) => bacaJawabanBaris(idx));
     baru[index] = nilai;
     onChange?.(baru);
   };
@@ -100,8 +122,8 @@ export default function RendererBenarSalah({ soal, jawabanTerpilih = [], onChang
         <tbody>
           {baris.map((item, i) => {
             const teks = typeof item === 'object' ? (item.pernyataan || item.teks || '') : String(item);
-            const kunci = kunciBarisBenarSalah(item).toLowerCase();
-            const jawabanSiswa = String(jawabanTerpilih[i] || '').toLowerCase().trim();
+            const kunci = kunciBarisBenarSalah(item, i, soal).toLowerCase();
+            const jawabanSiswa = String(bacaJawabanBaris(i) || '').toLowerCase().trim();
 
             const renderSel = (labelSel) => {
               const isDipilihSiswa = jawabanSiswa === labelSel.toLowerCase();

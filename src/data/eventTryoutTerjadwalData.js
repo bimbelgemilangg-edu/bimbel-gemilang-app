@@ -176,9 +176,9 @@ function susunEventRutinSma() {
         { nama: 'Pengetahuan & Pemahaman Umum (PPU)', jumlahSoal: 20, durasiMenit: 15 },
         { nama: 'Pemahaman Bacaan & Menulis (PBM)', jumlahSoal: 20, durasiMenit: 25 },
         { nama: 'Pengetahuan Kuantitatif (PK)', jumlahSoal: 20, durasiMenit: 20 },
-        { nama: 'Literasi Bahasa Indonesia (LBIN)', jumlahSoal: 30, durasiMenit: 43 },
+        { nama: 'Literasi Bahasa Indonesia (LBIN)', jumlahSoal: 30, durasiMenit: 42.5 },
         { nama: 'Literasi Bahasa Inggris (LBING)', jumlahSoal: 20, durasiMenit: 20 },
-        { nama: 'Penalaran Matematika (PM)', jumlahSoal: 20, durasiMenit: 43 },
+        { nama: 'Penalaran Matematika (PM)', jumlahSoal: 20, durasiMenit: 42.5 },
       ],
       tentorPendamping: 'Tim Akademik Bimbel Gemilang & Tentor Master UTBK',
       liveReviewJadwal: `${formatTanggalInd(item.tglIso)} • 19:30 - 21:00 WIB via Google Meet`,
@@ -262,14 +262,14 @@ function susunEventRutinSmp() {
       {
         id: 'subtes_tka_mtk',
         nama: 'Matematika & Literasi Numerasi',
-        durasiMenit: 60,
+        durasiMenit: 75,
         jumlahSoal: mtkList.length,
         soal: mtkList,
       },
       {
         id: 'subtes_tka_indo',
         nama: 'Bahasa Indonesia & Literasi Membaca',
-        durasiMenit: 50,
+        durasiMenit: 75,
         jumlahSoal: indoList.length,
         soal: indoList,
       },
@@ -288,7 +288,7 @@ function susunEventRutinSmp() {
       hariFormatted: formatTanggalInd(item.tglIso),
       jamMulai: '08:00',
       jamSelesai: '23:59 WIB',
-      durasiMenit: 110,
+      durasiMenit: 150,
       totalSoal: gabungan.length,
       sistemSkor: 'Standar Asesmen Akademik Daerah (Skala 100)',
       token: item.token,
@@ -298,8 +298,8 @@ function susunEventRutinSmp() {
       subtes: subtesSmp,
       daftarSoal: gabungan,
       daftarSubtes: [
-        { nama: 'Matematika & Literasi Numerasi', jumlahSoal: mtkList.length, durasiMenit: 60 },
-        { nama: 'Bahasa Indonesia & Literasi Membaca', jumlahSoal: indoList.length, durasiMenit: 50 },
+        { nama: 'Matematika & Literasi Numerasi', jumlahSoal: mtkList.length, durasiMenit: 75 },
+        { nama: 'Bahasa Indonesia & Literasi Membaca', jumlahSoal: indoList.length, durasiMenit: 75 },
       ],
       tentorPendamping: 'Tim Akademik Bimbel Gemilang & Tentor Master TKA SMP',
       liveReviewJadwal: `${formatTanggalInd(item.tglIso)} • 19:30 - 20:30 WIB via Google Meet`,
@@ -393,14 +393,14 @@ function susunEventRutinSd() {
       {
         id: 'subtes_tka_sd_numerasi',
         nama: 'Matematika & Numerasi SD',
-        durasiMenit: 45,
+        durasiMenit: 75,
         jumlahSoal: soalMtk.length,
         soal: soalMtk,
       },
       {
         id: 'subtes_tka_sd_literasi',
         nama: 'Bahasa Indonesia & Literasi SD',
-        durasiMenit: 45,
+        durasiMenit: 75,
         jumlahSoal: soalBind.length,
         soal: soalBind,
       },
@@ -418,7 +418,7 @@ function susunEventRutinSd() {
       hariFormatted: formatTanggalInd(item.tglIso),
       jamMulai: '08:00',
       jamSelesai: '23:59 WIB',
-      durasiMenit: 90,
+      durasiMenit: 150,
       totalSoal: gabungan.length,
       sistemSkor: 'Standar Nilai Akademik SD (Skala 100)',
       token: item.token,
@@ -428,8 +428,8 @@ function susunEventRutinSd() {
       subtes: subtesSd,
       daftarSoal: gabungan,
       daftarSubtes: [
-        { nama: 'Matematika & Numerasi SD', jumlahSoal: soalMtk.length, durasiMenit: 45 },
-        { nama: 'Bahasa Indonesia & Literasi SD', jumlahSoal: soalBind.length, durasiMenit: 45 },
+        { nama: 'Matematika & Numerasi SD', jumlahSoal: soalMtk.length, durasiMenit: 75 },
+        { nama: 'Bahasa Indonesia & Literasi SD', jumlahSoal: soalBind.length, durasiMenit: 75 },
       ],
       tentorPendamping: 'Tim Akademik Bimbel Gemilang & Tentor Pengajar SD',
       liveReviewJadwal: `${formatTanggalInd(item.tglIso)} • 16:00 - 17:00 WIB via Google Meet`,
@@ -513,6 +513,26 @@ export function terapkanOverrideEvent(event, overrideMapOpt = null) {
     merged.hariFormatted = formatTanggalInd(ov.tanggalIso);
     if (event.liveReviewJadwal) {
       merged.liveReviewJadwal = `${merged.hariFormatted} • 19:30 - 21:00 WIB via Google Meet`;
+    }
+  }
+  // Terapkan penyesuaian durasi per-subtes oleh Admin (SMP, SD, maupun SMA)
+  if (Array.isArray(ov.durasiSubtes) && ov.durasiSubtes.length > 0) {
+    const durArr = ov.durasiSubtes.map((d) => Number(d)).filter((n) => Number.isFinite(n) && n > 0);
+    if (Array.isArray(merged.subtes) && merged.subtes.length > 0) {
+      merged.subtes = merged.subtes.map((sub, idx) => ({
+        ...sub,
+        durasiMenit: Number(ov.durasiSubtes[idx]) > 0 ? Number(ov.durasiSubtes[idx]) : sub.durasiMenit,
+      }));
+    }
+    if (Array.isArray(merged.daftarSubtes) && merged.daftarSubtes.length > 0) {
+      merged.daftarSubtes = merged.daftarSubtes.map((sub, idx) => ({
+        ...sub,
+        durasiMenit: Number(ov.durasiSubtes[idx]) > 0 ? Number(ov.durasiSubtes[idx]) : sub.durasiMenit,
+      }));
+    }
+    if (durArr.length > 0) {
+      const total = Math.round(durArr.reduce((a, b) => a + b, 0) * 10) / 10;
+      merged.durasiMenit = total;
     }
   }
   return merged;

@@ -41,14 +41,14 @@ import RendererIsianSingkat from '../../student/tryout/RendererIsianSingkat';
 // 🔥 BARU (esai 2026-10-04): lihat jawaban esai siswa (teks + foto) dan
 // beri nilai manual 0-100 per soal; nilai masuk total & XP siswa.
 import RendererEsai from '../../student/tryout/RendererEsai';
-import { isSoalEsai, poinEsai, SKALA_NILAI_ESAI } from '../../../utils/skorSoalTryOut';
+import { isSoalEsai, poinEsai, SKALA_NILAI_ESAI, deteksiTipeSoalKanonik } from '../../../utils/skorSoalTryOut';
 import { catatAudit, KATEGORI, aktorSaatIni } from '../../../utils/auditLog';
 import RenderMath from '../../../components/RenderMath';
 import RenderTable from '../../../components/RenderTable';
 import TeksSoalBergambar from '../../../components/TeksSoalBergambar';
 
 function RendererSoalAdmin(props) {
-  const tipe = props.soal.tipe || 'pg_sederhana';
+  const tipe = deteksiTipeSoalKanonik(props.soal);
   if (tipe === 'pg_kompleks') return <RendererPgKompleks {...props} />;
   if (tipe === 'benar_salah' || tipe === 'pg_kategori') return <RendererBenarSalah {...props} />;
   if (tipe === 'isian_singkat' || tipe === 'numerik') return <RendererIsianSingkat {...props} />;

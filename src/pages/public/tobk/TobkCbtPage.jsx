@@ -23,31 +23,26 @@ import RenderMath from '../../../components/RenderMath';
 import RenderTable from '../../../components/RenderTable';
 import TeksSoalBergambar from '../../../components/TeksSoalBergambar';
 import { bacaanDari, gambarButirDari } from '../../../utils/fieldButirSoal';
+import { deteksiTipeSoalKanonik, kunciBarisBenarSalah } from '../../../utils/skoringSoalKompleks';
 import { db } from '../../../firebase';
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 
 function isSoalMultiPilih(soal) {
-  if (!soal) return false;
-  const tipe = String(soal.tipe || soal.jenisSoal || '').toLowerCase();
-  if (tipe === 'benar_salah' || (Array.isArray(soal.pernyataan) && soal.pernyataan.length > 0)) return false;
-  if (tipe.includes('kompleks') || tipe === 'pgk' || tipe.includes('multi')) return true;
-  const kunci = soal.kunciJawaban ?? soal.kunci ?? soal.kunci_jawaban;
-  if (Array.isArray(kunci) && kunci.length > 1) return true;
-  if (typeof kunci === 'string' && /^[A-E](\s*[,;/]\s*[A-E])+$/i.test(kunci.trim())) return true;
-  const teks = String(soal.teksSoal || soal.soal || soal.teks_soal || '');
-  if (/pilihlah lebih dari satu|lebih dari satu pernyataan yang benar|lebih dari satu jawaban yang benar|beri tanda centang.*pernyataan yang benar/i.test(teks)) {
-    return true;
-  }
-  return false;
+  return deteksiTipeSoalKanonik(soal) === 'pg_kompleks';
+}
+
+function ambilDaftarPernyataanTobk(soal) {
+  if (!soal) return [];
+  if (Array.isArray(soal.tabel_benar_salah) && soal.tabel_benar_salah.length > 0) return soal.tabel_benar_salah;
+  if (Array.isArray(soal.tabelBenarSalah) && soal.tabelBenarSalah.length > 0) return soal.tabelBenarSalah;
+  if (Array.isArray(soal.pernyataan) && soal.pernyataan.length > 0) return soal.pernyataan;
+  return [];
 }
 
 function normNilaiBenarSalah(v) {
   const s = String(v || '').trim().toLowerCase();
-  if (['benar', 'sesuai', 'tepat', 'ya', 'b', 'true', 't', 's'].includes(s)) {
-    if (s === 's') return 'salah';
-    return 'benar';
-  }
-  if (['salah', 'tidak sesuai', 'tidak tepat', 'tidak', 'false', 'f'].includes(s)) return 'salah';
+  if (['benar', 'sesuai', 'tepat', 'ya', 'b', 'true', 't'].includes(s)) return 'benar';
+  if (['salah', 'tidak sesuai', 'tidak tepat', 'tidak', 's', 'false', 'f', 'tdk sesuai', 'tdk tepat'].includes(s)) return 'salah';
   return s;
 }
 
@@ -63,12 +58,12 @@ function evaluasiButirTobk(soal, jawab) {
     return { status: 'kosong', rasio: 0 };
   }
 
-  const isPernyataan =
-    String(soal?.tipe || '').toLowerCase() === 'benar_salah' ||
-    (Array.isArray(soal?.pernyataan) && soal.pernyataan.length > 0);
+  const tipeKanonik = deteksiTipeSoalKanonik(soal);
+  const barisPernyataan = ambilDaftarPernyataanTobk(soal);
+  const isPernyataan = tipeKanonik === 'benar_salah' || tipeKanonik === 'pg_kategori';
 
-  // 1. Soal Benar/Salah / Pernyataan Majemuk (kunci berupa array ["Salah","Benar","Salah"] atau objek {A:"Salah",...})
-  if (isPernyataan && typeof jawab === 'object' && !Array.isArray(jawab)) {
+  // 1. Soal Benar/Salah / Pernyataan Majemuk (kunci berupa array ["Salah","Benar","Salah"], string "Benar,Salah,Benar", atau objek {A:"Salah",...})
+  if (isPernyataan && (typeof jawab === 'object' || Array.isArray(jawab))) {
     let daftarKunci = [];
     if (Array.isArray(kunci)) {
       daftarKunci = kunci.map((val, idx) => ({
@@ -91,8 +86,8 @@ function evaluasiButirTobk(soal, jawab) {
         numStr: String(idx + 1),
         val,
       }));
-    } else if (Array.isArray(soal?.pernyataan)) {
-      daftarKunci = soal.pernyataan.map((p, idx) => ({
+    } else if (barisPernyataan.length > 0) {
+      daftarKunci = barisPernyataan.map((p, idx) => ({
         huruf: String.fromCharCode(65 + idx),
         idxStr: String(idx),
         numStr: String(idx + 1),
@@ -102,8 +97,10 @@ function evaluasiButirTobk(soal, jawab) {
 
     if (daftarKunci.length > 0) {
       let cocok = 0;
-      daftarKunci.forEach((item) => {
-        const jVal = jawab[item.huruf] ?? jawab[item.idxStr] ?? jawab[item.numStr] ?? '';
+      daftarKunci.forEach((item, idx) => {
+        const jVal = Array.isArray(jawab)
+          ? (jawab[idx] ?? '')
+          : (jawab[item.huruf] ?? jawab[item.idxStr] ?? jawab[item.numStr] ?? '');
         if (jVal && normNilaiBenarSalah(jVal) === normNilaiBenarSalah(item.val)) {
           cocok += 1;
         }
@@ -288,9 +285,13 @@ export default function TobkCbtPage() {
         sList = SUBTES_RESMI_UTBK_2026;
       }
 
-      // Pastikan setiap butir soal memiliki id unik
+      // Terapkan override durasiSubtes dari Admin (SMP/SD/SMA) & pastikan setiap butir soal memiliki id unik
       sList = sList.map((sub, sIdx) => ({
         ...sub,
+        durasiMenit:
+          Array.isArray(ev?.durasiSubtes) && Number(ev.durasiSubtes[sIdx]) > 0
+            ? Number(ev.durasiSubtes[sIdx])
+            : sub.durasiMenit,
         soal: (sub.soal || []).map((q, qIdx) => ({
           ...q,
           id: q.id || `q_${sub.id || sIdx + 1}_${q.nomor || qIdx + 1}`,
@@ -299,10 +300,7 @@ export default function TobkCbtPage() {
 
       setSubtesList(sList);
 
-      // Timer Subtes Pertama
-      const durasiPertamaMenit = Number(sList[0]?.durasiMenit) || 30;
-      let detikAwal = Math.round(durasiPertamaMenit * 60);
-
+      let loadedSubtesIdx = 0;
       // Ambil Backup Jawaban & Sisa Waktu (Local + Cloud Firestore Recovery)
       try {
         let loadedJawabanLocal = false;
@@ -316,7 +314,8 @@ export default function TobkCbtPage() {
           if (parsed.ragu) setRagu(parsed.ragu);
           if (parsed.pelanggaran) setPelanggaran(parsed.pelanggaran);
           if (parsed.subtesAktifIndex !== undefined && Number(parsed.subtesAktifIndex) < sList.length) {
-            setSubtesAktifIndex(Number(parsed.subtesAktifIndex));
+            loadedSubtesIdx = Number(parsed.subtesAktifIndex);
+            setSubtesAktifIndex(loadedSubtesIdx);
           }
           if (parsed.indexSoal !== undefined) {
             setIndexSoal(Number(parsed.indexSoal));
@@ -333,7 +332,8 @@ export default function TobkCbtPage() {
               if (dataCloud.ragu) setRagu(dataCloud.ragu);
               if (dataCloud.pelanggaran) setPelanggaran(dataCloud.pelanggaran);
               if (dataCloud.subtesAktifIndex !== undefined && Number(dataCloud.subtesAktifIndex) < sList.length) {
-                setSubtesAktifIndex(Number(dataCloud.subtesAktifIndex));
+                loadedSubtesIdx = Number(dataCloud.subtesAktifIndex);
+                setSubtesAktifIndex(loadedSubtesIdx);
               }
               if (dataCloud.indexSoal !== undefined) {
                 setIndexSoal(Number(dataCloud.indexSoal));
@@ -343,6 +343,10 @@ export default function TobkCbtPage() {
             console.warn('[TOBK] Gagal sync jawaban dari cloud:', errCloud);
           }
         }
+
+        // Timer Subtes Aktif (gunakan durasi subtes yang sedang aktif, bukan selalu subtes 0)
+        const durasiAktifMenit = Number(sList[loadedSubtesIdx]?.durasiMenit) || 30;
+        let detikAwal = Math.round(durasiAktifMenit * 60);
 
         const savedDetik = localStorage.getItem(`tobk_sisa_detik_${sesi.pesertaId}`);
         if (savedDetik && Number(savedDetik) > 5) {
@@ -562,6 +566,8 @@ export default function TobkCbtPage() {
     };
   }, [loading, submitting, showModalKeluar, showModalKonfirmasi, catatPelanggaran, eventData?.isPaused]);
 
+  const handleWaktuSubtesHabisRef = useRef(null);
+
   // 4. Timer Blok Waktu Subtes (Block Time) -- Berhenti Total Saat Ujian Dijeda (Zero Lost Time)
   useEffect(() => {
     if (loading || submitting || tahap !== 'mengerjakan' || eventData?.isPaused) return;
@@ -570,7 +576,7 @@ export default function TobkCbtPage() {
       setSisaDetikSubtes((prev) => {
         if (prev <= 1) {
           clearInterval(timerInterval);
-          handleWaktuSubtesHabis();
+          handleWaktuSubtesHabisRef.current?.();
           return 0;
         }
         return prev - 1;
@@ -606,6 +612,7 @@ export default function TobkCbtPage() {
       handleProsesSelesaiAkhir(false);
     }
   };
+  handleWaktuSubtesHabisRef.current = handleWaktuSubtesHabis;
 
   const mulaiLayarPerpindahanSubtes = () => {
     setShowModalKonfirmasi(false);
@@ -619,8 +626,15 @@ export default function TobkCbtPage() {
 
     const nextIndex = subtesAktifIndex + 1;
     const durasiNextMenit = Number(subtesList[nextIndex]?.durasiMenit) || 20;
+    const detikNext = Math.round(durasiNextMenit * 60);
 
-    simpanJawabanPeserta(peserta?.pesertaId, jawaban, ragu, pelanggaran, {
+    if (peserta?.pesertaId) {
+      try {
+        localStorage.setItem(`tobk_sisa_detik_${peserta.pesertaId}`, String(detikNext));
+      } catch { /* ignore */ }
+    }
+
+    simpanJawabanPeserta(peserta?.pesertaId, jawabanRef.current || jawaban, raguRef.current || ragu, pelanggaranRef.current || pelanggaran, {
       immediate: true,
       subtesAktifIndex: nextIndex,
       indexSoal: 0,
@@ -628,7 +642,7 @@ export default function TobkCbtPage() {
 
     setSubtesAktifIndex(nextIndex);
     setIndexSoal(0);
-    setSisaDetikSubtes(Math.round(durasiNextMenit * 60));
+    setSisaDetikSubtes(detikNext);
     setTahap('mengerjakan');
   };
 
@@ -1656,7 +1670,7 @@ export default function TobkCbtPage() {
                 </div>
 
                 {/* Pilihan Opsi Tunggal, Pilihan Ganda Kompleks, ATAU Pernyataan Majemuk (TKA / AKM / UTBK) */}
-                {daftarOpsi.length > 0 ? (() => {
+                {!(ambilDaftarPernyataanTobk(soalSekarang).length > 0 && ['benar_salah', 'pg_kategori'].includes(deteksiTipeSoalKanonik(soalSekarang))) && daftarOpsi.length > 0 ? (() => {
                   const multiPilih = isSoalMultiPilih(soalSekarang);
                   const jawabAktif = jawaban[soalSekarang.id];
                   return (
@@ -1788,86 +1802,95 @@ export default function TobkCbtPage() {
                     })}
                   </div>
                   );
-                })() : (soalSekarang.pernyataan && Array.isArray(soalSekarang.pernyataan) && soalSekarang.pernyataan.length > 0) ? (
+                })() : (ambilDaftarPernyataanTobk(soalSekarang).length > 0) ? (
                   <div style={{ marginTop: '16px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: isMobile ? '12px' : '16px' }}>
-                    <div style={{ fontSize: '12px', fontWeight: 700, color: '#475569', textTransform: 'uppercase', marginBottom: '12px', letterSpacing: '0.5px' }}>
-                      📋 Tentukan Kesesuaian Tiap Pernyataan:
-                    </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                      {(() => {
-                        const kunciStr = JSON.stringify(soalSekarang.kunci || soalSekarang.kunciJawaban || '').toLowerCase();
-                        const teksSoalStr = String(soalSekarang.teks || soalSekarang.soal || soalSekarang.teks_soal || '').toLowerCase();
-                        const isTepat = kunciStr.includes('tepat') || teksSoalStr.includes('tepat');
-                        const isSesuai = kunciStr.includes('sesuai') || teksSoalStr.includes('sesuai');
-                        const pilihan1 = isTepat ? 'Tepat' : isSesuai ? 'Sesuai' : 'Benar';
-                        const pilihan2 = isTepat ? 'Tidak Tepat' : isSesuai ? 'Tidak Sesuai' : 'Salah';
-                        const jawabMap = (typeof jawaban[soalSekarang.id] === 'object' && jawaban[soalSekarang.id] !== null) ? jawaban[soalSekarang.id] : {};
+                    {(() => {
+                      const daftarPernyataanAktif = ambilDaftarPernyataanTobk(soalSekarang);
+                      const kunciStr = JSON.stringify(soalSekarang.kunci || soalSekarang.kunciJawaban || '').toLowerCase();
+                      const teksSoalStr = String(soalSekarang.teksSoal || soalSekarang.teks || soalSekarang.soal || soalSekarang.teks_soal || '').toLowerCase();
+                      const kategoriBaris = [...new Set(
+                        daftarPernyataanAktif.map((p, idx) => kunciBarisBenarSalah(p, idx, soalSekarang)).filter(Boolean)
+                      )];
+                      const hanyaBS = kategoriBaris.every((k) => ['benar', 'salah'].includes(k.toLowerCase()));
+                      const hanyaSesuai = kategoriBaris.length > 0 && kategoriBaris.every((k) => ['sesuai', 'tidak sesuai'].includes(k.toLowerCase()));
+                      const hanyaTepat = kategoriBaris.length > 0 && kategoriBaris.every((k) => ['tepat', 'tidak tepat'].includes(k.toLowerCase()));
+                      const isTepat = hanyaTepat || kunciStr.includes('tepat') || /tepat\s*(atau|\/)\s*tidak\s*tepat/i.test(teksSoalStr);
+                      const isSesuai = hanyaSesuai || kunciStr.includes('sesuai') || /sesuai\s*(atau|\/)\s*tidak\s*sesuai/i.test(teksSoalStr);
+                      const daftarPilihanBaris = (kategoriBaris.length > 0 && !hanyaBS && !hanyaSesuai && !hanyaTepat)
+                        ? kategoriBaris
+                        : isTepat
+                          ? ['Tepat', 'Tidak Tepat']
+                          : isSesuai
+                            ? ['Sesuai', 'Tidak Sesuai']
+                            : ['Benar', 'Salah'];
+                      const jawabMap = (typeof jawaban[soalSekarang.id] === 'object' && jawaban[soalSekarang.id] !== null && !Array.isArray(jawaban[soalSekarang.id]))
+                        ? jawaban[soalSekarang.id]
+                        : {};
 
-                        return soalSekarang.pernyataan.map((p, pIdx) => {
-                          const pKey = String.fromCharCode(65 + pIdx); // 'A', 'B', 'C'
-                          const altKey = String(pIdx + 1); // '1', '2', '3'
-                          const currentPilih = jawabMap[pKey] || jawabMap[altKey] || jawabMap[p.id] || '';
-                          const teksP = typeof p === 'string' ? p : (p.teks || p.pernyataan || '');
+                      return (
+                        <>
+                          <div style={{ fontSize: '12px', fontWeight: 700, color: '#475569', textTransform: 'uppercase', marginBottom: '12px', letterSpacing: '0.5px' }}>
+                            📋 Tentukan Pilihan Tiap Pernyataan ({daftarPilihanBaris.join(' / ')}):
+                          </div>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                            {daftarPernyataanAktif.map((p, pIdx) => {
+                              const pKey = String.fromCharCode(65 + pIdx); // 'A', 'B', 'C'
+                              const altKey = String(pIdx + 1); // '1', '2', '3'
+                              const currentPilih = jawabMap[pKey] || jawabMap[altKey] || jawabMap[String(pIdx)] || jawabMap[p?.id] || '';
+                              const teksP = typeof p === 'string' ? p : (p?.teks || p?.pernyataan || '');
 
-                          return (
-                            <div key={pIdx} style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '8px', padding: isMobile ? '10px' : '12px 14px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-                              <div style={{ flex: '1 1 260px', fontSize: skalaFont.opsi, color: '#1e293b', lineHeight: 1.5 }}>
-                                <span style={{ fontWeight: 700, marginRight: '6px', color: '#2563eb' }}>{pKey}.</span>
-                                {teksP && <RenderMath text={teksP} />}
-                                {(p.gambar && Array.isArray(p.gambar) ? p.gambar : []).map((g, gIdx) => {
-                                  const src = typeof g === 'string' ? g : (g?.url || g?.dataUrl || g?.uploadedUrl);
-                                  if (!src) return null;
-                                  return (
-                                    <img
-                                      key={gIdx}
-                                      src={src}
-                                      alt={g?.deskripsi || `Gambar Pernyataan ${pKey}`}
-                                      style={{ maxWidth: '100%', maxHeight: 150, display: 'block', margin: teksP ? '6px 0 2px 0' : '2px 0', borderRadius: 6, border: '1px solid #e2e8f0', objectFit: 'contain' }}
-                                    />
-                                  );
-                                })}
-                              </div>
-                              <div style={{ display: 'flex', gap: '8px', flexShrink: 0, width: isMobile ? '100%' : 'auto', justifyContent: isMobile ? 'flex-end' : 'initial' }}>
-                                <button
-                                  type="button"
-                                  onClick={() => handlePilihPernyataan(soalSekarang.id, pKey, pilihan1)}
-                                  style={{
-                                    padding: '6px 14px',
-                                    borderRadius: '6px',
-                                    fontSize: '12px',
-                                    fontWeight: 700,
-                                    cursor: 'pointer',
-                                    border: currentPilih.toLowerCase() === pilihan1.toLowerCase() ? '2px solid #2563eb' : '1px solid #cbd5e1',
-                                    background: currentPilih.toLowerCase() === pilihan1.toLowerCase() ? '#eff6ff' : '#ffffff',
-                                    color: currentPilih.toLowerCase() === pilihan1.toLowerCase() ? '#1d4ed8' : '#64748b',
-                                    transition: 'all 0.15s ease'
-                                  }}
-                                >
-                                  ✓ {pilihan1}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handlePilihPernyataan(soalSekarang.id, pKey, pilihan2)}
-                                  style={{
-                                    padding: '6px 14px',
-                                    borderRadius: '6px',
-                                    fontSize: '12px',
-                                    fontWeight: 700,
-                                    cursor: 'pointer',
-                                    border: currentPilih.toLowerCase() === pilihan2.toLowerCase() ? '2px solid #ef4444' : '1px solid #cbd5e1',
-                                    background: currentPilih.toLowerCase() === pilihan2.toLowerCase() ? '#fef2f2' : '#ffffff',
-                                    color: currentPilih.toLowerCase() === pilihan2.toLowerCase() ? '#b91c1c' : '#64748b',
-                                    transition: 'all 0.15s ease'
-                                  }}
-                                >
-                                  ✗ {pilihan2}
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        });
-                      })()}
-                    </div>
+                              return (
+                                <div key={pIdx} style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '8px', padding: isMobile ? '10px' : '12px 14px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                                  <div style={{ flex: '1 1 260px', fontSize: skalaFont.opsi, color: '#1e293b', lineHeight: 1.5 }}>
+                                    <span style={{ fontWeight: 700, marginRight: '6px', color: '#2563eb' }}>{pKey}.</span>
+                                    {teksP && <RenderMath text={teksP} />}
+                                    {(p?.gambar && Array.isArray(p.gambar) ? p.gambar : []).map((g, gIdx) => {
+                                      const src = typeof g === 'string' ? g : (g?.url || g?.dataUrl || g?.uploadedUrl);
+                                      if (!src) return null;
+                                      return (
+                                        <img
+                                          key={gIdx}
+                                          src={src}
+                                          alt={g?.deskripsi || `Gambar Pernyataan ${pKey}`}
+                                          style={{ maxWidth: '100%', maxHeight: 150, display: 'block', margin: teksP ? '6px 0 2px 0' : '2px 0', borderRadius: 6, border: '1px solid #e2e8f0', objectFit: 'contain' }}
+                                        />
+                                      );
+                                    })}
+                                  </div>
+                                  <div style={{ display: 'flex', gap: '8px', flexShrink: 0, flexWrap: 'wrap', width: isMobile ? '100%' : 'auto', justifyContent: isMobile ? 'flex-end' : 'initial' }}>
+                                    {daftarPilihanBaris.map((labelPilihan, pilIdx) => {
+                                      const aktif = String(currentPilih).trim().toLowerCase() === String(labelPilihan).trim().toLowerCase();
+                                      const isNegatif = daftarPilihanBaris.length === 2 && pilIdx === 1;
+                                      const ikon = daftarPilihanBaris.length === 2 ? (pilIdx === 0 ? '✓ ' : '✗ ') : '';
+                                      return (
+                                        <button
+                                          key={labelPilihan}
+                                          type="button"
+                                          onClick={() => handlePilihPernyataan(soalSekarang.id, pKey, labelPilihan)}
+                                          style={{
+                                            padding: '6px 14px',
+                                            borderRadius: '6px',
+                                            fontSize: '12px',
+                                            fontWeight: 700,
+                                            cursor: 'pointer',
+                                            border: aktif ? `2px solid ${isNegatif ? '#ef4444' : '#2563eb'}` : '1px solid #cbd5e1',
+                                            background: aktif ? (isNegatif ? '#fef2f2' : '#eff6ff') : '#ffffff',
+                                            color: aktif ? (isNegatif ? '#b91c1c' : '#1d4ed8') : '#64748b',
+                                            transition: 'all 0.15s ease',
+                                          }}
+                                        >
+                                          {ikon}{labelPilihan}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
                 ) : null}
               </div>
