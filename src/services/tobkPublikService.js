@@ -123,25 +123,24 @@ export async function ambilEventTobkById(eventId) {
   const localEv = locals.find((ev) => ev.id === eventId) || null;
   const ovLokal = ambilOverrideEventMap()[eventId] || null;
 
-  let remoteEv = null;
-  try {
-    const snap = await getDoc(doc(db, 'tobk_events', eventId));
-    if (snap.exists()) {
-      remoteEv = { id: snap.id, ...snap.data() };
-    }
-  } catch (err) {
-    console.warn('[TOBK] Gagal ambil event by id Firestore:', err);
-  }
+  const batas = (p, ms = 2500) =>
+    Promise.race([
+      p.catch(() => null),
+      new Promise((resolve) => setTimeout(() => resolve(null), ms)),
+    ]);
 
-  // Ambil override terbaru dari Admin (pengaturan_event_tryout/overrides) bila ada
+  // Jalankan paralel dengan batas 2,5 detik agar layar CBT tidak pernah tertahan jaringan/kuota Firestore
+  const [snapEv, snapOv] = await Promise.all([
+    batas(getDoc(doc(db, 'tobk_events', eventId)), 2500),
+    batas(getDoc(doc(db, 'pengaturan_event_tryout', 'overrides')), 2500),
+  ]);
+
+  const remoteEv = snapEv && snapEv.exists() ? { id: snapEv.id, ...snapEv.data() } : null;
   let ovRemote = null;
-  try {
-    const snapOv = await getDoc(doc(db, 'pengaturan_event_tryout', 'overrides'));
-    if (snapOv.exists()) {
-      const dataOv = snapOv.data() || {};
-      if (dataOv[eventId]) ovRemote = dataOv[eventId];
-    }
-  } catch { /* fallback ovLokal */ }
+  if (snapOv && snapOv.exists()) {
+    const dataOv = snapOv.data() || {};
+    if (dataOv[eventId]) ovRemote = dataOv[eventId];
+  }
 
   const masterEv =
     [...DAFTAR_EVENT_TRYOUT_SD, ...DAFTAR_EVENT_TRYOUT_SMP, ...DAFTAR_EVENT_TRYOUT_SMA].find(

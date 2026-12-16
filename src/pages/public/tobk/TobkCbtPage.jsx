@@ -247,115 +247,122 @@ export default function TobkCbtPage() {
 
   // 1. Inisialisasi Ujian
   useEffect(() => {
+    const denganBatasWaktu = (promise, ms = 3500, fallback = null) =>
+      Promise.race([
+        promise.catch(() => fallback),
+        new Promise((resolve) => setTimeout(() => resolve(fallback), ms)),
+      ]);
+
     async function init() {
-      const sesi = ambilSesiPesertaAktif();
-      if (!sesi || !sesi.nama) {
-        navigate('/tobk');
-        return;
-      }
-      setPeserta(sesi);
-      if (sesi.fotoProfil) {
-        setFotoProfil(sesi.fotoProfil);
-      }
-
-      let ev = null;
-      if (sesi.eventId) {
-        ev = await ambilEventTobkById(sesi.eventId);
-      }
-      if (!ev) {
-        ev = await ambilEventTobkAktifPublik();
-      }
-      setEventData(ev);
-
-      // Siapkan Daftar Subtes
-      let sList = [];
-      if (ev && Array.isArray(ev.subtes) && ev.subtes.length > 0) {
-        sList = ev.subtes;
-      } else if (ev && Array.isArray(ev.daftarSoal) && ev.daftarSoal.length > 0) {
-        sList = [{ id: 'subtes_utama', nama: ev.judul || 'Subtes Utama', durasiMenit: ev.durasiMenit || 90, soal: ev.daftarSoal }];
-      } else {
-        sList = SUBTES_RESMI_UTBK_2026;
-      }
-
-      // Pastikan ujian UTBK selalu memuat 160 butir soal lengkap resmi Katkiel Project (7 Subtes)
-      // bukan soal dummy/placeholder 1-7 butir dari event lama
-      const totalSoalAda = sList.flatMap((s) => s.soal || []).length;
-      const isTka = (ev?.formatUjian || '').startsWith('TKA') || (ev?.kategori || '').startsWith('TKA');
-      if (!isTka && (totalSoalAda < 50 || !ev || ev.formatUjian === 'UTBK_2026' || ev.sumberSoal === 'preset_utbk_2026')) {
-        sList = SUBTES_RESMI_UTBK_2026;
-      }
-
-      // Terapkan override durasiSubtes dari Admin (SMP/SD/SMA) & pastikan setiap butir soal memiliki id unik
-      sList = sList.map((sub, sIdx) => ({
-        ...sub,
-        durasiMenit:
-          Array.isArray(ev?.durasiSubtes) && Number(ev.durasiSubtes[sIdx]) > 0
-            ? Number(ev.durasiSubtes[sIdx])
-            : sub.durasiMenit,
-        soal: (sub.soal || []).map((q, qIdx) => ({
-          ...q,
-          id: q.id || `q_${sub.id || sIdx + 1}_${q.nomor || qIdx + 1}`,
-        })),
-      }));
-
-      setSubtesList(sList);
-
-      let loadedSubtesIdx = 0;
-      // Ambil Backup Jawaban & Sisa Waktu (Local + Cloud Firestore Recovery)
+      let detikAwal = 30 * 60;
       try {
-        let loadedJawabanLocal = false;
-        const rawJawab = localStorage.getItem(`tobk_jawaban_${sesi.pesertaId}`);
-        if (rawJawab) {
-          const parsed = JSON.parse(rawJawab);
-          if (parsed.jawaban && Object.keys(parsed.jawaban).length > 0) {
-            setJawaban(parsed.jawaban);
-            loadedJawabanLocal = true;
-          }
-          if (parsed.ragu) setRagu(parsed.ragu);
-          if (parsed.pelanggaran) setPelanggaran(parsed.pelanggaran);
-          if (parsed.subtesAktifIndex !== undefined && Number(parsed.subtesAktifIndex) < sList.length) {
-            loadedSubtesIdx = Number(parsed.subtesAktifIndex);
-            setSubtesAktifIndex(loadedSubtesIdx);
-          }
-          if (parsed.indexSoal !== undefined) {
-            setIndexSoal(Number(parsed.indexSoal));
-          }
+        const sesi = ambilSesiPesertaAktif();
+        if (!sesi || !sesi.nama) {
+          navigate('/tobk');
+          return;
+        }
+        setPeserta(sesi);
+        if (sesi.fotoProfil) {
+          setFotoProfil(sesi.fotoProfil);
         }
 
-        // Jika localStorage kosong (misal siswa pindah laptop/komputer lain), pulihkan jawaban dari Cloud Firestore
-        if (!loadedJawabanLocal && sesi.pesertaId) {
-          try {
-            const snapCloud = await getDoc(doc(db, 'tobk_event_jawaban', sesi.pesertaId));
-            if (snapCloud.exists()) {
-              const dataCloud = snapCloud.data();
-              if (dataCloud.jawaban) setJawaban(dataCloud.jawaban);
-              if (dataCloud.ragu) setRagu(dataCloud.ragu);
-              if (dataCloud.pelanggaran) setPelanggaran(dataCloud.pelanggaran);
-              if (dataCloud.subtesAktifIndex !== undefined && Number(dataCloud.subtesAktifIndex) < sList.length) {
-                loadedSubtesIdx = Number(dataCloud.subtesAktifIndex);
-                setSubtesAktifIndex(loadedSubtesIdx);
-              }
-              if (dataCloud.indexSoal !== undefined) {
-                setIndexSoal(Number(dataCloud.indexSoal));
-              }
-            }
-          } catch (errCloud) {
-            console.warn('[TOBK] Gagal sync jawaban dari cloud:', errCloud);
-          }
+        let ev = null;
+        if (sesi.eventId) {
+          ev = await denganBatasWaktu(ambilEventTobkById(sesi.eventId), 4000, null);
+        }
+        if (!ev) {
+          ev = await denganBatasWaktu(ambilEventTobkAktifPublik(), 3000, null);
+        }
+        setEventData(ev);
+
+        // Siapkan Daftar Subtes
+        let sList = [];
+        if (ev && Array.isArray(ev.subtes) && ev.subtes.length > 0) {
+          sList = ev.subtes;
+        } else if (ev && Array.isArray(ev.daftarSoal) && ev.daftarSoal.length > 0) {
+          sList = [{ id: 'subtes_utama', nama: ev.judul || 'Subtes Utama', durasiMenit: ev.durasiMenit || 90, soal: ev.daftarSoal }];
+        } else {
+          sList = SUBTES_RESMI_UTBK_2026;
         }
 
-        // Timer Subtes Aktif (gunakan durasi subtes yang sedang aktif, bukan selalu subtes 0)
-        const durasiAktifMenit = Number(sList[loadedSubtesIdx]?.durasiMenit) || 30;
-        let detikAwal = Math.round(durasiAktifMenit * 60);
-
-        const savedDetik = localStorage.getItem(`tobk_sisa_detik_${sesi.pesertaId}`);
-        if (savedDetik && Number(savedDetik) > 5) {
-          detikAwal = Number(savedDetik);
+        // Pastikan ujian UTBK selalu memuat 160 butir soal lengkap resmi Katkiel Project (7 Subtes)
+        // bukan soal dummy/placeholder 1-7 butir dari event lama
+        const totalSoalAda = sList.flatMap((s) => s.soal || []).length;
+        const isTka = (ev?.formatUjian || '').startsWith('TKA') || (ev?.kategori || '').startsWith('TKA') || String(sesi?.eventId || '').includes('_tka_');
+        if (!isTka && (totalSoalAda < 50 || !ev || ev.formatUjian === 'UTBK_2026' || ev.sumberSoal === 'preset_utbk_2026')) {
+          sList = SUBTES_RESMI_UTBK_2026;
         }
 
-        // Tandai status aktif "mengerjakan" di database Firestore (pakai setDoc merge agar siswa Bimbel langsung tercatat)
+        // Terapkan override durasiSubtes dari Admin (SMP/SD/SMA) & pastikan setiap butir soal memiliki id unik
+        sList = sList.map((sub, sIdx) => ({
+          ...sub,
+          durasiMenit:
+            Array.isArray(ev?.durasiSubtes) && Number(ev.durasiSubtes[sIdx]) > 0
+              ? Number(ev.durasiSubtes[sIdx])
+              : sub.durasiMenit,
+          soal: (sub.soal || []).map((q, qIdx) => ({
+            ...q,
+            id: q.id || `q_${sub.id || sIdx + 1}_${q.nomor || qIdx + 1}`,
+          })),
+        }));
+
+        setSubtesList(sList);
+
+        let loadedSubtesIdx = 0;
+        // Ambil Backup Jawaban & Sisa Waktu (Local + Cloud Firestore Recovery)
         try {
-          await setDoc(doc(db, 'tobk_event_leads', sesi.pesertaId), {
+          let loadedJawabanLocal = false;
+          const rawJawab = localStorage.getItem(`tobk_jawaban_${sesi.pesertaId}`);
+          if (rawJawab) {
+            const parsed = JSON.parse(rawJawab);
+            if (parsed.jawaban && Object.keys(parsed.jawaban).length > 0) {
+              setJawaban(parsed.jawaban);
+              loadedJawabanLocal = true;
+            }
+            if (parsed.ragu) setRagu(parsed.ragu);
+            if (parsed.pelanggaran) setPelanggaran(parsed.pelanggaran);
+            if (parsed.subtesAktifIndex !== undefined && Number(parsed.subtesAktifIndex) < sList.length) {
+              loadedSubtesIdx = Number(parsed.subtesAktifIndex);
+              setSubtesAktifIndex(loadedSubtesIdx);
+            }
+            if (parsed.indexSoal !== undefined) {
+              setIndexSoal(Number(parsed.indexSoal));
+            }
+          }
+
+          // Jika localStorage kosong (misal siswa pindah laptop/komputer lain), pulihkan jawaban dari Cloud Firestore (dibatasi 3 detik)
+          if (!loadedJawabanLocal && sesi.pesertaId) {
+            try {
+              const snapCloud = await denganBatasWaktu(getDoc(doc(db, 'tobk_event_jawaban', sesi.pesertaId)), 3000, null);
+              if (snapCloud && snapCloud.exists()) {
+                const dataCloud = snapCloud.data();
+                if (dataCloud.jawaban) setJawaban(dataCloud.jawaban);
+                if (dataCloud.ragu) setRagu(dataCloud.ragu);
+                if (dataCloud.pelanggaran) setPelanggaran(dataCloud.pelanggaran);
+                if (dataCloud.subtesAktifIndex !== undefined && Number(dataCloud.subtesAktifIndex) < sList.length) {
+                  loadedSubtesIdx = Number(dataCloud.subtesAktifIndex);
+                  setSubtesAktifIndex(loadedSubtesIdx);
+                }
+                if (dataCloud.indexSoal !== undefined) {
+                  setIndexSoal(Number(dataCloud.indexSoal));
+                }
+              }
+            } catch (errCloud) {
+              console.warn('[TOBK] Gagal sync jawaban dari cloud:', errCloud);
+            }
+          }
+
+          // Timer Subtes Aktif (gunakan durasi subtes yang sedang aktif, bukan selalu subtes 0)
+          const durasiAktifMenit = Number(sList[loadedSubtesIdx]?.durasiMenit) || 30;
+          detikAwal = Math.round(durasiAktifMenit * 60);
+
+          const savedDetik = localStorage.getItem(`tobk_sisa_detik_${sesi.pesertaId}`);
+          if (savedDetik && Number(savedDetik) > 5) {
+            detikAwal = Number(savedDetik);
+          }
+
+          // Tandai status aktif "mengerjakan" di Firestore secara non-blocking agar layar ujian langsung terbuka instan
+          setDoc(doc(db, 'tobk_event_leads', sesi.pesertaId), {
             pesertaId: sesi.pesertaId,
             studentId: sesi.studentId || '',
             nama: sesi.nama || 'Peserta Gemilang',
@@ -368,13 +375,19 @@ export default function TobkCbtPage() {
             statusUjian: 'mengerjakan',
             waktuDaftar: sesi.waktuDaftar || new Date().toISOString(),
             waktuMulai: new Date().toISOString(),
-          }, { merge: true });
-        } catch (errStatus) {}
-      } catch (e) {}
+          }, { merge: true }).catch(() => {});
+        } catch (e) {
+          console.warn('[TOBK] Recovery sesi parsial:', e);
+        }
 
-      setSisaDetikSubtes(detikAwal);
-      setLoading(false);
-      masukFullscreen();
+        setSisaDetikSubtes(detikAwal);
+      } catch (fatalErr) {
+        console.error('[TOBK] Error inisialisasi CBT:', fatalErr);
+        setSisaDetikSubtes(detikAwal);
+      } finally {
+        setLoading(false);
+        masukFullscreen();
+      }
     }
     init();
   }, [navigate]);
