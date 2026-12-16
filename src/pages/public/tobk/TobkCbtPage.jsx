@@ -148,9 +148,17 @@ export default function TobkCbtPage() {
   const [subtesAktifIndex, setSubtesAktifIndex] = useState(0);
   const [indexSoal, setIndexSoal] = useState(0);
 
-  // Jawaban & Ragu
+  // Jawaban & Ragu (+ ref agar auto-submit saat timer 00:00:00 tidak pernah membaca state basi / stale closure)
   const [jawaban, setJawaban] = useState({});
   const [ragu, setRagu] = useState({});
+  const jawabanRef = useRef({});
+  const raguRef = useRef({});
+  const pelanggaranRef = useRef([]);
+  const subtesListRef = useRef([]);
+
+  useEffect(() => { jawabanRef.current = jawaban; }, [jawaban]);
+  useEffect(() => { raguRef.current = ragu; }, [ragu]);
+  useEffect(() => { subtesListRef.current = subtesList; }, [subtesList]);
 
   // Timer Blok Subtes
   const [sisaDetikSubtes, setSisaDetikSubtes] = useState(30 * 60);
@@ -209,6 +217,7 @@ export default function TobkCbtPage() {
 
   // Anti-Cheat & 3 Strike
   const [pelanggaran, setPelanggaran] = useState([]);
+  useEffect(() => { pelanggaranRef.current = pelanggaran; }, [pelanggaran]);
   const [modalStrike, setModalStrike] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -633,6 +642,7 @@ export default function TobkCbtPage() {
         : [...prevArr, keyNorm].sort();
     }
     const baru = { ...jawaban, [soalId]: nilaiBaru };
+    jawabanRef.current = baru;
     setJawaban(baru);
     simpanJawabanPeserta(peserta?.pesertaId, baru, ragu, pelanggaran);
   };
@@ -647,6 +657,7 @@ export default function TobkCbtPage() {
         [pKey]: pilihanVal,
       },
     };
+    jawabanRef.current = baru;
     setJawaban(baru);
     simpanJawabanPeserta(peserta?.pesertaId, baru, ragu, pelanggaran);
   };
@@ -655,6 +666,7 @@ export default function TobkCbtPage() {
   const handleToggleRagu = (soalId) => {
     if (!soalId) return;
     const baru = { ...ragu, [soalId]: !ragu[soalId] };
+    raguRef.current = baru;
     setRagu(baru);
     simpanJawabanPeserta(peserta?.pesertaId, jawaban, baru, pelanggaran);
   };
@@ -663,7 +675,14 @@ export default function TobkCbtPage() {
   const handleProsesSelesaiAkhir = async (isDiskualifikasi = false, customPelanggaran = null) => {
     setSubmitting(true);
 
-    const semuaSoal = subtesList.flatMap((s) => s.soal || []);
+    const subtesAktifFinal = subtesListRef.current.length ? subtesListRef.current : subtesList;
+    const jawabanFinal = jawabanRef.current && Object.keys(jawabanRef.current).length >= Object.keys(jawaban).length
+      ? jawabanRef.current
+      : jawaban;
+    const raguFinal = raguRef.current || ragu;
+    const pelanggaranFinal = customPelanggaran || pelanggaranRef.current || pelanggaran;
+
+    const semuaSoal = subtesAktifFinal.flatMap((s) => s.soal || []);
     let benar = 0;
     let salah = 0;
     let kosong = 0;
@@ -683,7 +702,7 @@ export default function TobkCbtPage() {
 
       totalMaksBobot += bobotSoal;
 
-      const jawab = jawaban[soal.id];
+      const jawab = jawabanFinal[soal.id];
       const evButir = evaluasiButirTobk(soal, jawab);
       if (evButir.status === 'kosong') {
         kosong++;
@@ -705,7 +724,7 @@ export default function TobkCbtPage() {
     const skorSkalaUtbk = Math.round(200 + rasioBobot * 600);
 
     // Hitung per Subtes
-    const skorSubtes = subtesList.map((s) => {
+    const skorSubtes = subtesAktifFinal.map((s) => {
       const soalSub = s.soal || [];
       let sBenar = 0;
       let sSalah = 0;
@@ -721,7 +740,7 @@ export default function TobkCbtPage() {
         else if (mapelLow.includes('inggris')) bobotSoal = 1.1;
         sMaksBobot += bobotSoal;
 
-        const ans = jawaban[soal.id];
+        const ans = jawabanFinal[soal.id];
         const evSub = evaluasiButirTobk(soal, ans);
         if (evSub.status === 'kosong') {
           sKosong++;
@@ -751,7 +770,7 @@ export default function TobkCbtPage() {
       };
     });
 
-    const totalPel = (customPelanggaran || pelanggaran).length;
+    const totalPel = pelanggaranFinal.length;
 
     const hasilPayload = {
       statusUjian: isDiskualifikasi ? 'diskualifikasi' : 'selesai',
@@ -767,7 +786,7 @@ export default function TobkCbtPage() {
     };
 
     try {
-      await simpanJawabanPeserta(peserta?.pesertaId, jawaban, ragu, customPelanggaran || pelanggaran, {
+      await simpanJawabanPeserta(peserta?.pesertaId, jawabanFinal, raguFinal, pelanggaranFinal, {
         immediate: true,
         subtesAktifIndex,
         indexSoal,
