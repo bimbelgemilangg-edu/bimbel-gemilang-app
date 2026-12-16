@@ -28,11 +28,17 @@ import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 
 function isSoalMultiPilih(soal) {
   if (!soal) return false;
-  const tipe = String(soal.tipe || '').toLowerCase();
-  if (tipe === 'pg_kompleks' || tipe === 'multi_choice' || tipe === 'multiple_answer') return true;
+  const tipe = String(soal.tipe || soal.jenisSoal || '').toLowerCase();
   if (tipe === 'benar_salah' || (Array.isArray(soal.pernyataan) && soal.pernyataan.length > 0)) return false;
+  if (tipe.includes('kompleks') || tipe === 'pgk' || tipe.includes('multi')) return true;
   const kunci = soal.kunciJawaban ?? soal.kunci ?? soal.kunci_jawaban;
-  return Array.isArray(kunci) && kunci.length > 1;
+  if (Array.isArray(kunci) && kunci.length > 1) return true;
+  if (typeof kunci === 'string' && /^[A-E](\s*[,;/]\s*[A-E])+$/i.test(kunci.trim())) return true;
+  const teks = String(soal.teksSoal || soal.soal || soal.teks_soal || '');
+  if (/pilihlah lebih dari satu|lebih dari satu pernyataan yang benar|lebih dari satu jawaban yang benar|beri tanda centang.*pernyataan yang benar/i.test(teks)) {
+    return true;
+  }
+  return false;
 }
 
 function normNilaiBenarSalah(v) {
@@ -70,6 +76,13 @@ function evaluasiButirTobk(soal, jawab) {
         idxStr: String(idx),
         numStr: String(idx + 1),
         val,
+      }));
+    } else if (typeof kunci === 'string' && kunci.includes(',')) {
+      daftarKunci = kunci.split(/[,;]+/).map((val, idx) => ({
+        huruf: String.fromCharCode(65 + idx),
+        idxStr: String(idx),
+        numStr: String(idx + 1),
+        val: val.trim(),
       }));
     } else if (kunci && typeof kunci === 'object') {
       daftarKunci = Object.entries(kunci).map(([k, val], idx) => ({
@@ -628,38 +641,45 @@ export default function TobkCbtPage() {
     return `${jam.toString().padStart(2, '0')}:${menit.toString().padStart(2, '0')}:${detik.toString().padStart(2, '0')}`;
   };
 
-  // Pilih Jawaban Opsi Tunggal maupun Pilihan Ganda Kompleks (multi-select)
+  // Pilih Jawaban Opsi Tunggal maupun Pilihan Ganda Kompleks (multi-select — functional update agar anti-hilang saat klik cepat di HP)
   const handlePilihOpsi = (soalId, opsiKey, multiPilih = false) => {
-    let nilaiBaru = opsiKey;
-    if (multiPilih) {
-      const keyNorm = String(opsiKey).trim().toUpperCase();
-      const prevArr = Array.isArray(jawaban[soalId])
-        ? jawaban[soalId].map((x) => String(x).trim().toUpperCase())
-        : (jawaban[soalId] ? [String(jawaban[soalId]).trim().toUpperCase()] : []);
-      const sudahAda = prevArr.includes(keyNorm);
-      nilaiBaru = sudahAda
-        ? prevArr.filter((x) => x !== keyNorm)
-        : [...prevArr, keyNorm].sort();
-    }
-    const baru = { ...jawaban, [soalId]: nilaiBaru };
-    jawabanRef.current = baru;
-    setJawaban(baru);
-    simpanJawabanPeserta(peserta?.pesertaId, baru, ragu, pelanggaran);
+    setJawaban((prevJawab) => {
+      let nilaiBaru = opsiKey;
+      if (multiPilih) {
+        const keyNorm = String(opsiKey).trim().toUpperCase();
+        const rawCur = prevJawab[soalId];
+        const prevArr = Array.isArray(rawCur)
+          ? rawCur.map((x) => String(x).trim().toUpperCase())
+          : (rawCur ? [String(rawCur).trim().toUpperCase()] : []);
+        const sudahAda = prevArr.includes(keyNorm);
+        nilaiBaru = sudahAda
+          ? prevArr.filter((x) => x !== keyNorm)
+          : [...prevArr, keyNorm].sort();
+      }
+      const baru = { ...prevJawab, [soalId]: nilaiBaru };
+      jawabanRef.current = baru;
+      simpanJawabanPeserta(peserta?.pesertaId, baru, raguRef.current, pelanggaranRef.current);
+      return baru;
+    });
   };
 
   // Pilih Jawaban Pernyataan Majemuk (Benar/Salah atau Sesuai/Tidak Sesuai)
   const handlePilihPernyataan = (soalId, pKey, pilihanVal) => {
-    const prev = (typeof jawaban[soalId] === 'object' && jawaban[soalId] !== null) ? jawaban[soalId] : {};
-    const baru = {
-      ...jawaban,
-      [soalId]: {
-        ...prev,
-        [pKey]: pilihanVal,
-      },
-    };
-    jawabanRef.current = baru;
-    setJawaban(baru);
-    simpanJawabanPeserta(peserta?.pesertaId, baru, ragu, pelanggaran);
+    setJawaban((prevJawab) => {
+      const prev = (typeof prevJawab[soalId] === 'object' && prevJawab[soalId] !== null && !Array.isArray(prevJawab[soalId]))
+        ? prevJawab[soalId]
+        : {};
+      const baru = {
+        ...prevJawab,
+        [soalId]: {
+          ...prev,
+          [pKey]: pilihanVal,
+        },
+      };
+      jawabanRef.current = baru;
+      simpanJawabanPeserta(peserta?.pesertaId, baru, raguRef.current, pelanggaranRef.current);
+      return baru;
+    });
   };
 
   // Toggle Ragu
@@ -1659,9 +1679,18 @@ export default function TobkCbtPage() {
                         : String(jawabAktif || '').toUpperCase() === keyNorm;
 
                       return (
-                        <label
+                        <div
                           key={opsi.key}
+                          role={multiPilih ? 'checkbox' : 'radio'}
+                          aria-checked={terpilih}
+                          tabIndex={0}
                           onClick={() => handlePilihOpsi(soalSekarang.id, opsi.key, multiPilih)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              handlePilihOpsi(soalSekarang.id, opsi.key, multiPilih);
+                            }
+                          }}
                           style={{
                             display: 'flex',
                             alignItems: 'flex-start',
@@ -1754,7 +1783,7 @@ export default function TobkCbtPage() {
                               </div>
                             )}
                           </div>
-                        </label>
+                        </div>
                       );
                     })}
                   </div>
