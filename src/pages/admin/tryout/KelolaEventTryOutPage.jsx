@@ -869,161 +869,200 @@ export default function KelolaEventTryOutPage() {
     tampilkanNotif('✅ File Excel/CSV Ranking Detail Per Subtes berhasil diunduh!');
   };
 
-  // Cetak PDF Rekap Ranking Utama + Kolom Nilai & Peringkat Per Subtes + Ringkasan Statistik
+  // Cetak PDF 1 Tabel Master Lengkap: Memuat SEMUA Ranking Siswa + Detail Nilai, B/S/K, & Rank per Subtes
   const cetakPdfRanking = () => {
     if (!modalRanking) return;
     const isTka = modalRanking.events.every((e) => String(e.formatUjian || e.kategori || '').toUpperCase().includes('TKA'));
     const analitik = bangunAnalitikRankingSubtes(rankingPeserta, modalRanking.events, isTka);
     const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const isLandscape = analitik.subtesCols.length >= 2;
     const multiEvent = modalRanking.events.length > 1;
+    // Mode detail 5 sub-kolom (B | S | K | Nilai | Rank) untuk <= 3 subtes (TKA SMP/SD),
+    // Mode ringkas 2 sub-kolom (Skor | B/T · Rank) untuk > 3 subtes (UTBK 7 subtes)
+    const detailPenuhSubtes = analitik.subtesCols.length > 0 && analitik.subtesCols.length <= 3;
+    const subColSpan = detailPenuhSubtes ? 5 : 2;
+    const ringkasKelas = (judulEv = '') => {
+      const m = String(judulEv).match(/(KELAS\s*[A-Z0-9]+)/i);
+      if (m) return m[1].toUpperCase();
+      return String(judulEv || '-').replace(/^Tryout\s+Akbar\s+TKA\s+(SMP|SD)\s*[—-]\s*/i, '');
+    };
 
-    const statsSubtesRows = analitik.statsSubtes.map((st, i) => `
-      <tr>
-        <td style="text-align:center;font-weight:700;">${i + 1}</td>
-        <td><b>${esc(st.nama)}</b></td>
-        <td style="text-align:center;font-weight:800;color:#0f766e;">${st.pesertaTerhitung ? st.rata : '—'}</td>
-        <td style="text-align:center;font-weight:700;color:#15803d;">${st.pesertaTerhitung ? st.tertinggi : '—'}</td>
-        <td style="text-align:center;font-weight:700;color:#b91c1c;">${st.pesertaTerhitung ? st.terendah : '—'}</td>
-      </tr>
-    `).join('');
+    const subtesTopHeadersHtml = analitik.subtesCols.map((c, idx) => {
+      const bgHead = idx % 2 === 0 ? '#1e3a8a' : '#0f766e';
+      return `<th colspan="${subColSpan}" style="text-align:center;background:${bgHead};border-color:#0f172a;">${esc(c.nama)}</th>`;
+    }).join('');
 
-    const subtesHeadersHtml = analitik.subtesCols.map((c) => `
-      <th style="text-align:center;min-width:96px;">
-        ${esc(c.singkat)}<br/>
-        <span style="font-size:8.5px;font-weight:500;opacity:0.85;">${isTka ? 'Nilai · B/T · Rank' : 'Skor · B/T · Rank'}</span>
-      </th>
-    `).join('');
+    const subtesSubHeadersHtml = analitik.subtesCols.map((c, idx) => {
+      const bgSub = idx % 2 === 0 ? '#1e40af' : '#115e59';
+      if (detailPenuhSubtes) {
+        return `
+          <th style="text-align:center;width:26px;background:${bgSub};font-size:8.5px;">B</th>
+          <th style="text-align:center;width:26px;background:${bgSub};font-size:8.5px;">S</th>
+          <th style="text-align:center;width:26px;background:${bgSub};font-size:8.5px;">K</th>
+          <th style="text-align:center;width:42px;background:${bgSub};font-size:8.5px;">${isTka ? 'Nilai' : 'Skor'}</th>
+          <th style="text-align:center;width:36px;background:${bgSub};font-size:8.5px;">Rank</th>
+        `;
+      }
+      return `
+        <th style="text-align:center;width:38px;background:${bgSub};font-size:8px;">${isTka ? 'Nilai' : 'Skor'}</th>
+        <th style="text-align:center;width:46px;background:${bgSub};font-size:8px;">B/T · #R</th>
+      `;
+    }).join('');
 
     const rowsHtml = analitik.enriched.map((r) => {
       const rankBadge = r._rankGlobal === 1
-        ? '<span style="display:inline-block;background:#fef08a;color:#854d0e;padding:2px 7px;border-radius:999px;font-weight:900;">🥇 #1</span>'
+        ? '<span style="display:inline-block;background:#fef08a;color:#854d0e;padding:2px 6px;border-radius:999px;font-weight:900;font-size:9.5px;">🥇 1</span>'
         : r._rankGlobal === 2
-        ? '<span style="display:inline-block;background:#e2e8f0;color:#334155;padding:2px 7px;border-radius:999px;font-weight:900;">🥈 #2</span>'
+        ? '<span style="display:inline-block;background:#e2e8f0;color:#334155;padding:2px 6px;border-radius:999px;font-weight:900;font-size:9.5px;">🥈 2</span>'
         : r._rankGlobal === 3
-        ? '<span style="display:inline-block;background:#fed7aa;color:#9a3412;padding:2px 7px;border-radius:999px;font-weight:900;">🥉 #3</span>'
+        ? '<span style="display:inline-block;background:#fed7aa;color:#9a3412;padding:2px 6px;border-radius:999px;font-weight:900;font-size:9.5px;">🥉 3</span>'
         : r._rankGlobal
-        ? `<b>#${r._rankGlobal}</b>`
+        ? `<b style="font-size:10.5px;">#${r._rankGlobal}</b>`
         : '—';
 
-      const subtesCellsHtml = r._detailSubtes.map((d) => {
-        if (!d) return '<td style="text-align:center;color:#94a3b8;">—</td>';
+      const subtesCellsHtml = r._detailSubtes.map((d, idx) => {
+        const tint = idx % 2 === 0 ? '#f8faff' : '#f0fdfa';
+        if (!d) {
+          return detailPenuhSubtes
+            ? `<td colspan="5" style="text-align:center;color:#94a3b8;background:${tint};">—</td>`
+            : `<td colspan="2" style="text-align:center;color:#94a3b8;background:${tint};">—</td>`;
+        }
         const warnaNilai = isTka
           ? (d.nilaiUtama >= 80 ? '#15803d' : d.nilaiUtama >= 60 ? '#1d4ed8' : '#b91c1c')
           : (d.nilaiUtama >= 600 ? '#15803d' : d.nilaiUtama >= 500 ? '#1d4ed8' : '#b91c1c');
-        return `<td style="text-align:center;">
-          <div style="font-size:13px;font-weight:900;color:${warnaNilai};line-height:1.15;">${d.nilaiUtama}</div>
-          <div style="font-size:9px;color:#475569;margin-top:2px;">${d.benar}/${d.total} B · ${d.salah}S · ${d.kosong}K</div>
-          ${d.rankSub ? `<div style="display:inline-block;margin-top:2px;padding:1px 5px;border-radius:4px;background:#eef2ff;color:#3730a3;font-size:8.5px;font-weight:800;">Rank #${d.rankSub}</div>` : ''}
-        </td>`;
+        if (detailPenuhSubtes) {
+          return `
+            <td style="text-align:center;color:#15803d;font-weight:700;background:${tint};">${d.benar}</td>
+            <td style="text-align:center;color:#dc2626;font-weight:700;background:${tint};">${d.salah}</td>
+            <td style="text-align:center;color:#64748b;background:${tint};">${d.kosong}</td>
+            <td style="text-align:center;font-size:11.5px;font-weight:900;color:${warnaNilai};background:${tint};">${d.nilaiUtama}</td>
+            <td style="text-align:center;font-weight:800;color:#3730a3;background:${tint};">${d.rankSub ? `#${d.rankSub}` : '—'}</td>
+          `;
+        }
+        return `
+          <td style="text-align:center;font-weight:900;color:${warnaNilai};background:${tint};">${d.nilaiUtama}</td>
+          <td style="text-align:center;font-size:8.5px;color:#334155;background:${tint};">${d.benar}/${d.total}${d.rankSub ? ` · <b style="color:#3730a3;">#${d.rankSub}</b>` : ''}</td>
+        `;
       }).join('');
 
       const statusLabel = r.statusUjian === 'selesai'
-        ? '<span style="background:#dcfce7;color:#15803d;padding:2px 6px;border-radius:999px;font-size:9px;font-weight:800;">Selesai</span>'
+        ? '<span style="background:#dcfce7;color:#15803d;padding:1px 6px;border-radius:999px;font-size:8.5px;font-weight:800;">Selesai</span>'
         : r.statusUjian === 'mengerjakan'
-        ? '<span style="background:#fef3c7;color:#b45309;padding:2px 6px;border-radius:999px;font-size:9px;font-weight:800;">Mengerjakan</span>'
-        : `<span style="background:#f1f5f9;color:#64748b;padding:2px 6px;border-radius:999px;font-size:9px;font-weight:700;">${esc(r.statusUjian || 'Menunggu')}</span>`;
+        ? '<span style="background:#fef3c7;color:#b45309;padding:1px 6px;border-radius:999px;font-size:8.5px;font-weight:800;">Berjalan</span>'
+        : `<span style="background:#f1f5f9;color:#64748b;padding:1px 6px;border-radius:999px;font-size:8.5px;font-weight:700;">${esc(r.statusUjian || 'Menunggu')}</span>`;
 
       return `<tr style="${r._rankGlobal && r._rankGlobal <= 3 ? 'background:#f0fdfa;' : ''}">
-        <td style="text-align:center;vertical-align:middle;">${rankBadge}</td>
+        <td style="text-align:center;">${rankBadge}</td>
         <td>
-          <div style="font-weight:800;font-size:11px;color:#0f172a;">${esc(r.nama || '-')}</div>
-          <div style="font-size:9px;color:#64748b;">${r.studentId ? `${esc(r.studentId)} · ` : ''}${esc(r.asalSekolah || '-')}</div>
+          <div style="font-weight:800;font-size:10px;color:#0f172a;line-height:1.25;">${esc(r.nama || '-')}</div>
+          <div style="font-size:8.5px;color:#64748b;">${r.studentId ? `${esc(r.studentId)} · ` : ''}${esc(r.asalSekolah || '-')}</div>
         </td>
-        ${multiEvent ? `<td style="font-size:9.5px;color:#334155;">${esc(r._eventJudul || '-')}</td>` : ''}
+        ${multiEvent ? `<td style="text-align:center;font-size:9px;font-weight:700;color:#334155;white-space:nowrap;">${esc(ringkasKelas(r._eventJudul))}</td>` : ''}
         ${subtesCellsHtml}
-        <td style="text-align:center;vertical-align:middle;">
-          <div style="font-size:14px;font-weight:900;color:#0f766e;">${r._nilaiAkhir ?? '—'}</div>
-          ${r._predikat ? `<div style="display:inline-block;margin-top:2px;padding:1px 6px;border-radius:999px;background:${r._predikat.bg};color:${r._predikat.color};font-size:8.5px;font-weight:800;">${r._predikat.huruf} · ${esc(r._predikat.label)}</div>` : ''}
+        <td style="text-align:center;background:#ecfdf5;">
+          <span style="font-size:12.5px;font-weight:900;color:#0f766e;">${r._nilaiAkhir ?? '—'}</span>
+          ${r._predikat ? `<span style="margin-left:3px;padding:1px 4px;border-radius:4px;background:${r._predikat.bg};color:${r._predikat.color};font-size:8.5px;font-weight:800;">${r._predikat.huruf}</span>` : ''}
         </td>
-        <td style="text-align:center;vertical-align:middle;font-size:10px;white-space:nowrap;">
-          <b style="color:#15803d;">${r.totalBenar ?? 0}B</b> / <b style="color:#dc2626;">${r.totalSalah ?? 0}S</b> / <span style="color:#64748b;">${r.totalKosong ?? 0}K</span>
+        <td style="text-align:center;font-size:9px;white-space:nowrap;">
+          <b style="color:#15803d;">${r.totalBenar ?? 0}B</b>·<b style="color:#dc2626;">${r.totalSalah ?? 0}S</b>·<span style="color:#64748b;">${r.totalKosong ?? 0}K</span>
         </td>
-        <td style="text-align:center;vertical-align:middle;">${statusLabel}</td>
+        <td style="text-align:center;">${statusLabel}</td>
       </tr>`;
     }).join('');
 
-    const totalCols = 5 + (multiEvent ? 1 : 0) + analitik.subtesCols.length;
-    const html = `<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"/><title>Laporan Ranking Detail — ${esc(modalRanking.judul)}</title>
+    const leadSpan = 2 + (multiEvent ? 1 : 0);
+    const buildSummaryRow = (label, field, color, bg) => {
+      const subCells = analitik.statsSubtes.map((st) => {
+        const val = st.pesertaTerhitung ? st[field] : '—';
+        if (detailPenuhSubtes) {
+          return `<td colspan="3" style="background:${bg};"></td><td style="text-align:center;font-weight:900;color:${color};background:${bg};">${val}</td><td style="background:${bg};"></td>`;
+        }
+        return `<td style="text-align:center;font-weight:900;color:${color};background:${bg};">${val}</td><td style="background:${bg};"></td>`;
+      }).join('');
+      const totalVal = analitik.jmlSelesai
+        ? (field === 'rata' ? analitik.rataTotal : field === 'tertinggi' ? analitik.tertinggiTotal : analitik.terendahTotal)
+        : '—';
+      return `<tr>
+        <td colspan="${leadSpan}" style="text-align:right;font-weight:800;color:#0f172a;background:${bg};padding-right:8px;">${label}</td>
+        ${subCells}
+        <td style="text-align:center;font-weight:900;font-size:11px;color:${color};background:${bg};">${totalVal}</td>
+        <td colspan="2" style="background:${bg};"></td>
+      </tr>`;
+    };
+
+    const totalCols = leadSpan + analitik.subtesCols.length * subColSpan + 3;
+    const html = `<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"/><title>Laporan Tabel Ranking Lengkap — ${esc(modalRanking.judul)}</title>
       <style>
-        @page { size: A4 ${isLandscape ? 'landscape' : 'portrait'}; margin: 10mm; }
+        @page { size: A4 landscape; margin: 9mm; }
         * { box-sizing: border-box; }
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; font-size: 10.5px; margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-        .kop { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2.5px solid #0f172a; padding-bottom: 8px; margin-bottom: 10px; }
-        .kop h1 { margin: 0; font-size: 15.5px; color: #0f172a; }
-        .kop .brand { font-size: 10px; font-weight: 800; color: #0f766e; letter-spacing: 0.6px; text-transform: uppercase; margin-bottom: 2px; }
-        .kop .meta { text-align: right; font-size: 9.5px; color: #475569; line-height: 1.4; }
-        .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
-        .kpi { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 7px; padding: 7px 10px; }
-        .kpi .lbl { font-size: 8.5px; font-weight: 700; color: #64748b; text-transform: uppercase; }
-        .kpi .val { font-size: 15px; font-weight: 900; color: #0f172a; margin-top: 1px; }
-        .sec-title { font-size: 10.5px; font-weight: 800; color: #0f172a; text-transform: uppercase; letter-spacing: 0.4px; margin: 10px 0 5px; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; font-size: 9.5px; margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .kop { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2.5px solid #0f172a; padding-bottom: 6px; margin-bottom: 8px; }
+        .kop h1 { margin: 0; font-size: 14.5px; color: #0f172a; }
+        .kop .brand { font-size: 9px; font-weight: 800; color: #0f766e; letter-spacing: 0.6px; text-transform: uppercase; margin-bottom: 2px; }
+        .kop .meta { text-align: right; font-size: 9px; color: #475569; line-height: 1.35; }
+        .kpi-strip { display: flex; gap: 14px; flex-wrap: wrap; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 10px; margin-bottom: 8px; font-size: 9.5px; }
+        .kpi-strip b { color: #0f172a; }
         table { width: 100%; border-collapse: collapse; }
-        th { background: #0f172a; color: #ffffff; padding: 6px 6px; text-align: left; font-size: 9.5px; border: 1px solid #0f172a; }
-        td { border: 1px solid #cbd5e1; padding: 5px 6px; vertical-align: top; }
-        tbody tr:nth-child(even) { background: #f8fafc; }
-        .sub-table { margin-bottom: 10px; }
-        .sub-table th { background: #1e293b; padding: 4px 7px; font-size: 9px; }
-        .sub-table td { padding: 4px 7px; font-size: 9.5px; }
-        .footer { margin-top: 10px; font-size: 9px; color: #64748b; display: flex; justify-content: space-between; }
+        th { background: #0f172a; color: #ffffff; padding: 5px 4px; text-align: left; font-size: 9px; border: 1px solid #0f172a; vertical-align: middle; }
+        td { border: 1px solid #cbd5e1; padding: 4.5px 4px; vertical-align: middle; }
+        tbody tr:nth-child(even) { background: #fafafa; }
+        tfoot td { border-top: 1.5px solid #0f172a; padding: 5px 4px; font-size: 9.5px; }
+        .footer { margin-top: 8px; font-size: 8.5px; color: #64748b; display: flex; justify-content: space-between; }
       </style></head><body>
       <div class="kop">
         <div>
-          <div class="brand">BIMBEL GEMILANG · LAPORAN HASIL &amp; PERINGKAT RESMI TRYOUT</div>
+          <div class="brand">BIMBEL GEMILANG · LAPORAN PERINGKAT &amp; NILAI DETAIL PER SUBTES</div>
           <h1>🏆 ${esc(modalRanking.judul)}</h1>
         </div>
         <div class="meta">
           Dicetak: <b>${esc(new Date().toLocaleString('id-ID'))}</b><br/>
-          Skala Penilaian: <b>${isTka ? 'TKA Skala 0–100 per Subtes' : 'UTBK-SNBT IRT (200–800)'}</b>
+          Skala: <b>${isTka ? 'TKA Skala 0–100 per Subtes (B=Benar, S=Salah, K=Kosong)' : 'UTBK-SNBT IRT (200–800)'}</b>
         </div>
       </div>
 
-      <div class="kpi-row">
-        <div class="kpi"><div class="lbl">Total Peserta Masuk</div><div class="val">${rankingPeserta.length} Siswa</div></div>
-        <div class="kpi"><div class="lbl">Sudah Mengumpulkan</div><div class="val" style="color:#15803d;">${analitik.jmlSelesai} Siswa</div></div>
-        <div class="kpi"><div class="lbl">Rata-rata ${isTka ? 'Nilai Total' : 'Skor IRT'}</div><div class="val" style="color:#0f766e;">${analitik.jmlSelesai ? analitik.rataTotal : '—'}</div></div>
-        <div class="kpi"><div class="lbl">Tertinggi / Terendah</div><div class="val" style="color:#1d4ed8;">${analitik.jmlSelesai ? `${analitik.tertinggiTotal} / ${analitik.terendahTotal}` : '—'}</div></div>
+      <div class="kpi-strip">
+        <span>Total Masuk: <b>${rankingPeserta.length} Siswa</b></span>
+        <span>·</span>
+        <span>Selesai: <b style="color:#15803d;">${analitik.jmlSelesai} Siswa</b></span>
+        <span>·</span>
+        <span>Rata-rata Nilai Akhir: <b style="color:#0f766e;">${analitik.jmlSelesai ? analitik.rataTotal : '—'}</b></span>
+        <span>·</span>
+        <span>Tertinggi: <b style="color:#15803d;">${analitik.jmlSelesai ? analitik.tertinggiTotal : '—'}</b></span>
+        <span>·</span>
+        <span>Terendah: <b style="color:#b91c1c;">${analitik.jmlSelesai ? analitik.terendahTotal : '—'}</b></span>
       </div>
 
-      ${analitik.statsSubtes.length > 0 ? `
-        <div class="sec-title">📊 Ringkasan Statistik Nilai per Subtes</div>
-        <table class="sub-table">
-          <thead>
-            <tr>
-              <th style="width:32px;text-align:center;">No</th>
-              <th>Nama Subtes / Mata Uji</th>
-              <th style="width:95px;text-align:center;">Rata-rata</th>
-              <th style="width:95px;text-align:center;">Tertinggi</th>
-              <th style="width:95px;text-align:center;">Terendah</th>
-            </tr>
-          </thead>
-          <tbody>${statsSubtesRows}</tbody>
-        </table>
-      ` : ''}
-
-      <div class="sec-title">🏅 Peringkat Siswa &amp; Rincian Nilai per Subtes</div>
       <table>
         <thead>
           <tr>
-            <th style="width:52px;text-align:center;">Rank</th>
-            <th style="min-width:140px;">Nama Siswa</th>
-            ${multiEvent ? '<th style="min-width:105px;">Kelas / Sesi</th>' : ''}
-            ${subtesHeadersHtml}
-            <th style="width:86px;text-align:center;">${isTka ? 'Nilai Akhir' : 'Skor IRT'}</th>
-            <th style="width:82px;text-align:center;">Total B/S/K</th>
-            <th style="width:68px;text-align:center;">Status</th>
+            <th rowspan="2" style="width:44px;text-align:center;">Rank</th>
+            <th rowspan="2" style="min-width:140px;">Nama Siswa</th>
+            ${multiEvent ? '<th rowspan="2" style="width:62px;text-align:center;">Kelas</th>' : ''}
+            ${subtesTopHeadersHtml}
+            <th rowspan="2" style="width:66px;text-align:center;background:#065f46;">${isTka ? 'Nilai Akhir' : 'Skor IRT'}</th>
+            <th rowspan="2" style="width:72px;text-align:center;">Total B/S/K</th>
+            <th rowspan="2" style="width:52px;text-align:center;">Status</th>
+          </tr>
+          <tr>
+            ${subtesSubHeadersHtml}
           </tr>
         </thead>
         <tbody>
           ${rowsHtml || `<tr><td colspan="${totalCols}" style="text-align:center;padding:20px;color:#64748b;">Belum ada peserta yang mengumpulkan.</td></tr>`}
         </tbody>
+        ${analitik.jmlSelesai > 0 ? `
+          <tfoot>
+            ${buildSummaryRow('RATA-RATA ANGKATAN', 'rata', '#0f766e', '#f0fdfa')}
+            ${buildSummaryRow('NILAI TERTINGGI', 'tertinggi', '#15803d', '#f0fdf4')}
+            ${buildSummaryRow('NILAI TERENDAH', 'terendah', '#b91c1c', '#fef2f2')}
+          </tfoot>
+        ` : ''}
       </table>
       <div class="footer">
-        <span>Dokumen resmi hasil evaluasi TryOut Bimbel Gemilang. Peringkat diurutkan otomatis berdasarkan nilai akhir &amp; jumlah benar tertinggi.</span>
-        <span>Halaman Rekap Peringkat</span>
+        <span>Keterangan: Rank Subtes (#1, #2, …) menunjukkan peringkat siswa pada masing-masing mata uji. Peringkat utama diurutkan dari Nilai Akhir &amp; Jumlah Benar tertinggi.</span>
+        <span>Bimbel Gemilang</span>
       </div>
       </body></html>`;
-    cetakLewatIframe(html, `Ranking_Detail_${modalRanking.judul}`);
+    cetakLewatIframe(html, `Tabel_Ranking_Subtes_${modalRanking.judul}`);
   };
 
   // Cetak PDF Kartu Hasil / Laporan Detail Per Siswa (bisa 1 siswa tertentu atau semua siswa selesai — 2 kartu/halaman A4)
@@ -2309,17 +2348,17 @@ export default function KelolaEventTryOutPage() {
                     type="button"
                     onClick={cetakPdfRanking}
                     disabled={rankingPeserta.length === 0}
-                    style={{ padding: '7px 12px', borderRadius: 9, border: 'none', background: '#f59e0b', color: '#0f172a', fontSize: 11.5, fontWeight: 800, cursor: rankingPeserta.length ? 'pointer' : 'not-allowed', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                    style={{ padding: '7px 12px', borderRadius: 9, border: 'none', background: '#f59e0b', color: '#0f172a', fontSize: 11.5, fontWeight: 900, cursor: rankingPeserta.length ? 'pointer' : 'not-allowed', display: 'inline-flex', alignItems: 'center', gap: 5 }}
                   >
-                    <Printer size={13} /> PDF Ranking &amp; Subtes
+                    <Printer size={13} /> PDF Tabel Ranking Lengkap
                   </button>
                   <button
                     type="button"
                     onClick={() => cetakPdfPerSiswa(null)}
                     disabled={jmlSelesai === 0}
-                    style={{ padding: '7px 12px', borderRadius: 9, border: 'none', background: '#38bdf8', color: '#0f172a', fontSize: 11.5, fontWeight: 800, cursor: jmlSelesai ? 'pointer' : 'not-allowed', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                    style={{ padding: '7px 11px', borderRadius: 9, border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.14)', color: 'white', fontSize: 11, fontWeight: 700, cursor: jmlSelesai ? 'pointer' : 'not-allowed', display: 'inline-flex', alignItems: 'center', gap: 5 }}
                   >
-                    <FileText size={13} /> PDF Kartu Per Siswa
+                    <FileText size={12} /> Kartu Individu
                   </button>
                   <button
                     type="button"
