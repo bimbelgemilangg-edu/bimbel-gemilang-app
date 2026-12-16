@@ -9,7 +9,7 @@ import { Link } from 'react-router-dom';
 import {
   Key, Copy, Check, Edit3, Lock, Unlock,
   Layers, Search, BookOpen, PlusCircle, Eye, Printer, FileCheck2,
-  AlertTriangle, CheckCircle2, X, Calendar, RotateCcw
+  AlertTriangle, CheckCircle2, X, Calendar, RotateCcw, Trophy, Download, RefreshCw
 } from 'lucide-react';
 import 'katex/dist/katex.min.css';
 import katexCssInline from 'katex/dist/katex.min.css?inline';
@@ -39,6 +39,7 @@ import {
 import { barisBenarSalah } from '../../../utils/naskahSoal';
 import { db } from '../../../firebase';
 import { collection, doc, getDoc, getDocs, setDoc } from 'firebase/firestore';
+import { ambilSemuaLeadsTobk } from '../../../services/tobkPublikService';
 
 const NAMA_BULAN_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
@@ -280,6 +281,12 @@ export default function KelolaEventTryOutPage() {
   const [tampilKunciAudit, setTampilKunciAudit] = useState(true);
   const [kolomCetak, setKolomCetak] = useState(2);
   const [kertasCetak, setKertasCetak] = useState('A4');
+
+  // Modal Hasil & Ranking Peserta (Single Event atau Gabungan Kelas A + B)
+  const [modalRanking, setModalRanking] = useState(null); // { judul, events: [...] }
+  const [rankingLoading, setRankingLoading] = useState(false);
+  const [rankingPeserta, setRankingPeserta] = useState([]);
+  const [cariRanking, setCariRanking] = useState('');
 
   // Status feedback salin pengumuman
   const [tersalinEventId, setTersalinEventId] = useState(null);
@@ -583,6 +590,154 @@ export default function KelolaEventTryOutPage() {
     tampilkanNotif(`✅ Konfigurasi paket soal untuk "${ev.judul}" berhasil diperbarui!`);
   };
 
+  const bukaModalRanking = async (judul, listEventsTarget = []) => {
+    const targetEvents = Array.isArray(listEventsTarget) ? listEventsTarget.filter(Boolean) : [];
+    if (!targetEvents.length) return;
+    setModalRanking({ judul, events: targetEvents });
+    setCariRanking('');
+    setRankingLoading(true);
+    try {
+      const semuaHasil = await Promise.all(
+        targetEvents.map(async (ev) => {
+          const rows = await ambilSemuaLeadsTobk(ev.id);
+          return rows.map((r) => ({
+            ...r,
+            _eventJudul: ev.judul || r.eventJudul || ev.id,
+            _eventToken: ev.token || '-',
+            _eventJenjang: ev.jenjang || (String(ev.formatUjian || '').includes('SMP') ? 'SMP' : String(ev.formatUjian || '').includes('SD') ? 'SD' : 'SMA'),
+            _isTka: String(ev.formatUjian || ev.kategori || '').toUpperCase().includes('TKA'),
+          }));
+        })
+      );
+      const gabungan = semuaHasil.flat();
+      // Deduplikasi berdasarkan pesertaId / (studentId + eventId)
+      const unikMap = new Map();
+      for (const r of gabungan) {
+        const k = r.pesertaId || r.id || `${r.studentId || r.nama}_${r.eventId}`;
+        if (!unikMap.has(k)) unikMap.set(k, r);
+      }
+      const listUnik = Array.from(unikMap.values()).map((r) => {
+        const totalSoal = Number(r.totalSoal) || (Number(r.totalBenar || 0) + Number(r.totalSalah || 0) + Number(r.totalKosong || 0)) || 60;
+        const persen = r.skorPersen != null
+          ? Number(r.skorPersen)
+          : Math.round(((Number(r.totalBenar) || 0) / Math.max(1, totalSoal)) * 100);
+        return { ...r, _totalSoal: totalSoal, _nilai100: r.statusUjian === 'diskualifikasi' ? 0 : persen };
+      });
+      // Urutkan: selesai dulu (tertinggi -> terendah), lalu mengerjakan, lalu menunggu, lalu diskualifikasi
+      const bobotStatus = (st) => (st === 'selesai' ? 0 : st === 'mengerjakan' ? 1 : st === 'diskualifikasi' ? 3 : 2);
+      listUnik.sort((a, b) => {
+        const sb = bobotStatus(a.statusUjian) - bobotStatus(b.statusUjian);
+        if (sb !== 0) return sb;
+        if (a._isTka && b._isTka) {
+          if (b._nilai100 !== a._nilai100) return b._nilai100 - a._nilai100;
+          if ((Number(b.totalBenar) || 0) !== (Number(a.totalBenar) || 0)) return (Number(b.totalBenar) || 0) - (Number(a.totalBenar) || 0);
+        }
+        return (Number(b.skor) || 0) - (Number(a.skor) || 0);
+      });
+      setRankingPeserta(listUnik);
+    } catch (err) {
+      console.error('Gagal muat hasil ranking:', err);
+      tampilkanNotif('⚠️ Sebagian data ranking gagal dimuat dari server.', 'err');
+    } finally {
+      setRankingLoading(false);
+    }
+  };
+
+  const downloadCsvRanking = () => {
+    if (!modalRanking || !rankingPeserta.length) return;
+    const isTka = modalRanking.events.every((e) => String(e.formatUjian || e.kategori || '').toUpperCase().includes('TKA'));
+    const headers = [
+      'Peringkat',
+      'Nama Siswa',
+      'ID Siswa',
+      'Kelas / Event TryOut',
+      'Asal Sekolah',
+      isTka ? 'Nilai Skala 100' : 'Skor UTBK (IRT)',
+      isTka ? 'Skor Skala 200-800' : 'Akurasi (%)',
+      'Benar',
+      'Salah',
+      'Kosong',
+      'Rincian Subtes',
+      'Status Ujian',
+      'Waktu Selesai',
+    ];
+    let rankCounter = 0;
+    const rows = rankingPeserta.map((r) => {
+      const rank = r.statusUjian === 'selesai' ? ++rankCounter : '-';
+      const subtesTxt = Array.isArray(r.skorSubtes) && r.skorSubtes.length > 0
+        ? r.skorSubtes.map((s) => `${s.nama}: ${s.benar ?? 0}/${s.total ?? 0} (${s.total ? Math.round(((s.benar || 0) / s.total) * 100) : 0})`).join(' | ')
+        : '-';
+      return [
+        rank,
+        `"${String(r.nama || '-').replace(/"/g, '""')}"`,
+        `"${String(r.studentId || '-').replace(/"/g, '""')}"`,
+        `"${String(r._eventJudul || '-').replace(/"/g, '""')}"`,
+        `"${String(r.asalSekolah || '-').replace(/"/g, '""')}"`,
+        isTka ? r._nilai100 : (r.skor ?? '-'),
+        isTka ? (r.skor ?? '-') : `${r._nilai100}%`,
+        r.totalBenar ?? 0,
+        r.totalSalah ?? 0,
+        r.totalKosong ?? 0,
+        `"${subtesTxt.replace(/"/g, '""')}"`,
+        r.statusUjian || 'menunggu',
+        r.waktuSelesai ? `"${new Date(r.waktuSelesai).toLocaleString('id-ID')}"` : '-',
+      ].join(',');
+    });
+    const csv = '\uFEFF' + [headers.join(','), ...rows].join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const safeName = String(modalRanking.judul || 'Ranking_Tryout').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    a.href = url;
+    a.download = `Ranking_${safeName}_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    tampilkanNotif('✅ File Excel/CSV Ranking berhasil diunduh!');
+  };
+
+  const cetakPdfRanking = () => {
+    if (!modalRanking) return;
+    const isTka = modalRanking.events.every((e) => String(e.formatUjian || e.kategori || '').toUpperCase().includes('TKA'));
+    const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    let rankNo = 0;
+    const rowsHtml = rankingPeserta.map((r) => {
+      const rank = r.statusUjian === 'selesai' ? ++rankNo : '—';
+      const subtesHtml = Array.isArray(r.skorSubtes) && r.skorSubtes.length > 0
+        ? r.skorSubtes.map((s) => `${esc(s.nama)}: <b>${s.benar ?? 0}/${s.total ?? 0}</b>`).join('<br/>')
+        : '—';
+      return `<tr>
+        <td style="text-align:center;font-weight:800;">${rank}</td>
+        <td><b>${esc(r.nama || '-')}</b><br/><span style="font-size:10px;color:#64748b;">${esc(r.asalSekolah || '-')}</span></td>
+        <td style="font-size:10.5px;">${esc(r._eventJudul || '-')}</td>
+        <td style="font-size:10.5px;">${subtesHtml}</td>
+        <td style="text-align:center;font-weight:900;font-size:13px;color:#0f766e;">${isTka ? r._nilai100 : (r.skor ?? '—')}</td>
+        <td style="text-align:center;">${r.totalBenar ?? 0}B / ${r.totalSalah ?? 0}S / ${r.totalKosong ?? 0}K</td>
+        <td style="text-align:center;font-size:10.5px;">${esc(r.statusUjian || 'menunggu')}</td>
+      </tr>`;
+    }).join('');
+    const html = `<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"/><title>Ranking ${esc(modalRanking.judul)}</title>
+      <style>
+        @page { size: A4 portrait; margin: 12mm; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; font-size: 11.5px; margin: 0; }
+        h1 { margin: 0; font-size: 16px; }
+        .sub { color: #475569; font-size: 11px; margin: 4px 0 12px; }
+        table { width: 100%; border-collapse: collapse; }
+        th { background: #0f172a; color: #fff; padding: 7px 8px; text-align: left; font-size: 10.5px; }
+        td { border-bottom: 1px solid #e2e8f0; padding: 6px 8px; vertical-align: top; }
+        tr:nth-child(even) td { background: #f8fafc; }
+      </style></head><body>
+      <h1>🏆 Papan Peringkat Resmi — ${esc(modalRanking.judul)}</h1>
+      <div class="sub">Bimbel Gemilang · Dicetak ${esc(new Date().toLocaleString('id-ID'))} · Total Peserta: ${rankingPeserta.length}</div>
+      <table>
+        <thead><tr><th style="width:44px;text-align:center;">Rank</th><th>Nama Peserta</th><th>Kelas / Sesi</th><th>Rincian Subtes</th><th style="width:74px;text-align:center;">${isTka ? 'Nilai (100)' : 'Skor'}</th><th style="width:92px;text-align:center;">B/S/K</th><th style="width:70px;text-align:center;">Status</th></tr></thead>
+        <tbody>${rowsHtml || '<tr><td colspan="7" style="text-align:center;padding:20px;color:#64748b;">Belum ada peserta yang mengumpulkan.</td></tr>'}</tbody>
+      </table>
+      </body></html>`;
+    cetakLewatIframe(html);
+  };
+
   const gayaBadgeJenjang = (jenjang) => {
     if (jenjang === 'SMP') return { bg: '#ecfdf5', color: '#047857', border: '#a7f3d0' };
     if (jenjang === 'SD') return { bg: '#fffbeb', color: '#b45309', border: '#fde68a' };
@@ -616,6 +771,22 @@ export default function KelolaEventTryOutPage() {
             </div>
 
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => bukaModalRanking(
+                  `Ranking Gabungan — ${jenjangFilter === 'semua' ? 'Semua Jenjang' : 'TKA/UTBK ' + jenjangFilter} (${bulanTerpilih.label})`,
+                  daftarEventAktif
+                )}
+                disabled={daftarEventAktif.length === 0}
+                style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 6,
+                  padding: '8px 14px', borderRadius: 10, background: '#d97706', border: 'none',
+                  color: 'white', fontSize: 12, fontWeight: 800, cursor: daftarEventAktif.length ? 'pointer' : 'not-allowed',
+                }}
+              >
+                <Trophy size={15} />
+                <span>Ranking Gabungan ({daftarEventAktif.length} Event)</span>
+              </button>
               <Link
                 to="/admin/bank-soal/terbitkan-tryout"
                 style={{
@@ -862,6 +1033,19 @@ export default function KelolaEventTryOutPage() {
                           >
                             <FileCheck2 size={14} />
                             <span>Cetak Kunci &amp; Pembahasan</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => bukaModalRanking(ev.judul, [ev])}
+                            style={{
+                              padding: '7px 12px', borderRadius: 9, border: 'none',
+                              background: '#4f46e5', color: 'white', fontSize: 11.5, fontWeight: 800,
+                              cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
+                            }}
+                          >
+                            <Trophy size={14} />
+                            <span>Hasil &amp; Ranking</span>
                           </button>
                         </div>
                       </div>
@@ -1604,6 +1788,180 @@ export default function KelolaEventTryOutPage() {
           </div>
         </div>
       )}
+
+      {/* ==================================================================== */}
+      {/* MODAL HASIL & RANKING PESERTA TRYOUT (PER KELAS ATAU GABUNGAN A+B)   */}
+      {/* ==================================================================== */}
+      {modalRanking && (() => {
+        const isTka = modalRanking.events.every((e) => String(e.formatUjian || e.kategori || '').toUpperCase().includes('TKA'));
+        const q = cariRanking.trim().toLowerCase();
+        const filtered = rankingPeserta.filter((r) => !q || `${r.nama || ''} ${r.asalSekolah || ''} ${r._eventJudul || ''} ${r.studentId || ''}`.toLowerCase().includes(q));
+        const jmlSelesai = rankingPeserta.filter((r) => r.statusUjian === 'selesai').length;
+        const jmlMengerjakan = rankingPeserta.filter((r) => r.statusUjian === 'mengerjakan').length;
+        let rankCounter = 0;
+
+        return (
+          <div
+            onClick={() => setModalRanking(null)}
+            style={{
+              position: 'fixed', inset: 0, zIndex: 4200, background: 'rgba(15, 23, 42, 0.65)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14,
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                background: 'white', borderRadius: 16, width: '100%', maxWidth: 980,
+                maxHeight: '90vh', display: 'flex', flexDirection: 'column', overflow: 'hidden',
+                boxShadow: '0 25px 60px rgba(0,0,0,0.3)',
+              }}
+            >
+              <div style={{
+                padding: '16px 20px', background: 'linear-gradient(135deg, #1e1b4b, #0f766e)',
+                color: 'white', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap',
+              }}>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#fde68a', textTransform: 'uppercase' }}>
+                    🏆 HASIL &amp; PERINGKAT TRYOUT AKBAR
+                  </div>
+                  <h3 style={{ margin: '3px 0 0', fontSize: 16.5, fontWeight: 900 }}>{modalRanking.judul}</h3>
+                  <div style={{ fontSize: 11.5, color: '#e2e8f0', marginTop: 2 }}>
+                    Total Masuk: <b>{rankingPeserta.length}</b> · Selesai: <b>{jmlSelesai}</b> · Sedang Mengerjakan: <b>{jmlMengerjakan}</b>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    onClick={() => bukaModalRanking(modalRanking.judul, modalRanking.events)}
+                    disabled={rankingLoading}
+                    style={{ padding: '7px 12px', borderRadius: 9, border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.14)', color: 'white', fontSize: 11.5, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  >
+                    <RefreshCw size={13} /> Segarkan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={downloadCsvRanking}
+                    disabled={rankingPeserta.length === 0}
+                    style={{ padding: '7px 12px', borderRadius: 9, border: 'none', background: '#10b981', color: 'white', fontSize: 11.5, fontWeight: 800, cursor: rankingPeserta.length ? 'pointer' : 'not-allowed', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  >
+                    <Download size={13} /> Download Excel/CSV
+                  </button>
+                  <button
+                    type="button"
+                    onClick={cetakPdfRanking}
+                    disabled={rankingPeserta.length === 0}
+                    style={{ padding: '7px 12px', borderRadius: 9, border: 'none', background: '#f59e0b', color: '#0f172a', fontSize: 11.5, fontWeight: 800, cursor: rankingPeserta.length ? 'pointer' : 'not-allowed', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  >
+                    <Printer size={13} /> Cetak PDF Ranking
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModalRanking(null)}
+                    style={{ padding: 6, borderRadius: 8, border: 'none', background: 'rgba(255,255,255,0.18)', color: 'white', cursor: 'pointer', display: 'flex' }}
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ padding: '12px 18px', borderBottom: '1px solid #e2e8f0', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', background: '#f8fafc' }}>
+                <div style={{ position: 'relative', flex: 1, minWidth: 220 }}>
+                  <Search size={14} color="#64748b" style={{ position: 'absolute', left: 10, top: 9 }} />
+                  <input
+                    type="text"
+                    value={cariRanking}
+                    onChange={(e) => setCariRanking(e.target.value)}
+                    placeholder="Cari nama siswa, sekolah, atau kelas A/B..."
+                    style={{ width: '100%', boxSizing: 'border-box', padding: '7px 10px 7px 32px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12.5, outline: 'none' }}
+                  />
+                </div>
+                <span style={{ fontSize: 11.5, color: '#64748b' }}>
+                  Urutan otomatis berdasarkan {isTka ? 'Nilai Skala 100 & Jumlah Benar tertinggi' : 'Skor UTBK (IRT) tertinggi'}.
+                </span>
+              </div>
+
+              <div style={{ flex: 1, overflowY: 'auto', padding: 14 }}>
+                {rankingLoading ? (
+                  <div style={{ textAlign: 'center', padding: 48, color: '#64748b', fontSize: 13 }}>
+                    Memuat data peserta &amp; menghitung peringkat...
+                  </div>
+                ) : filtered.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: 48, color: '#94a3b8', fontSize: 13 }}>
+                    Belum ada peserta yang masuk atau mengumpulkan ujian untuk sesi ini. Klik <b>Segarkan</b> saat siswa mulai masuk/selesai.
+                  </div>
+                ) : (
+                  <div style={{ overflowX: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                      <thead>
+                        <tr style={{ background: '#f1f5f9', borderBottom: '2px solid #cbd5e1', color: '#334155', textAlign: 'left' }}>
+                          <th style={{ padding: '8px 10px', textAlign: 'center', width: 52 }}>Rank</th>
+                          <th style={{ padding: '8px 10px' }}>Nama Peserta</th>
+                          {modalRanking.events.length > 1 && <th style={{ padding: '8px 10px' }}>Kelas / Sesi</th>}
+                          <th style={{ padding: '8px 10px' }}>Rincian Subtes</th>
+                          <th style={{ padding: '8px 10px', textAlign: 'center' }}>{isTka ? 'Nilai (100)' : 'Skor IRT'}</th>
+                          <th style={{ padding: '8px 10px', textAlign: 'center' }}>B / S / K</th>
+                          <th style={{ padding: '8px 10px', textAlign: 'center' }}>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filtered.map((r, idx) => {
+                          const rank = r.statusUjian === 'selesai' ? ++rankCounter : null;
+                          const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : (rank ? `#${rank}` : '—');
+                          const badgeSt = r.statusUjian === 'selesai'
+                            ? { bg: '#dcfce7', color: '#15803d', label: 'Selesai' }
+                            : r.statusUjian === 'mengerjakan'
+                            ? { bg: '#fef3c7', color: '#b45309', label: 'Mengerjakan' }
+                            : r.statusUjian === 'diskualifikasi'
+                            ? { bg: '#fee2e2', color: '#b91c1c', label: 'Diskualifikasi' }
+                            : { bg: '#f1f5f9', color: '#64748b', label: r.statusUjian || 'Menunggu' };
+                          return (
+                            <tr key={r.pesertaId || r.id || idx} style={{ borderBottom: '1px solid #e2e8f0', background: rank && rank <= 3 ? '#f0fdfa' : '#ffffff' }}>
+                              <td style={{ padding: '9px 10px', textAlign: 'center', fontWeight: 900, fontSize: rank && rank <= 3 ? 16 : 12.5 }}>{medal}</td>
+                              <td style={{ padding: '9px 10px' }}>
+                                <div style={{ fontWeight: 800, color: '#0f172a' }}>{r.nama || 'Peserta'}</div>
+                                <div style={{ fontSize: 10.5, color: '#64748b' }}>
+                                  {r.studentId ? `${r.studentId} · ` : ''}{r.asalSekolah || '-'}
+                                </div>
+                              </td>
+                              {modalRanking.events.length > 1 && (
+                                <td style={{ padding: '9px 10px', fontSize: 11, color: '#334155', fontWeight: 700 }}>
+                                  {r._eventJudul}
+                                </td>
+                              )}
+                              <td style={{ padding: '9px 10px', fontSize: 11, color: '#475569' }}>
+                                {Array.isArray(r.skorSubtes) && r.skorSubtes.length > 0
+                                  ? r.skorSubtes.map((s, si) => (
+                                      <div key={si}>
+                                        {s.nama}: <b>{s.benar ?? 0}/{s.total ?? 0}</b> ({s.total ? Math.round(((s.benar || 0) / s.total) * 100) : 0})
+                                      </div>
+                                    ))
+                                  : '—'}
+                              </td>
+                              <td style={{ padding: '9px 10px', textAlign: 'center', fontWeight: 900, fontSize: 15, color: '#0f766e' }}>
+                                {r.statusUjian === 'selesai' ? (isTka ? r._nilai100 : (r.skor ?? '—')) : '—'}
+                              </td>
+                              <td style={{ padding: '9px 10px', textAlign: 'center', fontSize: 11.5, whiteSpace: 'nowrap' }}>
+                                <span style={{ color: '#15803d', fontWeight: 700 }}>{r.totalBenar ?? 0}B</span> ·{' '}
+                                <span style={{ color: '#dc2626', fontWeight: 700 }}>{r.totalSalah ?? 0}S</span> ·{' '}
+                                <span style={{ color: '#64748b' }}>{r.totalKosong ?? 0}K</span>
+                              </td>
+                              <td style={{ padding: '9px 10px', textAlign: 'center' }}>
+                                <span style={{ fontSize: 10.5, fontWeight: 800, padding: '3px 8px', borderRadius: 999, background: badgeSt.bg, color: badgeSt.color }}>
+                                  {badgeSt.label}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
