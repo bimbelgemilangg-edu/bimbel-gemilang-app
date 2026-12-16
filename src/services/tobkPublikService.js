@@ -19,10 +19,17 @@ import {
   deleteDoc, query, where, orderBy, serverTimestamp, writeBatch,
   onSnapshot
 } from 'firebase/firestore';
+import { simpanHasilTryOutCadangan } from '../utils/tryoutCadanganStore';
+import { ambilOverrideEventMap } from '../data/eventTryoutTerjadwalData';
 
 const LOCAL_STORAGE_KEY_EVENTS = 'gemilang_tobk_events_backup';
 const LOCAL_STORAGE_KEY_LEADS = 'gemilang_tobk_leads_backup';
 const LOCAL_STORAGE_KEY_SESI = 'gemilang_tobk_peserta_session';
+
+// Timer debounce per peserta agar tidak membanjiri write Firestore saat 50+ siswa klik soal serentak
+const pendingJawabanTimers = new Map();
+const pendingJawabanPayloads = new Map();
+const DEBOUNCE_JAWABAN_MS = 25000;
 
 // ============================================================
 // 1. PRESET STANDAR RESMI UTBK-SNBT 2026 (7 SUBTES - 160 SOAL - 195 MENIT)
@@ -102,20 +109,51 @@ export async function ambilSemuaEventTobk() {
 }
 
 /**
- * Mengambil 1 event berdasarkan ID.
+ * Mengambil 1 event berdasarkan ID (menggabungkan Firestore tobk_events, override Admin, & backup subtes lokal).
  */
 export async function ambilEventTobkById(eventId) {
   if (!eventId) return null;
+  const locals = getLocalEvents();
+  const localEv = locals.find((ev) => ev.id === eventId) || null;
+  const ovLokal = ambilOverrideEventMap()[eventId] || null;
+
+  let remoteEv = null;
   try {
     const snap = await getDoc(doc(db, 'tobk_events', eventId));
     if (snap.exists()) {
-      return { id: snap.id, ...snap.data() };
+      remoteEv = { id: snap.id, ...snap.data() };
     }
   } catch (err) {
     console.warn('[TOBK] Gagal ambil event by id Firestore:', err);
   }
-  const locals = getLocalEvents();
-  return locals.find((ev) => ev.id === eventId) || null;
+
+  // Ambil override terbaru dari Admin (pengaturan_event_tryout/overrides) bila ada
+  let ovRemote = null;
+  try {
+    const snapOv = await getDoc(doc(db, 'pengaturan_event_tryout', 'overrides'));
+    if (snapOv.exists()) {
+      const dataOv = snapOv.data() || {};
+      if (dataOv[eventId]) ovRemote = dataOv[eventId];
+    }
+  } catch { /* fallback ovLokal */ }
+
+  const base = remoteEv || localEv;
+  if (!base) return null;
+  const merged = {
+    ...(localEv || {}),
+    ...(remoteEv || {}),
+    ...(ovLokal || {}),
+    ...(ovRemote || {}),
+    id: eventId,
+  };
+  // Pastikan subtes/daftarSoal lengkap dari localEv tetap terjaga bila dokumen remote hanya metadata
+  if ((!Array.isArray(merged.subtes) || merged.subtes.length === 0) && Array.isArray(localEv?.subtes) && localEv.subtes.length > 0) {
+    merged.subtes = localEv.subtes;
+  }
+  if ((!Array.isArray(merged.daftarSoal) || merged.daftarSoal.length === 0) && Array.isArray(localEv?.daftarSoal) && localEv.daftarSoal.length > 0) {
+    merged.daftarSoal = localEv.daftarSoal;
+  }
+  return merged;
 }
 
 /**
@@ -332,53 +370,141 @@ export async function validasiTokenPeserta(eventId, inputToken) {
 export async function simpanJawabanPeserta(pesertaId, jawabanMap, raguMap = {}, pelanggaranList = [], extraMeta = {}) {
   if (!pesertaId) return;
 
+  const { immediate = false, ...restMeta } = extraMeta || {};
   const payload = {
     pesertaId,
     jawaban: jawabanMap,
     ragu: raguMap,
     pelanggaran: pelanggaranList,
-    ...extraMeta,
+    ...restMeta,
     updatedAt: new Date().toISOString(),
   };
 
-  try {
-    await setDoc(doc(db, 'tobk_event_jawaban', pesertaId), payload, { merge: true });
-  } catch (err) {
-    console.warn('[TOBK] Gagal simpan jawaban realtime ke Firestore:', err);
-  }
-
+  // 1. Selalu simpan INSTAN ke localStorage (0ms, tahan putus sinyal / 429)
   try {
     localStorage.setItem(`tobk_jawaban_${pesertaId}`, JSON.stringify(payload));
   } catch (e) {}
+
+  pendingJawabanPayloads.set(pesertaId, payload);
+
+  const flushCloud = async () => {
+    const latest = pendingJawabanPayloads.get(pesertaId);
+    if (!latest) return;
+    pendingJawabanPayloads.delete(pesertaId);
+    try {
+      await setDoc(doc(db, 'tobk_event_jawaban', pesertaId), latest, { merge: true });
+    } catch (err) {
+      console.warn('[TOBK] Gagal simpan jawaban ke Firestore (aman di localStorage):', err);
+    }
+  };
+
+  if (immediate) {
+    const oldTimer = pendingJawabanTimers.get(pesertaId);
+    if (oldTimer) {
+      clearTimeout(oldTimer);
+      pendingJawabanTimers.delete(pesertaId);
+    }
+    await flushCloud();
+    return;
+  }
+
+  // 2. Debounce write Firestore 25 detik (hemat 95% kuota write saat 50+ siswa ujian serentak!)
+  if (!pendingJawabanTimers.has(pesertaId)) {
+    const t = setTimeout(() => {
+      pendingJawabanTimers.delete(pesertaId);
+      flushCloud();
+    }, DEBOUNCE_JAWABAN_MS);
+    pendingJawabanTimers.set(pesertaId, t);
+  }
 }
 
 export async function selesaikanUjianTobk(pesertaId, hasilData) {
   if (!pesertaId) return;
 
+  // Pastikan jawaban terakhir sudah ter-flush sebelum final submit
+  const oldTimer = pendingJawabanTimers.get(pesertaId);
+  if (oldTimer) {
+    clearTimeout(oldTimer);
+    pendingJawabanTimers.delete(pesertaId);
+  }
+  const latestJawab = pendingJawabanPayloads.get(pesertaId);
+  if (latestJawab) {
+    pendingJawabanPayloads.delete(pesertaId);
+    try {
+      await setDoc(doc(db, 'tobk_event_jawaban', pesertaId), latestJawab, { merge: true });
+    } catch {}
+  }
+
+  const sesi = ambilSesiPesertaAktif();
+  const identitasDasar = (sesi && sesi.pesertaId === pesertaId) ? {
+    pesertaId,
+    studentId: sesi.studentId || '',
+    nama: sesi.nama || 'Peserta Gemilang',
+    whatsapp: sesi.whatsapp || '',
+    asalSekolah: sesi.asalSekolah || 'Bimbel Gemilang',
+    kota: sesi.kota || 'Indonesia',
+    targetPtn: sesi.targetPtn || '',
+    targetJurusan: sesi.targetJurusan || '',
+    eventId: sesi.eventId || '',
+    eventJudul: sesi.eventJudul || '',
+    kategori: sesi.kategori || 'TKA',
+    waktuDaftar: sesi.waktuDaftar || new Date().toISOString(),
+    isSiswaGemilang: Boolean(sesi.isSiswaGemilang),
+  } : { pesertaId };
+
   const updatePayload = {
+    ...identitasDasar,
     statusUjian: hasilData.statusUjian || 'selesai',
     skor: hasilData.skor !== undefined ? hasilData.skor : null,
+    skorPersen: hasilData.skorPersen !== undefined ? hasilData.skorPersen : null,
+    skorSubtes: Array.isArray(hasilData.skorSubtes) ? hasilData.skorSubtes : [],
+    totalSoal: hasilData.totalSoal || 0,
     totalBenar: hasilData.totalBenar || 0,
     totalSalah: hasilData.totalSalah || 0,
     totalKosong: hasilData.totalKosong || 0,
     totalPelanggaran: hasilData.totalPelanggaran || 0,
-    waktuSelesai: new Date().toISOString(),
+    waktuSelesai: hasilData.waktuSelesai || new Date().toISOString(),
   };
 
+  let okFirestore = false;
   try {
-    await updateDoc(doc(db, 'tobk_event_leads', pesertaId), updatePayload);
+    // PENTING: pakai setDoc(..., { merge: true }) bukan updateDoc agar siswa Bimbel yang masuk
+    // dari /siswa/tryout (belum punya doc di tobk_event_leads) TIDAK gagal NOT_FOUND!
+    await setDoc(doc(db, 'tobk_event_leads', pesertaId), updatePayload, { merge: true });
+    okFirestore = true;
   } catch (err) {
-    console.warn('[TOBK] Gagal update hasil ujian di Firestore:', err);
+    console.warn('[TOBK] Gagal simpan hasil ujian di Firestore, simpan ke cadangan Supabase:', err);
+  }
+
+  if (!okFirestore) {
+    try {
+      let jawabanBackup = {};
+      const rawJ = localStorage.getItem(`tobk_jawaban_${pesertaId}`);
+      if (rawJ) jawabanBackup = JSON.parse(rawJ);
+      await simpanHasilTryOutCadangan({
+        sesiId: pesertaId,
+        studentId: identitasDasar.studentId || pesertaId,
+        paketId: identitasDasar.eventId || 'tobk_event',
+        payload: {
+          ...updatePayload,
+          jawabanSnapshot: jawabanBackup,
+          koleksiTarget: 'tobk_event_leads',
+        },
+      });
+    } catch (errCad) {
+      console.warn('[TOBK] Gagal simpan cadangan Supabase:', errCad);
+    }
   }
 
   const leads = getLocalLeads();
-  const item = leads.find((l) => l.pesertaId === pesertaId);
-  if (item) {
-    Object.assign(item, updatePayload);
-    saveLocalLeads(leads);
+  const idx = leads.findIndex((l) => l.pesertaId === pesertaId);
+  if (idx >= 0) {
+    leads[idx] = { ...leads[idx], ...updatePayload };
+  } else {
+    leads.unshift(updatePayload);
   }
+  saveLocalLeads(leads);
 
-  const sesi = ambilSesiPesertaAktif();
   if (sesi && sesi.pesertaId === pesertaId) {
     Object.assign(sesi, updatePayload);
     localStorage.setItem(LOCAL_STORAGE_KEY_SESI, JSON.stringify(sesi));

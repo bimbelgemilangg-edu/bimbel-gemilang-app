@@ -558,7 +558,8 @@ export function getEventByBulan(tahun, bulanIndex, jenjang = 'SMA', overrideMapO
 export function getStatusEventTerhadapWaktu(event, waktuKiniMs = Date.now()) {
   if (!event || !event.tanggalIso) return 'belum_terbuka';
 
-  const hariIniIso = new Date(waktuKiniMs).toISOString().slice(0, 10);
+  const dNow = new Date(waktuKiniMs);
+  const hariIniIso = `${dNow.getFullYear()}-${String(dNow.getMonth() + 1).padStart(2, '0')}-${String(dNow.getDate()).padStart(2, '0')}`;
   if (event.tanggalIso === hariIniIso) {
     return 'sedang_berlangsung';
   } else if (event.tanggalIso > hariIniIso) {
