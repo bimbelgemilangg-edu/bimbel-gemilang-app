@@ -266,6 +266,26 @@ export default function TobkCbtPage() {
           setFotoProfil(sesi.fotoProfil);
         }
 
+        // Cek apakah sesi peserta ini SUDAH selesai di perangkat lokal atau Firestore — JANGAN timpa status 'selesai' kembali menjadi 'mengerjakan'!
+        let hasilSelesaiLokal = null;
+        try {
+          const rawSelesai = localStorage.getItem(`tobk_hasil_selesai_${sesi.pesertaId}`);
+          if (rawSelesai) hasilSelesaiLokal = JSON.parse(rawSelesai);
+        } catch {}
+
+        const snapLeadLama = sesi.pesertaId
+          ? await denganBatasWaktu(getDoc(doc(db, 'tobk_event_leads', sesi.pesertaId)), 2500, null)
+          : null;
+        const dataLeadLama = snapLeadLama && snapLeadLama.exists() ? snapLeadLama.data() : null;
+        const sudahSelesaiCloud = Boolean(
+          dataLeadLama &&
+          (
+            dataLeadLama.statusUjian === 'selesai' ||
+            dataLeadLama.statusUjian === 'diskualifikasi' ||
+            (Array.isArray(dataLeadLama.skorSubtes) && dataLeadLama.skorSubtes.length > 0 && ((Number(dataLeadLama.totalBenar) || 0) > 0 || (Number(dataLeadLama.skorPersen) || 0) > 0))
+          )
+        );
+
         let ev = null;
         if (sesi.eventId) {
           ev = await denganBatasWaktu(ambilEventTobkById(sesi.eventId), 4000, null);
@@ -274,6 +294,23 @@ export default function TobkCbtPage() {
           ev = await denganBatasWaktu(ambilEventTobkAktifPublik(), 3000, null);
         }
         setEventData(ev);
+
+        if (hasilSelesaiLokal || sudahSelesaiCloud) {
+          const hasilAkhir = hasilSelesaiLokal || {
+            statusUjian: dataLeadLama?.statusUjian === 'diskualifikasi' ? 'diskualifikasi' : 'selesai',
+            skor: dataLeadLama?.skor ?? 0,
+            skorPersen: dataLeadLama?.skorPersen ?? 0,
+            skorSubtes: dataLeadLama?.skorSubtes || [],
+            totalBenar: dataLeadLama?.totalBenar ?? 0,
+            totalSalah: dataLeadLama?.totalSalah ?? 0,
+            totalKosong: dataLeadLama?.totalKosong ?? 0,
+            totalPelanggaran: dataLeadLama?.totalPelanggaran ?? 0,
+            totalSoal: dataLeadLama?.totalSoal ?? 60,
+            waktuSelesai: dataLeadLama?.waktuSelesai || new Date().toISOString(),
+          };
+          navigate('/tobk/selesai', { replace: true, state: { hasil: hasilAkhir, peserta: sesi, eventData: ev } });
+          return;
+        }
 
         // Siapkan Daftar Subtes
         let sList = [];
@@ -855,7 +892,11 @@ export default function TobkCbtPage() {
       } catch (e) {}
     }
 
-    navigate('/tobk/selesai', { state: { hasil: hasilPayload, peserta, eventData } });
+    try {
+      localStorage.setItem(`tobk_hasil_selesai_${peserta?.pesertaId}`, JSON.stringify(hasilPayload));
+    } catch {}
+
+    navigate('/tobk/selesai', { replace: true, state: { hasil: hasilPayload, peserta, eventData } });
   };
 
   // Tangani Keluar Secara Bersih dari Modal Konfirmasi

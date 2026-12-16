@@ -634,13 +634,41 @@ export default function KelolaEventTryOutPage() {
         const k = r.pesertaId || r.id || `${r.studentId || r.nama}_${r.eventId}`;
         if (!unikMap.has(k)) unikMap.set(k, r);
       }
+      const perluPerbaikiStatusIds = [];
       const listUnik = Array.from(unikMap.values()).map((r) => {
         const totalSoal = Number(r.totalSoal) || (Number(r.totalBenar || 0) + Number(r.totalSalah || 0) + Number(r.totalKosong || 0)) || 60;
+        const benarNum = Number(r.totalBenar) || 0;
+        const salahNum = Number(r.totalSalah) || 0;
         const persen = r.skorPersen != null
           ? Number(r.skorPersen)
-          : Math.round(((Number(r.totalBenar) || 0) / Math.max(1, totalSoal)) * 100);
-        return { ...r, _totalSoal: totalSoal, _nilai100: r.statusUjian === 'diskualifikasi' ? 0 : persen };
+          : Math.round((benarNum / Math.max(1, totalSoal)) * 100);
+        // Self-healing: bila siswa sebenarnya sudah mengumpulkan (punya skorSubtes + jawaban B/S/nilai)
+        // namun statusUjian sempat tertimpa 'mengerjakan' karena tombol Back/reload CBT lama, pulihkan otomatis ke 'selesai'
+        const sudahPunyaHasilPenuh =
+          r.statusUjian !== 'selesai' &&
+          r.statusUjian !== 'diskualifikasi' &&
+          Array.isArray(r.skorSubtes) &&
+          r.skorSubtes.length > 0 &&
+          (benarNum > 0 || (Boolean(r.waktuSelesai) && (benarNum + salahNum) > 0));
+        const statusEfektif = sudahPunyaHasilPenuh ? 'selesai' : r.statusUjian;
+        if (sudahPunyaHasilPenuh && (r.pesertaId || r.id)) {
+          perluPerbaikiStatusIds.push(r.pesertaId || r.id);
+        }
+        return {
+          ...r,
+          statusUjian: statusEfektif,
+          _totalSoal: totalSoal,
+          _nilai100: statusEfektif === 'diskualifikasi' ? 0 : persen,
+        };
       });
+      // Sinkronkan perbaikan status 'selesai' ke Firestore di latar belakang agar permanen
+      if (perluPerbaikiStatusIds.length > 0) {
+        Promise.all(
+          perluPerbaikiStatusIds.map((docId) =>
+            setDoc(doc(db, 'tobk_event_leads', docId), { statusUjian: 'selesai' }, { merge: true }).catch(() => {})
+          )
+        );
+      }
       // Urutkan: selesai dulu (tertinggi -> terendah), lalu mengerjakan, lalu menunggu, lalu diskualifikasi
       const bobotStatus = (st) => (st === 'selesai' ? 0 : st === 'mengerjakan' ? 1 : st === 'diskualifikasi' ? 3 : 2);
       listUnik.sort((a, b) => {
