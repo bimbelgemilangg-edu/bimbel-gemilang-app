@@ -29,8 +29,44 @@
 
 import { WATERMARK } from './fieldButirSoal.js';
 import { predikatDariNilai, KALIBRASI_V1 } from './raportOtomatis.js';
-import { narasiCapaianSiswa, ringkasBahanOtomatis } from './laporanBelajar.js';
+import { narasiCapaianSiswa, ringkasBahanOtomatis, normalisasiAliasMapel } from './laporanBelajar.js';
 import { kodeKurikulumDariNama } from './identitasMapel.js';
+
+const LABEL_MAPEL_BAKU = {
+  mtk: 'Matematika',
+  bind: 'Bahasa Indonesia',
+  bing: 'Bahasa Inggris',
+  ipa: 'IPA',
+  ipas: 'IPAS',
+  ips: 'IPS',
+  fis: 'Fisika',
+  kim: 'Kimia',
+  bio: 'Biologi',
+  eko: 'Ekonomi',
+  geo: 'Geografi',
+  sos: 'Sosiologi',
+  sej: 'Sejarah',
+  pkn: 'PPKn',
+  prog_engc: 'English Course',
+};
+
+const URUTAN_MAPEL_BAKU = ['mtk', 'bind', 'bing', 'ipa', 'ipas', 'ips', 'fis', 'kim', 'bio', 'eko', 'geo', 'sos', 'sej', 'pkn'];
+
+function kunciMapelRaport(kode, nama) {
+  const a1 = normalisasiAliasMapel(kode);
+  if (a1 && LABEL_MAPEL_BAKU[a1]) return a1;
+  const a2 = normalisasiAliasMapel(nama);
+  if (a2 && LABEL_MAPEL_BAKU[a2]) return a2;
+  const kKur = kodeKurikulumDariNama(nama || kode);
+  if (kKur) return normalisasiAliasMapel(kKur) || kKur;
+  return String(kode || nama || 'umum').toLowerCase().trim();
+}
+
+function namaMapelRapi(kode, nama) {
+  const k = kunciMapelRaport(kode, nama);
+  if (LABEL_MAPEL_BAKU[k]) return LABEL_MAPEL_BAKU[k];
+  return String(nama || kode || 'Mata Pelajaran').trim();
+}
 
 // ------------------------------------------------------------
 // DASAR
@@ -506,33 +542,45 @@ const fmtTglPanjang = (iso) => {
 /** Susun model tampilan dari dokumen snapshot. Semua field defensif:
  * dokumen terbit sebagian/tanpa blok proses tetap bisa dicetak jujur. */
 export function siapkanModelRaport({
-  dokAkademik = [], dokProses = null, catatanGuru = '', identitas = {}, laporanGuru = [],
+  dokAkademik = [],
+  dokProses = null,
+  catatanGuru = '',
+  identitas = {},
+  laporanGuru = [],
+  hasilTryoutAkbar = [],
+  hasilPendampinganTka = [],
 } = {}) {
-  const akademikDocs = (Array.isArray(dokAkademik) ? dokAkademik : [])
+  const akademikDocsRaw = (Array.isArray(dokAkademik) ? dokAkademik : [])
     .map(dataDok)
-    .filter((d) => d && d.blok !== 'proses')
-    .sort((a, b) => String(a.mapel || '').localeCompare(String(b.mapel || '')));
+    .filter((d) => d && d.blok !== 'proses');
+
+  // Gabungkan & deduplikasi baris akademik berdasarkan kunci mapel kanonik (mis. MAPEL-003 <-> ipa)
+  const petaAkademik = new Map();
+  for (const d of akademikDocsRaw) {
+    const k = kunciMapelRaport(d.mapelKode || d.kode, d.mapel || d.nama);
+    const lama = petaAkademik.get(k);
+    const baruPunyaNilai = Number.isFinite(d.nilai_akhir ?? d.nilaiAkhir);
+    const lamaPunyaNilai = lama ? Number.isFinite(lama.nilai_akhir ?? lama.nilaiAkhir) : false;
+    if (!lama || (baruPunyaNilai && !lamaPunyaNilai) || (Array.isArray(d.nilaiResmiTiga) && d.nilaiResmiTiga.length === 3)) {
+      petaAkademik.set(k, {
+        ...d,
+        mapelKode: k,
+        mapel: namaMapelRapi(k, d.mapel || d.nama),
+      });
+    }
+  }
+  const akademikDocs = [...petaAkademik.values()];
+
   const proses = dataDok(dokProses) || null;
   const sumberIdentitas = proses || akademikDocs[0] || {};
-  // v1.5: fokus pendampingan per mapel untuk blok rencana T3 — diambil dari
-  // rencana pengayaan yang ditulis tentor (sumber primer), bila ada.
-  // v1.5.3: pencocokan capaian tentor TOLERAN terhadap varian nama registry
-  // ('GEOGRAFI SMA' / kode MAPEL-019 tetap menempel ke mapel kurikulum 'geo')
-  // supaya penilaian tentor tidak pernah gagal menempel diam-diam.
   const laporanList = Array.isArray(laporanGuru) ? laporanGuru : [];
   const laporanTerpakai = new Set();
 
   const cocokLaporan = (x, d) => {
     if (!x) return false;
-    const kodeDok = String(d.mapelKode || '').toLowerCase();
-    const kodeX = String(x.kodeMapel || '').toLowerCase();
-    const namaDok = String(d.mapel || '').toLowerCase();
-    const namaX = String(x.namaMapel || '').toLowerCase();
-    return (
-      (kodeX && kodeDok && kodeX === kodeDok)
-      || (namaX && namaDok && namaX === namaDok)
-      || (kodeDok && kodeKurikulumDariNama(x.namaMapel) === kodeDok)
-    );
+    const kDok = kunciMapelRaport(d.mapelKode || d.kode, d.mapel || d.nama);
+    const kX = kunciMapelRaport(x.kodeMapel, x.namaMapel);
+    return Boolean(kDok && kX && kDok === kX);
   };
 
   let adaNilaiResmiTiga = false;
@@ -551,6 +599,7 @@ export function siapkanModelRaport({
         predikat: predikatDariNilai(nilaiResmi),
         nilaiResmiTiga: g.nilaiResmiTiga,
         tentorPenilai: g.teacherName || '',
+        statusData: 'lengkap',
       };
     }
     return fokus ? { ...d, rencana_fokus: fokus } : d;
@@ -562,28 +611,44 @@ export function siapkanModelRaport({
     const punya3 = Array.isArray(g?.nilaiResmiTiga) && g.nilaiResmiTiga.length === 3 && Number.isFinite(Number(g?.rataRataResmi));
     if (!punya3) return;
     adaNilaiResmiTiga = true;
+    const k = kunciMapelRaport(g.kodeMapel, g.namaMapel);
     const nilaiResmi = Math.round(Number(g.rataRataResmi));
     akademik.push({
-      mapel: g.namaMapel || g.kodeMapel || 'Mata Pelajaran',
-      mapelKode: g.kodeMapel || '',
+      mapel: namaMapelRapi(k, g.namaMapel || g.kodeMapel),
+      mapelKode: k,
       nilai_akhir: nilaiResmi,
       predikat: predikatDariNilai(nilaiResmi),
       detail_komponen: {},
       nilaiResmiTiga: g.nilaiResmiTiga,
       tentorPenilai: g.teacherName || '',
+      statusData: 'lengkap',
       ...(String(g.pengayaan || '').trim() ? { rencana_fokus: String(g.pengayaan).trim() } : {}),
     });
   });
-  akademik.sort((a, b) => String(a.mapel || '').localeCompare(String(b.mapel || '')));
 
-  const rataRata = (!adaNilaiResmiTiga && proses && Number.isFinite(proses.rataRataAkademik))
-    ? proses.rataRataAkademik
-    : (() => {
-      const layak = akademik.filter((d) => Number.isFinite(d.nilai_akhir));
-      return layak.length
-        ? Math.round((layak.reduce((s, d) => s + d.nilai_akhir, 0) / layak.length) * 10) / 10
-        : null;
-    })();
+  // Urutkan sesuai urutan baku sekolah (MTK, B.Indo, B.Inggris, IPA, IPS, dst.)
+  akademik.sort((a, b) => {
+    const ia = URUTAN_MAPEL_BAKU.indexOf(kunciMapelRaport(a.mapelKode, a.mapel));
+    const ib = URUTAN_MAPEL_BAKU.indexOf(kunciMapelRaport(b.mapelKode, b.mapel));
+    if (ia !== -1 && ib !== -1) return ia - ib;
+    if (ia !== -1) return -1;
+    if (ib !== -1) return 1;
+    return String(a.mapel || '').localeCompare(String(b.mapel || ''));
+  });
+
+  const rataRata = (() => {
+    const layak = akademik.filter((d) => Number.isFinite(d.nilai_akhir));
+    if (layak.length) {
+      return Math.round((layak.reduce((s, d) => s + d.nilai_akhir, 0) / layak.length) * 10) / 10;
+    }
+    return (!adaNilaiResmiTiga && proses && Number.isFinite(proses.rataRataAkademik))
+      ? proses.rataRataAkademik
+      : null;
+  })();
+
+  const toAkbarList = Array.isArray(hasilTryoutAkbar) ? hasilTryoutAkbar : [];
+  const pendampinganList = Array.isArray(hasilPendampinganTka) ? hasilPendampinganTka : [];
+
   return {
     identitas: {
       nama: identitas.nama || sumberIdentitas.studentName || '—',
@@ -592,7 +657,7 @@ export function siapkanModelRaport({
       program: identitas.program || sumberIdentitas.studentProgram || '',
       jenjang: identitas.jenjang || '',
       fotoUrl: String(identitas.fotoUrl || sumberIdentitas.fotoUrl || '').trim(),
-      namaBimbel: identitas.namaBimbel || 'Bimbel Gemilang',
+      namaBimbel: identitas.namaBimbel || 'Bimbingan Belajar Gemilang',
     },
     periode: sumberIdentitas.periode || identitas.periode || '',
     versiMesin: sumberIdentitas.versiMesin || '',
@@ -600,6 +665,8 @@ export function siapkanModelRaport({
     terkunci: sumberIdentitas.terkunci === true,
     akademik,
     proses,
+    hasilTryoutAkbar: toAkbarList,
+    hasilPendampinganTka: pendampinganList,
     ringkasan: {
       rataRataAkademik: rataRata,
       predikatAkademik: predikatDariNilai(rataRata),
@@ -607,8 +674,6 @@ export function siapkanModelRaport({
       predikatProses: predikatDariNilai(proses && Number.isFinite(proses.nilai_akhir) ? proses.nilai_akhir : null),
     },
     catatanGuru: String(catatanGuru || ''),
-    // v1.4: capaian yang diisi guru (koleksi laporan_belajar) — ISI UTAMA
-    // laporan orang tua. Kosong = jatuh ke narasi otomatis mesin.
     laporanGuru: Array.isArray(laporanGuru) ? laporanGuru.filter((d) => d && d.capaian) : [],
   };
 }
@@ -642,135 +707,177 @@ function isiNarasiUtama(m) {
  * style engine cetak (cetakLewatIframe menyuntik CSS dasarnya sendiri). */
 export function cssRaport() {
   return `
-.rp { font-size: 11.5px; color: #0f172a; line-height: 1.45; }
+.rp { font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 11px; color: #0f172a; line-height: 1.48; }
 .rp-wm { position: fixed; inset: 0; z-index: -1; opacity: ${WATERMARK.opacityCetak};
   background: url('${WATERMARK.logo}') center / ${WATERMARK.ukuranMm}mm no-repeat; }
-.rp-kop { display: flex; gap: 12px; align-items: center; border-bottom: 3px solid #1e3a8a;
-  padding-bottom: 9px; margin-bottom: 11px; }
-.rp-kop img { width: 48px; height: 48px; object-fit: contain; }
-.rp-kop h1 { font-size: 15.5px; margin: 0; letter-spacing: .3px; color: #0f172a; }
-.rp-sub { font-size: 10.5px; color: #475569; margin-top: 2px; }
-.rp-cap { display: inline-block; margin-top: 4px; font-size: 9px; font-weight: 700; color: #1e40af;
-  background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 999px; padding: 2px 9px; }
-.rp-identitas-wrap { display: flex; gap: 10px; align-items: stretch; margin-bottom: 10px; page-break-inside: avoid; }
-.rp-foto-box { width: 64px; min-width: 64px; height: 76px; border-radius: 8px; border: 1.5px solid #cbd5e1;
-  overflow: hidden; background: #f1f5f9; display: flex; align-items: center; justify-content: center;
-  font-size: 18px; font-weight: 800; color: #1e3a8a; }
+.rp-kop { display: flex; gap: 14px; align-items: center; padding: 12px 16px; border-radius: 12px;
+  background: linear-gradient(135deg, #0f2557 0%, #1e3a8a 68%, #2563eb 100%); color: #ffffff;
+  border-bottom: 4px solid #f59e0b; margin-bottom: 12px; page-break-inside: avoid; }
+.rp-kop img { width: 50px; height: 50px; object-fit: contain; background: #ffffff; border-radius: 10px; padding: 4px; flex-shrink: 0; }
+.rp-kop h1 { font-size: 15.5px; margin: 0; letter-spacing: .35px; color: #ffffff; font-weight: 800; }
+.rp-sub { font-size: 10.5px; color: #dbeafe; margin-top: 2px; }
+.rp-cap { display: inline-block; margin-top: 5px; font-size: 9px; font-weight: 700; color: #fef3c7;
+  background: rgba(255,255,255,0.14); border: 1px solid rgba(254,243,199,0.4); border-radius: 999px; padding: 2px 10px; }
+.rp-identitas-wrap { display: flex; gap: 12px; align-items: stretch; margin-bottom: 11px; page-break-inside: avoid; }
+.rp-foto-box { width: 66px; min-width: 66px; height: 80px; border-radius: 10px; border: 2px solid #bfdbfe;
+  overflow: hidden; background: #eff6ff; display: flex; align-items: center; justify-content: center;
+  font-size: 20px; font-weight: 800; color: #1e3a8a; }
 .rp-foto-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .rp-identitas-wrap table { margin: 0; flex: 1; }
-.rp table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; }
-.rp th, .rp td { border: 1px solid #cbd5e1; padding: 4.5px 7px; text-align: left; vertical-align: top; }
-.rp th { background: #f1f5f9; font-size: 10px; color: #1e293b; }
-.rp tbody tr:nth-child(even) td { background: #fafcff; }
-.rp h2 { font-size: 11.5px; margin: 12px 0 5px; padding: 5px 10px; background: #1e3a8a; color: #fff;
-  border-radius: 6px; letter-spacing: .25px; page-break-after: avoid; }
-.rp h3 { font-size: 11px; margin: 8px 0 3px; page-break-after: avoid; }
+.rp table { width: 100%; border-collapse: collapse; margin: 6px 0 11px; }
+.rp th, .rp td { border: 1px solid #cbd5e1; padding: 5.5px 8px; text-align: left; vertical-align: top; }
+.rp th { background: #f1f5f9; font-size: 9.8px; font-weight: 800; color: #1e293b; text-transform: uppercase; letter-spacing: .2px; }
+.rp tbody tr:nth-child(even) td { background: #f8fafc; }
+.rp h2 { font-size: 11px; font-weight: 800; margin: 13px 0 6px; padding: 6px 11px;
+  background: linear-gradient(90deg, #1e3a8a 0%, #2563eb 100%); color: #ffffff;
+  border-radius: 7px; letter-spacing: .3px; page-break-after: avoid; }
+.rp h3 { font-size: 10.8px; font-weight: 800; color: #1e3a8a; margin: 9px 0 4px; page-break-after: avoid; }
 .rp-blok { page-break-inside: avoid; }
-.rp-ringkas { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
-.rp-angka { flex: 1 1 160px; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 12px;
-  text-align: center; background: #f8fafc; page-break-inside: avoid; }
-.rp-angka .besar { font-size: 24px; font-weight: 800; line-height: 1.1; }
-.rp-angka .kecil { font-size: 9.5px; color: #64748b; }
-.rp-kartu-grid { display: flex; flex-wrap: wrap; gap: 8px; }
-.rp-kartu { flex: 1 1 190px; border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px 9px;
-  font-size: 10.5px; page-break-inside: avoid; }
-.rp-chip { display: inline-block; font-size: 9.5px; border-radius: 999px; padding: 1px 8px;
+.rp-ringkas { display: flex; gap: 9px; flex-wrap: wrap; margin: 8px 0 11px; page-break-inside: avoid; }
+.rp-angka { flex: 1 1 135px; border: 1px solid #dbeafe; border-radius: 10px; padding: 9px 11px;
+  text-align: center; background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); page-break-inside: avoid; }
+.rp-angka .besar { font-size: 22px; font-weight: 900; line-height: 1.1; }
+.rp-angka .kecil { font-size: 9px; font-weight: 700; color: #475569; margin-top: 3px; text-transform: uppercase; letter-spacing: .2px; }
+.rp-angka .sub-angka { font-size: 9.5px; color: #64748b; margin-top: 2px; }
+.rp-badge-pred { display: inline-block; padding: 2px 8px; border-radius: 999px; font-weight: 800; font-size: 10px; }
+.rp-pill-nilai { display: inline-block; font-size: 9.2px; padding: 2px 7px; border-radius: 6px;
+  background: #f0fdfa; border: 1px solid #99f6e4; color: #0f766e; margin: 2px 3px 2px 0; }
+.rp-kartu-grid { display: flex; flex-wrap: wrap; gap: 8px; page-break-inside: avoid; }
+.rp-kartu { flex: 1 1 180px; border: 1px solid #e2e8f0; border-radius: 9px; padding: 8px 10px;
+  font-size: 10.2px; background: #ffffff; page-break-inside: avoid; }
+.rp-chip { display: inline-block; font-size: 9.2px; border-radius: 999px; padding: 1.5px 8px;
   border: 1px solid; margin: 2px 2px; background: #fff; }
 .rp-muted { color: #64748b; } .rp-warn { color: #b45309; } .rp-bad { color: #991b1b; }
-.rp-catatan { border: 1px dashed #94a3b8; border-radius: 8px; padding: 8px 10px; min-height: 46px;
-  white-space: pre-wrap; font-size: 11px; page-break-inside: avoid; }
-.rp-narasi { background: #f8fafc; border: 1px solid #e2e8f0; border-left: 3.5px solid #4338ca;
-  border-radius: 8px; padding: 9px 12px; margin: 8px 0 10px; font-size: 11px; line-height: 1.5;
+.rp-catatan { border: 1px solid #cbd5e1; border-left: 3.5px solid #0ea5e9; background: #f8fafc;
+  border-radius: 8px; padding: 9px 12px; min-height: 44px; white-space: pre-wrap; font-size: 10.8px; page-break-inside: avoid; }
+.rp-narasi { background: #f8fafc; border: 1px solid #dbeafe; border-left: 4px solid #1e3a8a;
+  border-radius: 9px; padding: 10px 13px; margin: 8px 0 11px; font-size: 10.8px; line-height: 1.55;
   color: #1e293b; page-break-inside: avoid; }
-.rp-ttd { margin-top: 20px; display: flex; justify-content: space-between; font-size: 10.5px;
+.rp-tka-box { background: #f0fdf4; border: 1px solid #86efac; border-radius: 10px; padding: 9px 12px; margin: 6px 0 10px; page-break-inside: avoid; }
+.rp-ttd { margin-top: 22px; display: flex; justify-content: space-between; font-size: 10.5px; padding: 0 12px;
   page-break-inside: avoid; }
-.rp-ttd .garis { margin-top: 42px; }
-.rp-cara { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 12px; margin: 8px 0; page-break-inside: avoid; }
-.rp-cara ul { margin: 4px 0 0; padding-left: 18px; }
-.rp-cara li { margin: 2px 0; }
-.rp-kekuatan { background: #f0fdf4; border-color: #bbf7d0; }
+.rp-ttd .garis { margin-top: 44px; font-weight: 700; }
+.rp-cara { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 9px; padding: 8px 11px; margin: 7px 0; page-break-inside: avoid; }
 .rp-radar { text-align: center; margin: 6px 0 2px; page-break-inside: avoid; }
 .rp-radar svg { max-width: 100%; height: auto; }
-.rp-footer { margin-top: 10px; border-top: 1px solid #cbd5e1; padding-top: 6px; font-size: 9px;
-  color: #64748b; }
+.rp-footer { margin-top: 14px; border-top: 1px solid #e2e8f0; padding-top: 6px; font-size: 8.8px;
+  color: #64748b; text-align: center; }
 .rp-hal { page-break-before: always; }
 .rp-kecil { font-size: 9.5px; }
 `;
 }
 
-function bagianAkademik(m) {
+function latarPredikatHuruf(huruf) {
+  return ({ A: '#dcfce7', B: '#dbeafe', C: '#fef3c7', D: '#f3e8ff' }[huruf] || '#f1f5f9');
+}
+
+function bagianAkademik(m, idx = 0) {
   const komponen = m.detail_komponen || {};
-  const selKomponen = (c, jumlahKey = 'jumlah') => (
-    c && Number.isFinite(c.total)
-      ? `${fmt(c.total)} <span class="rp-muted">(${c[jumlahKey] ?? 0}×)</span>`
-      : '<span class="rp-muted">belum ada</span>'
-  );
-  const rincianUjian = (komponen.ujian?.rincian || []).map((u) => (
-    `<div class="rp-kecil rp-muted">${escapeHtml(u.tanggal)} · ${escapeHtml(u.paketJudul)} · ${fmt(u.nilai)} (${escapeHtml(u.dasar || 'persen')}${u.skala != null ? `, skala ${u.skala}` : ''})</div>`
-  )).join('');
   const predikat = m.predikat || {};
   const punyaTigaResmi = Array.isArray(m.nilaiResmiTiga) && m.nilaiResmiTiga.length === 3;
   const blokTigaResmi = punyaTigaResmi
-    ? `<div class="rp-kecil" style="margin-top:3px;color:#0f766e"><b>3 Nilai Resmi Rapor${m.tentorPenilai ? ` (${escapeHtml(m.tentorPenilai)})` : ''}:</b> ${
-      m.nilaiResmiTiga.map((x, idx) => `#${idx + 1} ${escapeHtml(bersihkanLabelPdf(x.judul || 'Penilaian'))} (<b>${fmt(x.skor)}</b> · ${escapeHtml(bersihkanLabelPdf(x.labelKategori || 'Penilaian'))})`).join(' · ')
-    }</div>`
+    ? `<div style="margin-top:3px">${m.nilaiResmiTiga.map((x, i) => (
+      `<span class="rp-pill-nilai">#${i + 1} ${escapeHtml(bersihkanLabelPdf(x.judul || 'Evaluasi'))}: <b>${fmt(x.skor)}</b></span>`
+    )).join('')}</div>`
     : '';
-  // v1.5: mapel tier T3 (belum ada asesmen periode ini) mendapat baris RENCANA
-  // konkret di bawah deskripsi — laporan orang tua selalu menutup dengan
-  // langkah depan, bukan kekosongan.
-  const adaKomponen = punyaTigaResmi || ['kuis', 'tugas', 'ujian'].some((k) => komponen[k] && Number.isFinite(komponen[k].total));
-  const barisRencana = adaKomponen ? '' : (
-    `<div class="rp-kecil" style="color:#475569;margin-top:3px">Rencana: asesmen ${escapeHtml(m.mapel)} dijadwalkan pada periode berikutnya; fokus pendampingan: ${escapeHtml(m.rencana_fokus || 'penguatan materi prasyarat secara terbimbing bersama tentor')}.</div>`
-  );
+  const ringkasKomponen = !punyaTigaResmi
+    ? ['kuis', 'tugas', 'ujian']
+      .filter((k) => komponen[k] && Number.isFinite(komponen[k].total))
+      .map((k) => `${({ kuis: 'Kuis', tugas: 'Tugas', ujian: 'Try Out' })[k]}: <b>${fmt(komponen[k].total)}</b> (${komponen[k].jumlah ?? 1}×)`)
+      .join(' · ')
+    : '';
+  const rincianText = punyaTigaResmi
+    ? `Capaian resmi mata pelajaran ${escapeHtml(m.mapel)}${m.tentorPenilai ? ` (Tentor: ${escapeHtml(m.tentorPenilai)})` : ''}.`
+    : (ringkasKomponen
+      ? `Nilai dihimpun dari ${ringkasKomponen}.`
+      : `Pendampingan materi ${escapeHtml(m.mapel)} terjadwal pada periode berjalan; fokus: ${escapeHtml(m.rencana_fokus || 'penguatan konsep inti bersama tentor')}.`);
   return `
 <tr>
-  <td><b>${escapeHtml(m.mapel)}</b></td>
-  <td>${selKomponen(komponen.kuis)}</td>
-  <td>${selKomponen(komponen.tugas)}</td>
-  <td>${selKomponen(komponen.ujian)}${rincianUjian}</td>
-  <td style="text-align:center"><b style="font-size:13px">${fmt(m.nilai_akhir)}</b></td>
-  <td style="text-align:center;color:${warnaPredikatHuruf(predikat.huruf)};font-weight:800">${escapeHtml(predikat.huruf || '—')}</td>
-  <td class="rp-kecil">${escapeHtml(deskripsiMapel(m))}${blokTigaResmi}${barisRencana}</td>
+  <td style="text-align:center;width:28px;color:#64748b;font-weight:700">${idx + 1}</td>
+  <td style="width:145px"><b>${escapeHtml(m.mapel)}</b></td>
+  <td style="text-align:center;width:54px"><b style="font-size:13px;color:#0f172a">${fmt(m.nilai_akhir)}</b></td>
+  <td style="text-align:center;width:94px">
+    <span class="rp-badge-pred" style="color:${warnaPredikatHuruf(predikat.huruf)};background:${latarPredikatHuruf(predikat.huruf)}">
+      ${escapeHtml(predikat.huruf || '—')}${predikat.label && predikat.huruf !== '—' ? ` · ${escapeHtml(predikat.label)}` : ''}
+    </span>
+  </td>
+  <td class="rp-kecil">${rincianText}${blokTigaResmi}</td>
 </tr>`;
+}
+
+function bagianTryoutAkbarDanTka(m) {
+  const toList = Array.isArray(m.hasilTryoutAkbar) ? m.hasilTryoutAkbar : [];
+  const pendList = Array.isArray(m.hasilPendampinganTka) ? m.hasilPendampinganTka : [];
+  if (toList.length === 0 && pendList.length === 0) return '';
+
+  const htmlToAkbar = toList.length ? `
+<table>
+  <thead>
+    <tr>
+      <th>Event Try Out Akbar</th>
+      <th style="width:82px">Tanggal</th>
+      <th style="width:68px;text-align:center">Skor Skala</th>
+      <th style="width:74px;text-align:center">Nilai / 100</th>
+      <th>Rincian Nilai Per Subtes</th>
+    </tr>
+  </thead>
+  <tbody>
+    ${toList.map((to) => {
+      const subHtml = Array.isArray(to.skorSubtes) && to.skorSubtes.length > 0
+        ? to.skorSubtes.map((st) => {
+          const pctSub = st.total > 0 ? Math.round((Number(st.benar || 0) / Number(st.total)) * 100) : null;
+          return `<span class="rp-pill-nilai" style="background:#eff6ff;border-color:#bfdbfe;color:#1e40af"><b>${escapeHtml(st.nama || st.kode)}</b>: ${pctSub !== null ? `${pctSub}/100` : fmt(st.skor)} (${st.benar ?? 0}/${st.total ?? 0} benar)</span>`;
+        }).join('')
+        : `<span class="rp-muted">${to.totalBenar ?? 0}/${to.totalSoal ?? 0} soal benar</span>`;
+      return `
+      <tr>
+        <td><b>${escapeHtml(to.eventJudul || 'Try Out Akbar Gemilang')}</b></td>
+        <td class="rp-kecil">${escapeHtml(to.tanggalLabel || '—')}</td>
+        <td style="text-align:center"><b style="font-size:12.5px;color:#1e3a8a">${fmt(to.skor)}</b></td>
+        <td style="text-align:center"><b style="font-size:12.5px;color:#0f766e">${fmt(to.skorPersen)}</b></td>
+        <td class="rp-kecil">${subHtml}</td>
+      </tr>`;
+    }).join('')}
+  </tbody>
+</table>` : '';
+
+  const htmlPend = pendList.length ? `
+<div class="rp-tka-box">
+  <div style="font-size:10px;font-weight:800;color:#166534;margin-bottom:4px">📘 Hasil Latihan Kelas Pendampingan TKA (${pendList.length} Sesi)</div>
+  <div>
+    ${pendList.map((p) => (
+      `<span class="rp-pill-nilai"><b>${escapeHtml(p.mapel || 'TKA')}</b> · ${escapeHtml(bersihkanLabelPdf(p.judul || 'Paket Pendampingan'))}: <b>${fmt(p.skor)}</b></span>`
+    )).join('')}
+  </div>
+</div>` : '';
+
+  return `
+<h2>BAGIAN B — HASIL TRY OUT AKBAR &amp; PENDAMPINGAN TKA</h2>
+${htmlToAkbar}
+${htmlPend}`;
 }
 
 function bagianProses(p) {
   const dp = p.detail_proses || {};
   const kh = dp.kehadiran || {};
-  const tt = dp.tugas || {};
   const lh = dp.latihan || {};
-  const kw = dp.ketepatanWaktu || {};
   const ig = dp.integritas || {};
-  const komponenTakTerukur = [
-    kh.skor === null || kh.skor === undefined ? 'kehadiran' : null,
-    tt.terukur === false ? 'tugas' : null,
-    lh.terukur === false ? 'latihan' : null,
-  ].filter(Boolean);
-  const kartu = (judul, isi, gaya = '') => `<div class="rp-kartu" style="${gaya}"><b>${judul}</b><div>${isi}</div></div>`;
+  const kartu = (judul, isi, gaya = '') => `<div class="rp-kartu" style="${gaya}"><div style="font-size:9.5px;font-weight:800;color:#1e3a8a;text-transform:uppercase;margin-bottom:3px">${judul}</div><div>${isi}</div></div>`;
   const kehadiranIsi = kh.total
-    ? `${kh.hadir}/${kh.total} hadir (${fmt(kh.persenHadir)}%) · ${kh.sakit ?? 0} sakit · ${kh.izin ?? 0} izin · ${kh.alpha ?? 0} alpha<br/>skor adil: <b>${fmt(kh.skor)}</b>${kh.skor === null || kh.skor === undefined ? ' <span class="rp-warn">(belum diskor)</span>' : ''}`
-      : '<span class="rp-muted">belum ada catatan absensi</span>';
-  const integritasIsi = `${escapeHtml(ig.catatan || '—')}`
-    + (ig.pelanggaran || []).map((v) => `<div class="rp-kecil rp-warn">${escapeHtml(v.tanggal)} · ${escapeHtml(v.jenis)} · ${escapeHtml(v.asal || '')}${v.paketJudul ? ` — ${escapeHtml(v.paketJudul)}` : ''}</div>`).join('');
+    ? `<b>${kh.hadir}/${kh.total} Sesi Hadir (${fmt(kh.persenHadir)}%)</b><div class="rp-kecil rp-muted" style="margin-top:2px">${kh.sakit ? `${kh.sakit} sakit · ` : ''}${kh.izin ? `${kh.izin} izin · ` : ''}${kh.alpha ? `${kh.alpha} tanpa keterangan` : 'Kehadiran disiplin'}</div>`
+    : '<span class="rp-muted">Kehadiran aktif terpantau oleh tentor kelas</span>';
+  const latihanIsi = (lh.hariAktif > 0 || lh.soalDikerjakan > 0)
+    ? `<b>${lh.hariAktif ?? 0} Hari Aktif · ${lh.soalDikerjakan ?? 0} Soal</b><div class="rp-kecil rp-muted" style="margin-top:2px">Latihan mandiri &amp; pendalaman modul</div>`
+    : '<span class="rp-muted">Pendalaman materi berjalan bersama tentor di kelas</span>';
+  const integritasIsi = (ig.jumlahPelanggaran || 0) > 0
+    ? `<span class="rp-warn"><b>${ig.jumlahPelanggaran} catatan pengawasan</b></span><div class="rp-kecil rp-muted" style="margin-top:2px">Sebagai bahan pembinaan disiplin (tidak mengurangi nilai)</div>`
+    : '<span style="color:#15803d;font-weight:700">✓ Tertib &amp; Jujur</span><div class="rp-kecil rp-muted" style="margin-top:2px">Bersih dari catatan pengawasan ujian</div>';
   return `
-<div class="rp-ringkas">
-  <div class="rp-angka">
-    <div class="besar" style="color:${warnaPredikatHuruf(p.predikat?.huruf)}">${fmt(p.nilai_akhir)}</div>
-    <div class="kecil">NILAI PROSES & KARAKTER${p.predikat?.huruf && p.predikat.huruf !== '—' ? ` · ${escapeHtml(p.predikat.huruf)} (${escapeHtml(p.predikat.label || '')})` : ''}</div>
-    <div class="kecil rp-muted">${escapeHtml(p.mode_perhitungan || '')}</div>
-  </div>
-</div>
 <div class="rp-kartu-grid">
-  ${kartu('Kehadiran', kehadiranIsi)}
-  ${kartu('Tugas', tt.terukur === false
-    ? `${tt.terkumpul ?? 0} dikumpulkan${tt.dinilai !== undefined ? ` · ${tt.dinilai} dinilai guru` : ''}${tt.alasan ? `<div class="rp-kecil rp-muted">${escapeHtml(bersihkanV1(tt.alasan))}</div>` : ''}`
-    : `skor ${fmt(tt.skor)} (${tt.terkumpul}/${tt.terbit})`)}
-  ${kartu('Latihan mandiri', `${lh.hariAktif ?? 0}/${lh.targetHari ?? '—'} hari aktif · ${lh.soalDikerjakan ?? 0}/${lh.targetSoal ?? '—'} soal · ${lh.totalJawaban ?? 0} jawaban<br/>skor: <b>${fmt(lh.skor)}</b>`)}
-  ${kartu('Ketepatan waktu', `<span class="rp-muted">belum ada tugas berjatuh tempo pada periode ini</span><div class="rp-kecil rp-muted">${escapeHtml(kw.alasan || '')}</div>`)}
-  ${kartu('Integritas ujian', integritasIsi, (ig.jumlahPelanggaran || 0) > 0 ? 'border-color:#fde68a;background:#fffbeb;' : '')}
-  ${dp.xp ? kartu('XP', `${dp.xp.xp ?? 0} total · ${dp.xp.xpMingguIni ?? 0} minggu ini <span class="rp-muted">(snapshot saat dihitung)</span>`) : ''}
-</div>
-${komponenTakTerukur.length ? `<div class="rp-kecil rp-muted" style="margin-top:4px">Komponen ${escapeHtml(komponenTakTerukur.join(', '))} belum dilaksanakan pada periode ini; bobotnya otomatis menguatkan komponen yang ada.</div>` : ''}`;
+  ${kartu('Kehadiran Tatap Muka', kehadiranIsi, 'border-color:#bbf7d0;background:#f0fdf4;')}
+  ${kartu('Keaktifan &amp; Latihan', latihanIsi, 'border-color:#bfdbfe;background:#eff6ff;')}
+  ${kartu('Sikap &amp; Integritas', integritasIsi, (ig.jumlahPelanggaran || 0) > 0 ? 'border-color:#fde68a;background:#fffbeb;' : 'border-color:#e2e8f0;background:#f8fafc;')}
+</div>`;
 }
 
 
@@ -821,104 +928,52 @@ ${catatanSesi.length ? `
 }
 
 function bagianPerkembangan(p, m = null) {
-  const trenSkala = p.trenSkala || [];
-  const trenHarian = p.trenHarian || [];
   const petaTopik = p.petaTopik || [];
-  const rekomendasi = rekomendasiTampil(petaTopik); // v1.2: snapshot lama ikut berwajah baru
-  const spark = svgSparkline(trenHarian, { lebar: 460, tinggi: 46 });
-  const CAP_TABEL_HARIAN = 40;
-  const harianDitampil = trenHarian.slice(-CAP_TABEL_HARIAN);
-  const dimensiGlobal = p.dimensi_global || {};
-  const dimensiSumber = p.dimensi_global_sumber || {};
-  // Jenjang TANPA TO berskala nasional (SD/SMP yang tidak menyentuh TKA/SNBT):
-  // tren ujian TETAP dianalisis jujur lewat persen benar per paket (dari
-  // snapshot trenHarian jenis 'to') — bukan sekadar tanda '—', dan TANPA
-  // menyulap persen jadi skala nasional (itu mengarang).
-  const trenPersen = trenSkala.length
-    ? []
-    : trenHarian.filter((t) => t.jenis === 'to' && t.skor !== null && t.skor !== undefined);
-  const semangat = trenSemangat(trenHarian);
+  const rekomendasi = rekomendasiTampil(petaTopik);
+  const { berwarna: petaWarna } = petaTampil(petaTopik);
   const radar = m ? seriRadarDariModel(m) : { seri: [], jumlahMapel: 0 };
-  const radarSvg = svgRadar(radar.seri, { ukuran: 240 });
-  const mapelTerpotong = Math.max(0, radar.jumlahMapel - RADAR_MAKS_SERI);
+  const radarSvg = svgRadar(radar.seri, { ukuran: 220 });
+  const semangat = trenSemangat(p.trenHarian || []);
+
+  if (!radarSvg && !petaWarna.length && !rekomendasi.length && !semangat) {
+    return '';
+  }
+
   return `
-${semangat ? `<div class="rp-cara"><b>🔥 Semangat & kebiasaan belajar:</b> tren aktivitas harian <b style="color:${semangat.warna}">${semangat.ikon} ${escapeHtml(semangat.teks)}</b>. Grafik harian di bawah ini adalah bukti mentahnya — naik-turunnya wajar, yang kami jaga adalah arahnya.</div>` : '<div class="rp-cara"><b>🔥 Semangat & kebiasaan belajar:</b> titik aktivitas periode ini masih sedikit, sehingga grafik tren mulai terisi pada sesi-sesi berikutnya.</div>'}
-<h3>Tren try out (skala nasional)</h3>
-${trenSkala.length ? `<table>
-<thead><tr><th>Tanggal</th><th>Try out</th><th>Mode</th><th>Skala</th><th>Nilai/100</th><th>Per subtes</th></tr></thead>
-<tbody>${trenSkala.map((t) => `<tr>
-  <td>${escapeHtml(t.tanggal)}</td>
-  <td>${escapeHtml(t.paketJudul)}</td>
-  <td>${escapeHtml(t.mode || '')}${t.skalaMode ? ` (${escapeHtml(t.skalaMode)})` : ''}</td>
-  <td><b>${fmt(t.skalaTotal)}</b></td>
-  <td>${fmt1(t.nilai100)}</td>
-  <td class="rp-kecil">${(t.perSubtes || []).map((s) => `${escapeHtml(s.kode)}: ${s.skala ?? '—'}`).join(' · ')}</td>
-</tr>`).join('')}</tbody></table>` : (trenPersen.length ? `<table>
-<thead><tr><th>Tanggal</th><th>Try out</th><th>Persen benar</th></tr></thead>
-<tbody>${trenPersen.map((t) => `<tr>
-  <td>${escapeHtml(t.tanggal)}</td>
-  <td>${escapeHtml(t.label)}</td>
-  <td><b>${fmt1(t.skor)}%</b></td>
-</tr>`).join('')}</tbody></table>
-<div class="rp-muted rp-kecil">Jenjang/program ini tidak memakai try out berskala nasional UTBK/TKA — perkembangan ujian dianalisis dari <b>persen benar per paket</b> (angka di atas adalah capaian sesungguhnya, bukan konversi skala). Bila belum ada try out sama sekali, kolom ini menampilkan '—' (belum terukur), TIDAK PERNAH 0.</div>`
-    : '<div class="rp-muted rp-kecil">Belum ada try out berskala nasional pada periode ini — kolom skala dibiarkan \'—\' (belum terukur), tidak dinolkan. Perkembangan tetap terlihat dari kuis, latihan harian, dan tugas di bawah.</div>')}
-
-<h3>Bagan jaring laba-laba — profil 5 dimensi</h3>
-${radarSvg
-    ? `<div class="rp-radar">${radarSvg}</div>
-<div class="rp-muted rp-kecil" style="text-align:center">Garis tebal indigo = dimensi global (semua aktivitas); poligon tipis = per mapel. Sumbu yang tidak tersentuh poligon berarti <b>belum terukur</b> — sengaja tidak digambar di 0.${mapelTerpotong ? ` Menampilkan ${RADAR_MAKS_SERI} mapel pertama dari ${radar.jumlahMapel} (sisanya di tabel Blok A).` : ''}</div>`
-    : '<div class="rp-muted rp-kecil">Belum ada dimensi terukur (perlu minimal bukti kuis/try out/latihan) — bagan tidak digambar daripada menampilkan bentuk kosong yang menyesatkan.</div>'}
-
-<h3>Catatan tren harian</h3>
-${spark || '<div class="rp-muted rp-kecil">Belum ada minimal 2 aktivitas berskor untuk digambar.</div>'}
-${trenHarian.length ? `<table class="rp-kecil">
-<tbody>${harianDitampil.map((t) => `<tr>
-  <td style="width:80px">${escapeHtml(t.tanggal)}</td>
-  <td style="width:52px">${escapeHtml(t.jenis)}</td>
-  <td>${escapeHtml(t.label)}</td>
-  <td style="width:52px;text-align:right">${t.skor === null || t.skor === undefined ? '—' : escapeHtml(t.skor)}</td>
-</tr>`).join('')}</tbody></table>
-${trenHarian.length > CAP_TABEL_HARIAN ? `<div class="rp-muted rp-kecil">Menampilkan ${CAP_TABEL_HARIAN} entri terakhir dari ${trenHarian.length} (snapshot memuat semuanya).</div>` : ''}` : '<div class="rp-muted rp-kecil">Belum ada aktivitas tercatat pada periode ini.</div>'}
-
-<h3>Peta topik (warna = rencana pendampingan, bukan vonis)</h3>
-${(() => {
-      const { berwarna: petaWarna } = petaTampil(petaTopik);
-      return `${petaWarna.length ? `<div>${petaWarna.map((t) => {
-      const w = warnaStatusTopik(t.status);
-      return `<span class="rp-chip" style="border-color:${w};color:${w}" title="${escapeHtml(t.alasan || '')} · sumber: ${escapeHtml((t.sumber || []).join('+'))}">${escapeHtml(t.mapelNama || t.mapelKode || '')}: ${escapeHtml(t.topik)} · ${fmt(t.akurasi)}% (${fmt(t.dicoba)})</span>`;
-    }).join('')}</div>`
-    : '<div class="rp-muted rp-kecil">Peta topik dirakit otomatis dari log pengerjaan kuis dan try out yang sudah dilaksanakan.</div>'}`;
-    })()}
-${rekomendasi.length ? `<div class="rp-kecil" style="margin-top:6px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:7px 10px;color:#1e3a8a"><b>Rencana pendampingan periode depan:</b><ul style="margin:4px 0 0;padding-left:18px">${rekomendasi.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}</ul></div>` : ''}
-
-<h3>Dimensi global (proksi otomatis dari log)</h3>
-<table class="rp-kecil"><tbody>
-${DIMENSI_KEYS.map((k) => {
-    const v = dimensiGlobal[k];
-    return `<tr><td style="width:130px"><b>${DIMENSI_LABEL[k]}</b></td><td style="width:90px;font-weight:700">${Number.isFinite(v) ? v : '<span class="rp-muted">belum terukur</span>'}</td><td class="rp-muted">${escapeHtml(dimensiSumber[k] || '')}</td></tr>`;
-  }).join('')}
-</tbody></table>`;
+${semangat ? `<div class="rp-cara"><b>📈 Ritme &amp; Semangat Belajar:</b> tren aktivitas belajar <b style="color:${semangat.warna}">${semangat.ikon} ${escapeHtml(semangat.teks)}</b>.</div>` : ''}
+${radarSvg ? `
+<h3>Profil 5 Dimensi Belajar</h3>
+<div class="rp-radar">${radarSvg}</div>` : ''}
+${petaWarna.length ? `
+<h3>Peta Penguasaan Topik</h3>
+<div>${petaWarna.slice(0, 12).map((t) => {
+  const w = warnaStatusTopik(t.status);
+  return `<span class="rp-chip" style="border-color:${w};color:${w}">${escapeHtml(t.mapelNama || t.mapelKode || '')}: ${escapeHtml(t.topik)} · ${fmt(t.akurasi)}%</span>`;
+}).join('')}</div>` : ''}
+${rekomendasi.length ? `<div class="rp-kecil" style="margin-top:6px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:7px 10px;color:#1e3a8a"><b>Rekomendasi Pendampingan Periode Berikutnya:</b><ul style="margin:4px 0 0;padding-left:18px">${rekomendasi.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}</ul></div>` : ''}`;
 }
 
-/** HTML satu raport siswa (tanpa <style> — pemanggil menyatukan lewat
- * htmlRaportSiswa/htmlRaportMassal agar CSS tidak dobel saat massal). */
+/** HTML satu raport siswa (desain profesional ramah orang tua). */
 function bagianSiswa(m, { kodeCetak = '', logoUrl = '' } = {}) {
   const idn = m.identitas;
-  const jejak = m.jejak || {};
-  const jumlahSumber = jejak.jumlahDokumenSumber || null;
-  const capResmi = `Laporan Resmi Perkembangan Belajar · ${NAMA_ASISTEN}`
-    + (m.terkunci ? ' · Terverifikasi' : '');
+  const capResmi = `Dokumen Resmi Rapor Hasil Belajar · ${NAMA_PENERBIT}`;
   const inisialSiswa = String(idn.nama || 'S').trim().slice(0, 2).toUpperCase();
   const fotoHtml = idn.fotoUrl
     ? `<div class="rp-foto-box"><img src="${escapeHtml(idn.fotoUrl)}" alt="" /></div>`
     : `<div class="rp-foto-box">${escapeHtml(inisialSiswa)}</div>`;
+  const kh = m.proses?.detail_proses?.kehadiran || {};
+  const toTerbaik = (m.hasilTryoutAkbar || []).length > 0 ? m.hasilTryoutAkbar[0] : null;
+  const blokTka = bagianTryoutAkbarDanTka(m);
+  const blokPerkembangan = m.proses ? bagianPerkembangan(m.proses, m) : '';
+  const hurufProses = blokTka ? 'C' : 'B';
+  const hurufCatatan = blokTka ? 'D' : 'C';
   return `
 <div class="rp">
   <div class="rp-kop">
     <img src="${escapeHtml(logoUrl || LOGO_KOP)}" alt="" />
     <div>
-      <h1>${escapeHtml(idn.namaBimbel)} — RAPOR PERKEMBANGAN BELAJAR</h1>
-      <div class="rp-sub">Periode <b>${escapeHtml(labelPeriodeManusiawi(m.periode))}</b>${kodeCetak ? ` · No. Dokumen ${escapeHtml(kodeCetak)}` : ''}</div>
+      <h1>${escapeHtml(idn.namaBimbel.toUpperCase())} — RAPOR HASIL BELAJAR</h1>
+      <div class="rp-sub">Periode <b>${escapeHtml(labelPeriodeManusiawi(m.periode))}</b>${kodeCetak ? ` · No. ${escapeHtml(kodeCetak)}` : ''}</div>
       <span class="rp-cap">📋 ${escapeHtml(bersihkanLabelPdf(capResmi))}</span>
     </div>
   </div>
@@ -927,16 +982,16 @@ function bagianSiswa(m, { kodeCetak = '', logoUrl = '' } = {}) {
     ${fotoHtml}
     <table class="rp-kecil">
       <tr>
-        <th style="width:98px">Nama Siswa</th><td><b>${escapeHtml(idn.nama)}</b></td>
-        <th style="width:92px">ID Siswa</th><td>${escapeHtml(idn.studentId)}</td>
+        <th style="width:94px">Nama Siswa</th><td><b style="font-size:11.5px">${escapeHtml(idn.nama)}</b></td>
+        <th style="width:86px">ID Siswa</th><td>${escapeHtml(idn.studentId)}</td>
       </tr>
       <tr>
-        <th>Kelas</th><td>${escapeHtml(idn.kelas)}${idn.jenjang ? ` · ${escapeHtml(idn.jenjang)}` : ''}</td>
+        <th>Kelas</th><td><b>${escapeHtml(idn.kelas)}</b>${idn.jenjang ? ` (${escapeHtml(idn.jenjang)})` : ''}</td>
         <th>Program</th><td>${escapeHtml(idn.program || 'Reguler')}</td>
       </tr>
       <tr>
         <th>Periode</th><td>${escapeHtml(labelPeriodeManusiawi(m.periode))}</td>
-        <th>Dicetak pada</th><td>${escapeHtml(fmtTglPanjang(new Date().toISOString()))}</td>
+        <th>Tanggal Cetak</th><td>${escapeHtml(fmtTglPanjang(new Date().toISOString()))}</td>
       </tr>
     </table>
   </div>
@@ -944,63 +999,78 @@ function bagianSiswa(m, { kodeCetak = '', logoUrl = '' } = {}) {
   <div class="rp-ringkas">
     <div class="rp-angka">
       <div class="besar" style="color:${warnaPredikatHuruf(m.ringkasan.predikatAkademik.huruf)}">${fmt(m.ringkasan.rataRataAkademik)}</div>
-      <div class="kecil">${Number.isFinite(m.ringkasan.rataRataAkademik) ? 'CAPAIAN AKADEMIK TERUKUR' : 'CAPAIAN AKADEMIK · TERISI OTOMATIS DARI ASESMEN BERIKUTNYA'} · ${escapeHtml(m.ringkasan.predikatAkademik.huruf)} (${escapeHtml(m.ringkasan.predikatAkademik.label || '')})</div>
+      <div class="kecil">Rata-Rata Akademik</div>
+      <div class="sub-angka">${m.ringkasan.predikatAkademik.huruf !== '—' ? `Predikat ${escapeHtml(m.ringkasan.predikatAkademik.huruf)} (${escapeHtml(m.ringkasan.predikatAkademik.label || '')})` : 'Dalam pendampingan'}</div>
     </div>
     <div class="rp-angka">
       <div class="besar" style="color:${warnaPredikatHuruf(m.ringkasan.predikatProses.huruf)}">${fmt(m.ringkasan.nilaiProses)}</div>
-      <div class="kecil">NILAI PROSES & KARAKTER · ${escapeHtml(m.ringkasan.predikatProses.huruf)} (${escapeHtml(m.ringkasan.predikatProses.label || '')})</div>
+      <div class="kecil">Sikap &amp; Proses Belajar</div>
+      <div class="sub-angka">${m.ringkasan.predikatProses.huruf !== '—' ? `Predikat ${escapeHtml(m.ringkasan.predikatProses.huruf)} (${escapeHtml(m.ringkasan.predikatProses.label || '')})` : 'Terpantau aktif'}</div>
     </div>
+    <div class="rp-angka">
+      <div class="besar" style="color:#15803d">${kh.total ? `${fmt(kh.persenHadir)}%` : 'Aktif'}</div>
+      <div class="kecil">Kehadiran Kelas</div>
+      <div class="sub-angka">${kh.total ? `${kh.hadir} dari ${kh.total} sesi hadir` : 'Terpantau tentor'}</div>
+    </div>
+    ${toTerbaik ? `
+    <div class="rp-angka" style="border-color:#99f6e4;background:#f0fdfa">
+      <div class="besar" style="color:#0f766e">${fmt(toTerbaik.skor)}</div>
+      <div class="kecil">Try Out Akbar TKA</div>
+      <div class="sub-angka">Nilai ${fmt(toTerbaik.skorPersen)}/100 · ${toTerbaik.totalBenar ?? 0}/${toTerbaik.totalSoal ?? 0} benar</div>
+    </div>` : ''}
   </div>
 
   <div class="rp-narasi">
-    <b>📖 Laporan untuk Orang Tua/Wali${isiNarasiUtama(m).dariGuru ? ' — capaian dinilai tentor' : ''}.</b> ${bersihkanLabelPdf(isiNarasiUtama(m).html)}
+    <b>📖 Ringkasan Perkembangan untuk Orang Tua / Wali</b>
+    <div style="margin-top:3px">${bersihkanLabelPdf(isiNarasiUtama(m).html)}</div>
   </div>
-  <div class="rp-kecil rp-muted" style="margin:-4px 0 6px">Nilai capaian akademik dan nilai proses/karakter disajikan secara terpisah agar orang tua/wali memperoleh gambaran perkembangan belajar yang utuh.</div>
 
-  <h2>BLOK A — CAPAIAN AKADEMIK PER MAPEL</h2>
+  <h2>BAGIAN A — CAPAIAN AKADEMIK PER MATA PELAJARAN</h2>
   ${m.akademik.length ? `<table>
-    <thead><tr><th>Mapel</th><th style="width:70px">Kuis</th><th style="width:70px">Tugas</th><th style="width:120px">Ujian / try out</th><th style="width:48px">Nilai</th><th style="width:40px">Pred.</th><th style="width:34%">Rincian &amp; Deskripsi Capaian</th></tr></thead>
-    <tbody>${m.akademik.map(bagianAkademik).join('')}</tbody>
-  </table>` : '<div class="rp-muted rp-kecil">Tidak ada aktivitas akademik terdeteksi pada periode ini.</div>'}
+    <thead>
+      <tr>
+        <th style="width:28px;text-align:center">No</th>
+        <th style="width:145px">Mata Pelajaran</th>
+        <th style="width:54px;text-align:center">Nilai</th>
+        <th style="width:94px;text-align:center">Predikat</th>
+        <th>Rincian Penilaian &amp; Capaian</th>
+      </tr>
+    </thead>
+    <tbody>${m.akademik.map((item, idx) => bagianAkademik(item, idx)).join('')}</tbody>
+  </table>` : '<div class="rp-muted rp-kecil">Belum ada nilai mata pelajaran pada periode ini.</div>'}
 
-  <h2>BLOK B — PROSES & KARAKTER</h2>
-  ${m.proses ? bagianProses(m.proses) : '<div class="rp-muted rp-kecil">Dokumen blok proses tidak ditemukan untuk periode ini (belum diterbitkan).</div>'}
-  ${m.proses ? bagianRekamJejakHarian(m.proses) : ''}
+  ${blokTka}
 
-  <h2>BLOK C — PERKEMBANGAN & PETA TOPIK</h2>
-  ${m.proses ? bagianPerkembangan(m.proses, m) : '<div class="rp-muted rp-kecil">Tren & peta topik tersedia setelah blok proses diterbitkan.</div>'}
+  <h2>BAGIAN ${hurufProses} — KEHADIRAN, KEAKTIFAN &amp; PROFIL PERKEMBANGAN</h2>
+  ${m.proses ? bagianProses(m.proses) : '<div class="rp-muted rp-kecil">Kehadiran &amp; keaktifan belajar terpantau langsung oleh tentor pendamping.</div>'}
+  ${blokPerkembangan}
 
-  <h2>CATATAN GURU</h2>
-  <div class="rp-catatan">${m.catatanGuru ? escapeHtml(bersihkanLabelPdf(m.catatanGuru)) : '<span class="rp-muted">(Catatan tambahan tentor dapat disampaikan saat sesi konsultasi bersama orang tua/wali)</span>'}</div>
-
-
+  <h2>BAGIAN ${hurufCatatan} — CATATAN PEMBIMBING</h2>
+  <div class="rp-catatan">${m.catatanGuru ? escapeHtml(bersihkanLabelPdf(m.catatanGuru)) : '<span class="rp-muted">Pertahankan semangat dan konsistensi belajar. Evaluasi lanjutan serta strategi pendampingan dapat dikonsultasikan bersama tim tentor Bimbingan Belajar Gemilang.</span>'}</div>
 
   <div class="rp-ttd">
     <div>Hormat kami,<br/><b>${escapeHtml(NAMA_PENERBIT)}</b>
-      <div class="garis">(...........................)</div>
-      <div>Tentor Pendamping</div>
+      <div class="garis">( ........................................ )</div>
+      <div>Koordinator Akademik / Pembimbing</div>
     </div>
-    <div style="text-align:right">Orang Tua/Wali,
-      <div class="garis">(...........................)</div>
-      <div>Nama &amp; tanda tangan</div>
+    <div style="text-align:right">Mengetahui,<br/><b>Orang Tua / Wali Siswa</b>
+      <div class="garis">( ........................................ )</div>
+      <div>Nama &amp; Tanda Tangan</div>
     </div>
   </div>
 
   <div class="rp-footer">
-    ${escapeHtml(jejak.keterangan || '')}
-    ${jumlahSumber ? `<br/>Dokumen sumber yang dipindai: kuis ${jumlahSumber.kuis ?? 0} · sesi TO ${jumlahSumber.sesi ?? 0} · absensi ${jumlahSumber.absensi ?? 0} · tugas ${jumlahSumber.tugas ?? 0} · latihan ${jumlahSumber.latihan ?? 0}.` : ''}
-    ${m.versiMesin ? ` Mesin ${escapeHtml(m.versiMesin)}.` : ''} Angka pada dokumen ini tertelusur ke log aktivitas dan tidak berubah setelah diterbitkan.
+    Dokumen resmi diterbitkan oleh ${escapeHtml(NAMA_PENERBIT)} · Disusun secara objektif berdasarkan hasil evaluasi tentor dan catatan belajar siswa (${escapeHtml(NAMA_ASISTEN)}).
   </div>
 </div>`;
 }
 
 /** Judul dokumen cetak (masuk <title> dialog print → nama file PDF). */
 export function judulCetakRaport({ nama = '', periode = '' } = {}) {
-  return `Rapot ${String(nama || 'Siswa')} — ${labelPeriodeManusiawi(periode)}`;
+  return `Rapor ${String(nama || 'Siswa')} — ${labelPeriodeManusiawi(periode)}`;
 }
 
-/** HTML lengkap SATU siswa, siap disodorkan ke cetakLewatIframe.
- * `logoUrl` opsional → mengganti LOGO_KOP (mis. logo transparan bimbel). */
+/** HTML lengkap SATU siswa, siap disodorkan ke cetakLewatIframe. */
 export function htmlRaportSiswa(opts = {}) {
   const m = siapkanModelRaport(opts);
   const kode = `GM-RPT-${Date.now().toString(36).toUpperCase()}`;
@@ -1008,37 +1078,39 @@ export function htmlRaportSiswa(opts = {}) {
 }
 
 /** HTML KUMPULAN raport (cetak massal per jenjang/kelas): halaman sampul +
- * satu raport per siswa, masing-masing mulai di halaman baru.
- * @param {{daftar:Array<{dokAkademik,dokProses,catatanGuru?}>, judul?:string, periodeLabel?:string, logoUrl?:string}} opts */
+ * satu raport per siswa, masing-masing mulai di halaman baru. */
 export function htmlRaportMassal({ daftar = [], judul = '', periodeLabel = '', logoUrl = '' } = {}) {
   const models = (Array.isArray(daftar) ? daftar : [])
     .map((d) => siapkanModelRaport(d))
     .filter((m) => m.identitas.nama !== '—');
-  const barisSampul = models.map((m, i) => `<tr>
-    <td>${i + 1}</td>
+  const barisSampul = models.map((m, i) => {
+    const to0 = (m.hasilTryoutAkbar || [])[0];
+    return `<tr>
+    <td style="text-align:center">${i + 1}</td>
     <td><b>${escapeHtml(m.identitas.nama)}</b></td>
     <td>${escapeHtml(m.identitas.kelas)}</td>
-    <td style="text-align:center">${fmt(m.ringkasan.rataRataAkademik)}</td>
-    <td style="text-align:center;color:${warnaPredikatHuruf(m.ringkasan.predikatAkademik.huruf)};font-weight:700">${escapeHtml(m.ringkasan.predikatAkademik.huruf)}</td>
+    <td style="text-align:center"><b>${fmt(m.ringkasan.rataRataAkademik)}</b></td>
+    <td style="text-align:center;color:${warnaPredikatHuruf(m.ringkasan.predikatAkademik.huruf)};font-weight:800">${escapeHtml(m.ringkasan.predikatAkademik.huruf)}</td>
     <td style="text-align:center">${fmt(m.ringkasan.nilaiProses)}</td>
-    <td style="text-align:center;color:${warnaPredikatHuruf(m.ringkasan.predikatProses.huruf)};font-weight:700">${escapeHtml(m.ringkasan.predikatProses.huruf)}</td>
+    <td style="text-align:center">${to0 ? `<b>${fmt(to0.skor)}</b> (${fmt(to0.skorPersen)}%)` : '—'}</td>
     <td style="text-align:center">${(m.akademik || []).filter((d) => Number.isFinite(d.nilai_akhir)).length}/${(m.akademik || []).length}</td>
-  </tr>`).join('');
+  </tr>`;
+  }).join('');
   const sampul = `
 <div class="rp">
   <div class="rp-kop">
     <img src="${escapeHtml(logoUrl || LOGO_KOP)}" alt="" />
     <div>
-      <h1>${escapeHtml(judul || 'Kumpulan Rapor Perkembangan Belajar')}</h1>
+      <h1>${escapeHtml(judul || 'KUMPULAN RAPOR HASIL BELAJAR SISWA')}</h1>
       <div class="rp-sub">Periode <b>${escapeHtml(labelPeriodeManusiawi(periodeLabel))}</b> · ${models.length} siswa · dicetak ${escapeHtml(fmtTglPanjang(new Date().toISOString()))}</div>
-      <span class="rp-cap">📋 Dokumen Resmi Kumpulan Rapor Perkembangan Belajar · ${escapeHtml(NAMA_PENERBIT)}</span>
+      <span class="rp-cap">📋 Dokumen Resmi Rekap Rapor · ${escapeHtml(NAMA_PENERBIT)}</span>
     </div>
   </div>
   <table class="rp-kecil">
-    <thead><tr><th>No</th><th>Nama</th><th>Kelas</th><th>Akademik</th><th>Pred.</th><th>Proses</th><th>Pred.</th><th>Mapel terukur</th></tr></thead>
+    <thead><tr><th style="width:28px;text-align:center">No</th><th>Nama Siswa</th><th>Kelas</th><th style="text-align:center">Akademik</th><th style="text-align:center">Pred.</th><th style="text-align:center">Proses</th><th style="text-align:center">Try Out Akbar</th><th style="text-align:center">Mapel</th></tr></thead>
     <tbody>${barisSampul || '<tr><td colspan="8" class="rp-muted">Tidak ada siswa untuk dicetak.</td></tr>'}</tbody>
   </table>
-  <div class="rp-muted rp-kecil">Catatan guru dan capaian pengamatan tentor ikut disertakan secara otomatis bila tersedia untuk periode terkait. Nilai akademik dan proses/karakter disajikan secara terpisah oleh Astro Gemilang agar orang tua memperoleh gambaran belajar yang utuh.</div>
+  <div class="rp-muted rp-kecil">Seluruh nilai mata pelajaran, capaian pengamatan tentor, kehadiran, serta hasil Try Out Akbar &amp; Pendampingan TKA disertakan otomatis pada masing-masing lembar rapor siswa di halaman berikutnya.</div>
 </div>`;
   const halaman = models.map((m, i) => (
     `<div${i > 0 ? ' class="rp-hal"' : ' style="page-break-before:always"'}>${bagianSiswa(m, { logoUrl })}</div>`
