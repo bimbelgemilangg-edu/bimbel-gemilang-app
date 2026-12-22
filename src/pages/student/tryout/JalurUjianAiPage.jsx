@@ -775,6 +775,26 @@ export default function JalurUjianAiPage() {
         console.warn('Gagal menyimpan record terbitan siswa:', e);
       }
     }
+    // Perbarui sesiList secara instan (optimistik) untuk paket terbitan guru agar kartu langsung
+    // terkunci pada putaran aktif tanpa menunggu reload (mencegah siswa mengulang putaran tanpa izin guru).
+    if (sesiLatihanAktif?.paket && (sesiLatihanAktif.paket.isPaketTerbitan || String(sesiLatihanAktif.paket.id || '').startsWith('pendampingan_'))) {
+      const skorBaru = hasil.skor != null
+        ? Math.round(Number(hasil.skor))
+        : Math.round(((hasil.totalBenar || 0) / Math.max(1, hasil.totalSoal || 10)) * 100);
+      const sesiOptimistik = {
+        id: `local_${sesiLatihanAktif.paket.id}_${Date.now()}`,
+        paketId: sesiLatihanAktif.paket.id,
+        mapel: sesiLatihanAktif.paket.mapel || sesiLatihanAktif.subtes?.nama || 'Matematika',
+        totalSkorPersen: skorBaru,
+        skor: skorBaru,
+        benarCount: hasil.totalBenar || 0,
+        totalSoal: hasil.totalSoal || 10,
+        putaranKe: Number(sesiLatihanAktif.paket.putaranKe || 1),
+        waktuSelesaiMs: Date.now(),
+      };
+      setSesiList((prev) => [...(prev || []), sesiOptimistik]);
+    }
+
     setSesiLatihanAktif(null);
     setRefreshLatihanTick((t) => t + 1);
   };
@@ -1276,12 +1296,12 @@ export default function JalurUjianAiPage() {
                   {sedangSegarkanTerbitan ? '⏳ Memuat...' : '🔄 Muat Ulang'}
                 </button>
                 <span style={{ fontSize: 12, fontWeight: 700, color: '#0d9488' }}>
-                  {daftarTerbitanTentor.filter((p) => p.status === 'aktif' || p.terbuka !== false).length} Paket Terbuka
+                  {daftarTerbitanTentor.filter((p) => p && !p.dihapus && p.status !== 'dihapus' && p.status !== 'nonaktif' && p.terbuka !== false).length} Paket Terbuka
                 </span>
               </div>
             </div>
 
-            {daftarTerbitanTentor.filter((p) => p.status === 'aktif' || p.terbuka !== false).length === 0 ? (
+            {daftarTerbitanTentor.filter((p) => p && !p.dihapus && p.status !== 'dihapus' && p.status !== 'nonaktif' && p.terbuka !== false).length === 0 ? (
               <div style={{
                 background: '#ffffff',
                 border: '1.5px dashed #cbd5e1',
@@ -1300,14 +1320,14 @@ export default function JalurUjianAiPage() {
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 14 }}>
                 {daftarTerbitanTentor
-                  .filter((p) => p.status === 'aktif' || p.terbuka !== false)
+                  .filter((p) => p && !p.dihapus && p.status !== 'dihapus' && p.status !== 'nonaktif' && p.terbuka !== false)
                   .map((pkt) => {
                     const jumlahSoal = pkt.jumlahSoal || (pkt.daftarSoal ? pkt.daftarSoal.length : (pkt.soalList ? pkt.soalList.length : 0));
                     const soalListPkt = pkt.daftarSoal || pkt.soalList || [];
                     const pktIdKey = String(pkt.id || pkt.docId || '');
-                    const putaranPaket = Number(pkt.putaranKe || 1);
+                    const putaranPaket = Math.max(1, Number(pkt.putaranKe || 1));
 
-                    // Kumpulkan riwayat pengerjaan siswa sendiri untuk paket ini dari tryout_sesi (+ fallback localStorage)
+                    // Kumpulkan riwayat pengerjaan siswa sendiri untuk paket ini dari tryout_sesi
                     const riwayatSesiPkt = (sesiList || [])
                       .filter((s) => s && (String(s.paketId || '') === pktIdKey || (pkt.docId && String(s.paketId || '') === String(pkt.docId))))
                       .map((s) => ({
@@ -1322,7 +1342,10 @@ export default function JalurUjianAiPage() {
                     const skorTerakhirSiswa = sudahPernahCoba ? riwayatSesiPkt[riwayatSesiPkt.length - 1].skor : null;
                     const skorTerbaikSiswa = sudahPernahCoba ? Math.max(...riwayatSesiPkt.map((r) => r.skor)) : null;
                     const isTuntasSiswa = skorTerakhirSiswa != null && skorTerakhirSiswa >= 75;
-                    const nomorPutaranBerikut = Math.max(putaranPaket, riwayatSesiPkt.length + 1);
+                    // KONTROL PENUH TENTOR: siswa hanya boleh mengerjakan hingga batas `putaranPaket`
+                    // yang resmi dibuka guru. Sistem TIDAK BOLEH membuka Putaran 2 / 3 otomatis!
+                    const sudahSelesaiPutaranAktif = riwayatSesiPkt.length >= putaranPaket;
+                    const putaranYangDikerjakan = Math.min(putaranPaket, riwayatSesiPkt.length + 1);
 
                     return (
                       <div
@@ -1426,10 +1449,12 @@ export default function JalurUjianAiPage() {
                                   );
                                 })}
                               </div>
-                              <div style={{ fontSize: 11, color: isTuntasSiswa ? '#15803d' : '#9a3412', fontWeight: 600 }}>
-                                {isTuntasSiswa
-                                  ? `✅ Sudah mencapai KKM ≥ 75! Boleh kerjakan lagi bersama kelas agar makin mantap.`
-                                  : `🎯 Target Putaran ${nomorPutaranBerikut}: Lampaui skor ${skorTerakhirSiswa} dan capai KKM ≥ 75!`}
+                              <div style={{ fontSize: 11, color: sudahSelesaiPutaranAktif ? '#334155' : (isTuntasSiswa ? '#15803d' : '#9a3412'), fontWeight: 600, lineHeight: 1.45 }}>
+                                {sudahSelesaiPutaranAktif
+                                  ? (isTuntasSiswa
+                                    ? `✅ Putaran ${putaranPaket} selesai & mencapai KKM ≥ 75! Menunggu guru membuka paket soal berikutnya.`
+                                    : `✅ Putaran ${putaranPaket} sudah kamu kerjakan. Tunggu pembahasan kelas — putaran atau soal baru hanya terbuka bila diaktifkan oleh guru.`)
+                                  : `🎯 Putaran ${putaranPaket} Dibuka Guru: Lampaui skor ${skorTerakhirSiswa} dan capai KKM ≥ 75!`}
                               </div>
                             </div>
                           )}
@@ -1440,65 +1465,89 @@ export default function JalurUjianAiPage() {
                         </div>
 
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const soalPulih = perbaikiDaftarSoalTerbitan(soalListPkt);
-                              const soalTernormalisasi = soalPulih
-                                .map((s, idx) => {
-                                  const norm = normalisasiButir(s, pkt.subtes || pkt.mapel || 'MTK', pkt.bab || pkt.namaBab || 'Pendampingan', idx + 1) || s;
-                                  if (!norm) return null;
-                                  // Pertahankan kodeSoal persis dari paket terbitan tentor agar 100% cocok dengan lembar cetak gunting-tempel!
-                                  const kodeAsli = s?.kodeSoal || s?.kodeUnik || norm.kodeSoal || norm.kodeUnik || '';
-                                  return kodeAsli ? { ...norm, kodeSoal: kodeAsli, kodeUnik: kodeAsli.replace(/^#/, '') } : norm;
-                                })
-                                .filter(Boolean);
-                              setSesiLatihanAktif({
-                                subtes: {
-                                  kode: pkt.subtesKode || pkt.subtes || pkt.mapel || 'TKA',
-                                  nama: pkt.subtes || pkt.mapel || 'Latihan Kelas Tentor',
-                                },
-                                paket: {
-                                  id: pkt.id || pkt.docId,
-                                  judul: pkt.judulPaket || pkt.judul,
-                                  mapel: pkt.mapel || pkt.subtes || 'Matematika',
-                                  subtesKode: pkt.subtesKode || pkt.subtes || 'MTK',
-                                  jenjang: pkt.jenjang || targetJenjang?.jenjang || 'SMP',
-                                  tentorNama: pkt.tentorNama || '',
-                                  isPaketTerbitan: true,
-                                  putaranKe: nomorPutaranBerikut,
-                                  babNomor: Number(pkt.babNomor || 1),
-                                  bab: pkt.bab || pkt.namaBab || 'Bab 1: Bilangan',
-                                },
-                                daftarSoal: soalTernormalisasi,
-                                mode: 'Active Recall',
-                                isWeeklyDrill: false,
-                              });
-                            }}
-                            style={{
-                              width: '100%',
-                              padding: '10px 14px',
-                              borderRadius: 10,
-                              border: 'none',
-                              background: sudahPernahCoba && !isTuntasSiswa ? '#0284c7' : '#0d9488',
-                              color: '#ffffff',
-                              fontSize: 13,
-                              fontWeight: 800,
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              gap: 6,
-                              boxShadow: '0 4px 10px rgba(13, 148, 136, 0.25)',
-                            }}
-                          >
-                            <Play size={15} />
-                            <span>
-                              {sudahPernahCoba
-                                ? `🔁 Kerjakan Lagi (Putaran ${nomorPutaranBerikut} · Tingkatkan Nilai)`
-                                : 'Kerjakan di Kelas (Buku Besar)'}
-                            </span>
-                          </button>
+                          {sudahSelesaiPutaranAktif ? (
+                            <button
+                              type="button"
+                              disabled
+                              style={{
+                                width: '100%',
+                                padding: '10px 14px',
+                                borderRadius: 10,
+                                border: '1.5px solid #cbd5e1',
+                                background: '#f1f5f9',
+                                color: '#475569',
+                                fontSize: 12.5,
+                                fontWeight: 800,
+                                cursor: 'not-allowed',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: 6,
+                              }}
+                            >
+                              <span>🔒 Putaran {putaranPaket} Selesai · Menunggu Guru</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const soalPulih = perbaikiDaftarSoalTerbitan(soalListPkt);
+                                const soalTernormalisasi = soalPulih
+                                  .map((s, idx) => {
+                                    const norm = normalisasiButir(s, pkt.subtes || pkt.mapel || 'MTK', pkt.bab || pkt.namaBab || 'Pendampingan', idx + 1) || s;
+                                    if (!norm) return null;
+                                    // Pertahankan kodeSoal persis dari paket terbitan tentor agar 100% cocok dengan lembar cetak gunting-tempel!
+                                    const kodeAsli = s?.kodeSoal || s?.kodeUnik || norm.kodeSoal || norm.kodeUnik || '';
+                                    return kodeAsli ? { ...norm, kodeSoal: kodeAsli, kodeUnik: kodeAsli.replace(/^#/, '') } : norm;
+                                  })
+                                  .filter(Boolean);
+                                setSesiLatihanAktif({
+                                  subtes: {
+                                    kode: pkt.subtesKode || pkt.subtes || pkt.mapel || 'TKA',
+                                    nama: pkt.subtes || pkt.mapel || 'Latihan Kelas Tentor',
+                                  },
+                                  paket: {
+                                    id: pkt.id || pkt.docId,
+                                    judul: pkt.judulPaket || pkt.judul,
+                                    mapel: pkt.mapel || pkt.subtes || 'Matematika',
+                                    subtesKode: pkt.subtesKode || pkt.subtes || 'MTK',
+                                    jenjang: pkt.jenjang || targetJenjang?.jenjang || 'SMP',
+                                    tentorNama: pkt.tentorNama || '',
+                                    isPaketTerbitan: true,
+                                    putaranKe: putaranYangDikerjakan,
+                                    babNomor: Number(pkt.babNomor || 1),
+                                    bab: pkt.bab || pkt.namaBab || 'Bab 1: Bilangan',
+                                  },
+                                  daftarSoal: soalTernormalisasi,
+                                  mode: 'Active Recall',
+                                  isWeeklyDrill: false,
+                                });
+                              }}
+                              style={{
+                                width: '100%',
+                                padding: '10px 14px',
+                                borderRadius: 10,
+                                border: 'none',
+                                background: sudahPernahCoba && !isTuntasSiswa ? '#0284c7' : '#0d9488',
+                                color: '#ffffff',
+                                fontSize: 13,
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: 6,
+                                boxShadow: '0 4px 10px rgba(13, 148, 136, 0.25)',
+                              }}
+                            >
+                              <Play size={15} />
+                              <span>
+                                {sudahPernahCoba
+                                  ? `🔁 Kerjakan Putaran ${putaranPaket} (Tingkatkan Nilai)`
+                                  : `Kerjakan di Kelas${putaranPaket > 1 ? ` (Putaran ${putaranPaket})` : ''} (Buku Besar)`}
+                              </span>
+                            </button>
+                          )}
                         </div>
                       </div>
                     );

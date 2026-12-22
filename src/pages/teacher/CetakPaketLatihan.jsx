@@ -969,9 +969,10 @@ export default function CetakPaketLatihan() {
     const putaranBaru = Number(pktTarget.putaranKe || 1) + 1;
     const judulPkt = pktTarget.judulPaket || pktTarget.judul || 'Paket Latihan';
     const yakin = window.confirm(
-      `Buka Putaran Ke-${putaranBaru} untuk paket "${judulPkt}"?\n\n` +
-      `• Paket soal yang SAMA akan terbuka lagi untuk SEMUA siswa di kelas ini.\n` +
-      `• Riwayat nilai Putaran 1${putaranBaru > 2 ? `–${putaranBaru - 1}` : ''} setiap siswa TETAP TERSIMPAN agar siswa bisa membandingkan dan menaikkan nilainya (target KKM ≥ 75).`
+      `Buka Putaran Ke-${putaranBaru} (SOAL YANG SAMA) untuk paket "${judulPkt}"?\n\n` +
+      `• Paket soal yang SAMA akan terbuka lagi 1x untuk siswa yang sudah menyelesaikan Putaran ${putaranBaru - 1}.\n` +
+      `• Riwayat nilai Putaran 1${putaranBaru > 2 ? `–${putaranBaru - 1}` : ''} setiap siswa TETAP TERSIMPAN agar siswa bisa menaikkan nilainya (target KKM ≥ 75).\n` +
+      `• Catatan: Jika ingin memberikan SOAL BARU, klik Batal lalu gunakan tombol "✨ Paket Baru (Soal Beda)".`
     );
     if (!yakin) return;
 
@@ -1152,7 +1153,7 @@ export default function CetakPaketLatihan() {
   };
 
   const handleToggleAksesTerbitan = async (pkt) => {
-    const statusSekarang = pkt.status === 'aktif' || pkt.terbuka !== false;
+    const statusSekarang = Boolean(pkt) && !pkt.dihapus && pkt.status !== 'dihapus' && pkt.status !== 'nonaktif' && pkt.terbuka !== false;
     const statusBaru = !statusSekarang;
     const resToggle = await perbaruiPaketPendampingan(db, pkt, {
       status: statusBaru ? 'aktif' : 'nonaktif',
@@ -4519,7 +4520,7 @@ export default function CetakPaketLatihan() {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {daftarTerbitanSaya.map((pkt) => {
-              const isAktif = pkt.status === 'aktif' || pkt.terbuka !== false;
+              const isAktif = Boolean(pkt) && !pkt.dihapus && pkt.status !== 'dihapus' && pkt.status !== 'nonaktif' && pkt.terbuka !== false;
               return (
                 <div
                   key={pkt.id}

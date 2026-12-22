@@ -451,7 +451,7 @@ export default function DashboardGuruTkaView({
   }, []);
 
   const labelKelas = labelKelasUjianAkhir(jenjangAktif);
-  const paketAktifList = daftarTerbitanSaya.filter((p) => p.status === 'aktif' || p.terbuka !== false);
+  const paketAktifList = daftarTerbitanSaya.filter((p) => Boolean(p) && !p.dihapus && p.status !== 'dihapus' && p.status !== 'nonaktif' && p.terbuka !== false);
   const paketTampil = (paketAktifList.length > 0 ? paketAktifList : daftarTerbitanSaya).slice(0, 4);
 
   const warnaBanner = [
@@ -591,7 +591,7 @@ export default function DashboardGuruTkaView({
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 14 }}>
               {paketTampil.map((pkt, idx) => {
                 const palet = warnaBanner[idx % warnaBanner.length];
-                const isAktif = pkt.status === 'aktif' || pkt.terbuka !== false;
+                const isAktif = Boolean(pkt) && !pkt.dihapus && pkt.status !== 'dihapus' && pkt.status !== 'nonaktif' && pkt.terbuka !== false;
                 const jmlSoal = pkt.totalSoal || pkt.jumlahSoal || pkt.daftarSoal?.length || 0;
                 const putaran = Number(pkt.putaranKe || 1);
                 return (
