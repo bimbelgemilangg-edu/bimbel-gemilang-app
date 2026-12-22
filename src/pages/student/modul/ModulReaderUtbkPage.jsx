@@ -66,6 +66,7 @@ import {
 import { useProfilSiswa } from '../../../utils/profilSiswa';
 import { deteksiTingkatSiswa } from '../../../utils/tingkatSiswa';
 import RenderMath from '../../../components/RenderMath';
+import PdfModulBabReader from '../elearning/PdfModulBabReader';
 
 function VisualDiagramBox({ svgContent, judul = 'Diagram Analisis Visual', caption }) {
   if (!svgContent) return null;
@@ -616,8 +617,52 @@ export default function ModulReaderUtbkPage() {
         />
       )}
 
-      {/* 📚 MATERI PEMBELAJARAN (UNIT TKA SMP / KONSEP UTBK SMA) */}
-      {bab.units && bab.units.length > 0 ? (
+      {/* 📚 MATERI PEMBELAJARAN (MODUL PDF HD CARA GEMILANG / UNIT TKA SMP / KONSEP UTBK SMA) */}
+      {bab.pdfMode === 'utama' && bab.pdfBabUrl ? (
+        <div style={{ marginBottom: 28 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
+            <h2 style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <FileText size={18} style={{ color: subtest.badgeWarna || '#ea580c' }} />
+              Modul PDF HD Cara Gemilang ({bab.pdfBabHalaman || bab.pdfTotalHalaman} Halaman)
+            </h2>
+            <button
+              type="button"
+              disabled={downloadingPdf}
+              onClick={() => handleUnduhPdfAsli(bab.pdfBabUrl, bab.pdfBabFilename || bab.pdfFilename)}
+              style={{
+                background: '#fff7ed',
+                color: '#c2410c',
+                border: '1px solid #fed7aa',
+                padding: '6px 12px',
+                borderRadius: 9,
+                fontSize: 11.5,
+                fontWeight: 800,
+                cursor: downloadingPdf ? 'wait' : 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              <Download size={13} /> Unduh PDF Bab Ini ({bab.pdfBabHalaman} Hal)
+            </button>
+          </div>
+          <PdfModulBabReader
+            bab={{
+              babId: bab.id,
+              pdfUrl: bab.pdfBabUrl,
+              jumlahHalaman: bab.pdfBabHalaman || bab.pdfTotalHalaman || 18,
+              subbab: bab.subbab || [],
+              halamanLatihan: bab.halamanLatihan,
+              halamanKunci: bab.halamanKunci,
+              judulBab: bab.judul,
+            }}
+            accentColor={subtest.badgeWarna || '#ea580c'}
+            isCompleted={isSelesai}
+            isMobile={isMobile}
+            onMarkComplete={handleTandaiSelesai}
+          />
+        </div>
+      ) : bab.units && bab.units.length > 0 ? (
         <div style={{ marginBottom: 28 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
             <h2 style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>

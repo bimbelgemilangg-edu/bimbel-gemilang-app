@@ -1,5 +1,5 @@
 // src/data/elearningRegulerSmp9Data.js
-// Katalog Resmi E-Learning Reguler SMP Kelas 9 (5 Mapel · 26 Bab · 125 Subbab · 207 Hal PDF HD · 1.035 Soal Master)
+// Katalog Resmi E-Learning Reguler SMP Kelas 9 (5 Mapel · 26 Bab · 125 Subbab · 212 Hal PDF HD · 1.035 Soal Master)
 // Seluruh PDF per bab disimpan di Supabase Storage (bucket materi-bimbel).
 
 export const ELEARNING_SMP9_MAPEL = [
@@ -29,8 +29,8 @@ export const ELEARNING_SMP9_MAPEL = [
         "semester": 1,
         "babNomor": 1,
         "judulBab": "Sistem Persamaan Linear Dua Variabel (SPLDV)",
-        "jumlahHalaman": 8,
-        "estimasiMenit": 16,
+        "jumlahHalaman": 10,
+        "estimasiMenit": 20,
         "subbab": [
           {
             "huruf": "A",
@@ -45,24 +45,24 @@ export const ELEARNING_SMP9_MAPEL = [
           {
             "huruf": "C",
             "judul": "Metode Eliminasi, Campuran, Dan SPLDV Pecahan",
-            "halaman": 3
+            "halaman": 4
           },
           {
             "huruf": "D",
-            "judul": "Trik Cepat Gemilang (determinan Silang & Kombinasi Langsung)",
+            "judul": "Trik Cepat Gemilang (Determinan Silang & Kombinasi Langsung)",
             "halaman": 5
           },
           {
             "huruf": "E",
-            "judul": "Pemodelan Masalah Kontekstual (soal Cerita SPLDV)",
+            "judul": "Pemodelan Masalah Kontekstual (Soal Cerita SPLDV)",
             "halaman": 6
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-9/bab-01/pdf/smp9-mtk-bab01-sistem-persamaan-linear-dua-variabel-spldv.pdf",
-        "halamanLatihan": 7,
-        "halamanKunci": 8,
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-9/bab-01/pdf/smp9-mtk-bab01-sistem-persamaan-linear-dua-variabel-spldv.pdf?v=20261222",
+        "halamanLatihan": 8,
+        "halamanKunci": 10,
         "storagePath": "materi/matematika/kelas-9/bab-01/pdf/smp9-mtk-bab01-sistem-persamaan-linear-dua-variabel-spldv.pdf",
-        "fileSizeMB": 1.98
+        "fileSizeMB": 2.0
       },
       {
         "babId": "smp9-mtk-bab-02",
@@ -70,23 +70,23 @@ export const ELEARNING_SMP9_MAPEL = [
         "kelas": 9,
         "semester": 1,
         "babNomor": 2,
-        "judulBab": "Bangun Ruang (sisi Datar, Sisi Lengkung, Dan Skala)",
-        "jumlahHalaman": 8,
-        "estimasiMenit": 16,
+        "judulBab": "Bangun Ruang (Sisi Datar, Sisi Lengkung, Dan Skala)",
+        "jumlahHalaman": 9,
+        "estimasiMenit": 18,
         "subbab": [
           {
             "huruf": "A",
-            "judul": "Bangun Ruang Sisi Datar (prisma Dan Limas)",
+            "judul": "Bangun Ruang Sisi Datar (Prisma Dan Limas)",
             "halaman": 2
           },
           {
             "huruf": "B",
-            "judul": "Lingkaran Dan Jaring-jaring Bangun Ruang Sisi Lengkung",
+            "judul": "Lingkaran Dan Jaring-Jaring Bangun Ruang Sisi Lengkung",
             "halaman": 3
           },
           {
             "huruf": "C",
-            "judul": "Tabung (silinder)",
+            "judul": "Tabung (Silinder)",
             "halaman": 3
           },
           {
@@ -100,11 +100,11 @@ export const ELEARNING_SMP9_MAPEL = [
             "halaman": 5
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-9/bab-02/pdf/smp9-mtk-bab02-bangun-ruang-sisi-datar-sisi-lengkung-dan-skala.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-9/bab-02/pdf/smp9-mtk-bab02-bangun-ruang-sisi-datar-sisi-lengkung-dan-skala.pdf?v=20261222",
         "halamanLatihan": 7,
-        "halamanKunci": 8,
+        "halamanKunci": 9,
         "storagePath": "materi/matematika/kelas-9/bab-02/pdf/smp9-mtk-bab02-bangun-ruang-sisi-datar-sisi-lengkung-dan-skala.pdf",
-        "fileSizeMB": 1.57
+        "fileSizeMB": 1.6
       },
       {
         "babId": "smp9-mtk-bab-03",
@@ -113,27 +113,27 @@ export const ELEARNING_SMP9_MAPEL = [
         "semester": 2,
         "babNomor": 3,
         "judulBab": "Transformasi Geometri Dan Kekongruenan",
-        "jumlahHalaman": 8,
-        "estimasiMenit": 16,
+        "jumlahHalaman": 9,
+        "estimasiMenit": 18,
         "subbab": [
           {
             "huruf": "A",
-            "judul": "Translasi (pergeseran)",
+            "judul": "Translasi (Pergeseran)",
             "halaman": 2
           },
           {
             "huruf": "B",
-            "judul": "Refleksi (pencerminan)",
+            "judul": "Refleksi (Pencerminan)",
             "halaman": 2
           },
           {
             "huruf": "C",
-            "judul": "Rotasi (perputaran)",
+            "judul": "Rotasi (Perputaran)",
             "halaman": 3
           },
           {
             "huruf": "D",
-            "judul": "Dilatasi (perkalian / Perbesaran)",
+            "judul": "Dilatasi (Perkalian / Perbesaran)",
             "halaman": 4
           },
           {
@@ -142,11 +142,11 @@ export const ELEARNING_SMP9_MAPEL = [
             "halaman": 5
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-9/bab-03/pdf/smp9-mtk-bab03-transformasi-geometri-dan-kekongruenan.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-9/bab-03/pdf/smp9-mtk-bab03-transformasi-geometri-dan-kekongruenan.pdf?v=20261222",
         "halamanLatihan": 7,
-        "halamanKunci": 8,
+        "halamanKunci": 9,
         "storagePath": "materi/matematika/kelas-9/bab-03/pdf/smp9-mtk-bab03-transformasi-geometri-dan-kekongruenan.pdf",
-        "fileSizeMB": 1.67
+        "fileSizeMB": 1.69
       },
       {
         "babId": "smp9-mtk-bab-04",
@@ -155,8 +155,8 @@ export const ELEARNING_SMP9_MAPEL = [
         "semester": 2,
         "babNomor": 4,
         "judulBab": "Peluang Dan Pemilihan Sampel",
-        "jumlahHalaman": 7,
-        "estimasiMenit": 14,
+        "jumlahHalaman": 8,
+        "estimasiMenit": 16,
         "subbab": [
           {
             "huruf": "A",
@@ -175,20 +175,20 @@ export const ELEARNING_SMP9_MAPEL = [
           },
           {
             "huruf": "D",
-            "judul": "Peluang Kejadian Majemuk (dua Dadu, \"atau\", Dan \"dan\")",
+            "judul": "Peluang Kejadian Majemuk (Dua Dadu, \"Atau\", Dan \"Dan\")",
             "halaman": 4
           },
           {
             "huruf": "E",
-            "judul": "Pemilihan Sampel Dan Bias Survei (materi Khas Kurikulum Merdeka)",
+            "judul": "Pemilihan Sampel Dan Bias Survei (Materi Khas Kurikulum Merdeka)",
             "halaman": 5
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-9/bab-04/pdf/smp9-mtk-bab04-peluang-dan-pemilihan-sampel.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-9/bab-04/pdf/smp9-mtk-bab04-peluang-dan-pemilihan-sampel.pdf?v=20261222",
         "halamanLatihan": 6,
-        "halamanKunci": 7,
+        "halamanKunci": 8,
         "storagePath": "materi/matematika/kelas-9/bab-04/pdf/smp9-mtk-bab04-peluang-dan-pemilihan-sampel.pdf",
-        "fileSizeMB": 1.86
+        "fileSizeMB": 1.9
       }
     ]
   },

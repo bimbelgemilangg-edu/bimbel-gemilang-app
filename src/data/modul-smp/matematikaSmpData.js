@@ -1,7 +1,7 @@
 // src/data/modul-smp/matematikaSmpData.js
 // ==============================================================================
-// MODUL MASTER 52 HALAMAN RESMI TKA SMP 2027 - BIMBEL GEMILANG
-// 100% Bebas Kuis Kunci Dummy, Bebas PUA, Pecahan Tegak KaTeX & Terstruktur Rapi
+// MODUL MASTER 76 HALAMAN RESMI TKA SMP CARA GEMILANG - BIMBEL GEMILANG
+// PDF HD Per Elemen & Lengkap di Supabase Storage (materi-bimbel/materi/tka-smp/matematika/)
 // ==============================================================================
 
 export const MTK_SMP_MODUL = [
@@ -15,17 +15,30 @@ export const MTK_SMP_MODUL = [
     "subtestBgLight": "#fff7ed",
     "babNumber": 1,
     "slug": "bilangan-operasi-pecahan-pangkat-notasi",
-    "judul": "Bab 1 · Bilangan (Operasi, Pecahan, Pangkat & Notasi Ilmiah)",
-    "durasiBacaMenit": 15,
-    "ringkasanSingkat": "Kuasai operasi bilangan bulat, pecahan, desimal, sifat-sifat eksponen, rasionalisasi akar, dan konversi notasi ilmiah baku resmi Pusmendik.",
+    "judul": "Bab 1 · Elemen Bilangan (Bilangan Real, Operasi, Rasio & Perbandingan)",
+    "durasiBacaMenit": 36,
+    "ringkasanSingkat": "Kuasai operasi bilangan real, pangkat bulat, bentuk akar, notasi ilmiah, estimasi FPB-KPK, rasio, skala, serta perbandingan senilai & berbalik nilai dengan Cara Gemilang.",
     "learningObjectives": [
-      "Menerapkan prioritas KaBaTaKu dan aturan tanda pada bilangan bulat dan pecahan.",
-      "Menyederhanakan eksponen aljabar dan merasionalkan penyebut bentuk akar sekawan.",
-      "Menuliskan bilangan sangat kecil dan sangat besar ke dalam notasi ilmiah resmi $a \\times 10^n$."
+      "Menerapkan sifat bilangan real, prioritas operasi, pangkat bulat, bentuk akar, dan notasi ilmiah baku.",
+      "Menyelesaikan soal cerita estimasi perhitungan, faktorisasi prima (FPB & KPK), rasio, skala, dan laju perubahan.",
+      "Membedakan serta menyelesaikan perbandingan senilai dan perbandingan berbalik nilai pada soal HOTS TKA."
     ],
-    "pdfUrl": "/modul-pdf/Modul_Master_TKA_SMP_Matematika_2027.pdf",
-    "pdfFilename": "Modul_Master_TKA_SMP_Matematika_2027.pdf",
-    "pdfTotalHalaman": 52,
+    "pdfMode": "utama",
+    "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/tka-smp/matematika/Modul_TKA_Matematika_SMP_Lengkap_Cara_Gemilang.pdf?v=20261222",
+    "pdfFilename": "Modul_TKA_Matematika_SMP_Lengkap_Cara_Gemilang.pdf",
+    "pdfTotalHalaman": 76,
+    "pdfBabUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/tka-smp/matematika/bab-01-elemen-bilangan.pdf?v=20261222",
+    "pdfBabFilename": "Modul_TKA_SMP_Matematika_Paket_1_Elemen_Bilangan.pdf",
+    "pdfBabHalaman": 18,
+    "halamanLatihan": 15,
+    "halamanKunci": 18,
+    "subbab": [
+      { "huruf": "A", "judul": "Perbandingan, Sifat-Sifat Bilangan Real & Operasi Aritmetika", "halaman": 2 },
+      { "huruf": "B", "judul": "Bilangan Berpangkat Bulat, Bentuk Akar & Notasi Ilmiah", "halaman": 4 },
+      { "huruf": "C", "judul": "Estimasi Perhitungan & Faktorisasi Prima (FPB & KPK)", "halaman": 7 },
+      { "huruf": "D", "judul": "Rasio, Skala, Proporsi & Laju Perubahan", "halaman": 9 },
+      { "huruf": "E", "judul": "Perbandingan Senilai & Perbandingan Berbalik Nilai", "halaman": 12 }
+    ],
     "isUtama": true,
     "units": [
       {
@@ -431,17 +444,30 @@ export const MTK_SMP_MODUL = [
     "subtestBgLight": "#fff7ed",
     "babNumber": 2,
     "slug": "aljabar-spldv-kuadrat-fungsi-pola",
-    "judul": "Bab 2 · Aljabar (SPLDV, Persamaan Kuadrat, Fungsi & Pola Bilangan)",
-    "durasiBacaMenit": 15,
-    "ringkasanSingkat": "Sederhanakan bentuk aljabar, pemfaktoran kuadrat, sistem persamaan linear dua variabel (SPLDV), pemetaan relasi fungsi, dan barisan deret.",
+    "judul": "Bab 2 · Elemen Aljabar (Bentuk Aljabar, PLSV/PtLSV, SPLDV, Fungsi & Barisan)",
+    "durasiBacaMenit": 36,
+    "ringkasanSingkat": "Kuasai bentuk aljabar, persamaan & pertidaksamaan linear satu variabel, SPLDV, relasi-fungsi & grafik linear, serta barisan-deret berhingga dengan Cara Gemilang.",
     "learningObjectives": [
-      "Memfaktorkan persamaan kuadrat dan menyelesaikan SPLDV dengan eliminasi-substitusi kilat.",
-      "Menentukan daerah hasil (range) fungsi linear dan menyusun model matematika masalah nyata.",
-      "Menemukan rumus suku ke-$n$ ($U_n$) dan jumlah $n$ suku pertama ($S_n$) barisan aritmetika/geometri."
+      "Menyederhanakan operasi bentuk aljabar, PLSV, PtLSV, dan menyelesaikan SPLDV secara cepat.",
+      "Menentukan nilai, rumus, daerah hasil (range), dan grafik fungsi linear dari masalah nyata.",
+      "Menemukan pola suku ke-$n$ ($U_n$) dan jumlah $n$ suku pertama ($S_n$) barisan serta deret berhingga."
     ],
-    "pdfUrl": "/modul-pdf/Modul_Master_TKA_SMP_Matematika_2027.pdf",
-    "pdfFilename": "Modul_Master_TKA_SMP_Matematika_2027.pdf",
-    "pdfTotalHalaman": 52,
+    "pdfMode": "utama",
+    "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/tka-smp/matematika/Modul_TKA_Matematika_SMP_Lengkap_Cara_Gemilang.pdf?v=20261222",
+    "pdfFilename": "Modul_TKA_Matematika_SMP_Lengkap_Cara_Gemilang.pdf",
+    "pdfTotalHalaman": 76,
+    "pdfBabUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/tka-smp/matematika/bab-02-elemen-aljabar.pdf?v=20261222",
+    "pdfBabFilename": "Modul_TKA_SMP_Matematika_Paket_2_Elemen_Aljabar.pdf",
+    "pdfBabHalaman": 18,
+    "halamanLatihan": 15,
+    "halamanKunci": 18,
+    "subbab": [
+      { "huruf": "A", "judul": "Bentuk Aljabar & Sifat-Sifat Operasinya", "halaman": 2 },
+      { "huruf": "B", "judul": "Persamaan & Pertidaksamaan Linear Satu Variabel (PLSV & PtLSV)", "halaman": 4 },
+      { "huruf": "C", "judul": "Sistem Persamaan Linear Dua Variabel (SPLDV)", "halaman": 7 },
+      { "huruf": "D", "judul": "Relasi, Fungsi & Grafik Fungsi Linear", "halaman": 9 },
+      { "huruf": "E", "judul": "Barisan & Deret Berhingga Bilangan", "halaman": 12 }
+    ],
     "isUtama": true,
     "units": [
       {
@@ -847,17 +873,30 @@ export const MTK_SMP_MODUL = [
     "subtestBgLight": "#fff7ed",
     "babNumber": 3,
     "slug": "geometri-pengukuran-pythagoras-ruang-transformasi",
-    "judul": "Bab 3 · Geometri & Pengukuran (Sudut, Pythagoras, Ruang & Transformasi)",
-    "durasiBacaMenit": 18,
-    "ringkasanSingkat": "Kuasai hubungan sudut, Teorema Pythagoras, keliling/luas bangun datar, volume bangun ruang (prisma, limas, bola), dan 4 transformasi geometri.",
+    "judul": "Bab 3 · Elemen Geometri & Pengukuran (Sudut, Pythagoras, Kesebangunan, Ruang & Transformasi)",
+    "durasiBacaMenit": 38,
+    "ringkasanSingkat": "Kuasai hubungan antar-sudut, Teorema Pythagoras, kekongruenan & kesebangunan, keliling-luas bangun datar, jaring-jaring & volume bangun ruang, serta transformasi geometri.",
     "learningObjectives": [
-      "Menghitung besar sudut jarum jam dan sudut pada dua garis sejajar yang dipotong transversal.",
-      "Menerapkan triple Pythagoras dan kesebangunan dua segitiga pada soal cerita kontekstual.",
-      "Menentukan bayangan titik pada translasi, refleksi, rotasi $90^\\circ/180^\\circ$, dan dilatasi skala $k$."
+      "Menerapkan hubungan antar-sudut, Teorema Pythagoras, kekongruenan, dan kesebangunan bangun datar.",
+      "Menghitung keliling, luas bangun datar gabungan, luas permukaan, dan volume bangun ruang.",
+      "Menentukan bayangan titik pada translasi, refleksi, rotasi, dan dilatasi di bidang Kartesius."
     ],
-    "pdfUrl": "/modul-pdf/Modul_Master_TKA_SMP_Matematika_2027.pdf",
-    "pdfFilename": "Modul_Master_TKA_SMP_Matematika_2027.pdf",
-    "pdfTotalHalaman": 52,
+    "pdfMode": "utama",
+    "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/tka-smp/matematika/Modul_TKA_Matematika_SMP_Lengkap_Cara_Gemilang.pdf?v=20261222",
+    "pdfFilename": "Modul_TKA_Matematika_SMP_Lengkap_Cara_Gemilang.pdf",
+    "pdfTotalHalaman": 76,
+    "pdfBabUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/tka-smp/matematika/bab-03-elemen-geometri-pengukuran.pdf?v=20261222",
+    "pdfBabFilename": "Modul_TKA_SMP_Matematika_Paket_3_Elemen_Geometri_Pengukuran.pdf",
+    "pdfBabHalaman": 19,
+    "halamanLatihan": 16,
+    "halamanKunci": 19,
+    "subbab": [
+      { "huruf": "A", "judul": "Hubungan Antar-Sudut & Teorema Pythagoras", "halaman": 2 },
+      { "huruf": "B", "judul": "Kekongruenan & Kesebangunan Bangun Datar", "halaman": 4 },
+      { "huruf": "C", "judul": "Keliling & Luas Bangun Datar (Segi Banyak, Lingkaran & Gabungan)", "halaman": 7 },
+      { "huruf": "D", "judul": "Jaring-Jaring, Luas Permukaan & Volume Bangun Ruang", "halaman": 10 },
+      { "huruf": "E", "judul": "Transformasi Geometri Tunggal Pada Bidang Kartesius", "halaman": 12 }
+    ],
     "isUtama": true,
     "units": [
       {
@@ -1347,17 +1386,30 @@ export const MTK_SMP_MODUL = [
     "subtestBgLight": "#fff7ed",
     "babNumber": 4,
     "slug": "data-peluang-statistika-diagram-peluang",
-    "judul": "Bab 4 · Data & Peluang (Statistika, Diagram & Peluang Teoretik)",
-    "durasiBacaMenit": 14,
-    "ringkasanSingkat": "Penyajian data tabel & diagram batang/lingkaran, ukuran pemusatan (mean, median, modus), jangkauan, dan kalkulasi peluang frekuensi harapan.",
+    "judul": "Bab 4 · Elemen Data & Peluang (Statistika, Analisis Data, Peluang & Kompendium)",
+    "durasiBacaMenit": 42,
+    "ringkasanSingkat": "Kuasai penyajian & interpretasi data, mean-median-modus, jangkauan & kuartil, peluang teoretis, frekuensi relatif & harapan, plus Kompendium Ringkas Cara Gemilang 4 Elemen.",
     "learningObjectives": [
-      "Membaca dan menafsirkan diagram lingkaran bersudut maupun berpersen secara akurat.",
-      "Menghitung mean gabungan, median data ganjil/genap, dan modus data kelompok.",
-      "Menghitung peluang kejadian tunggal dan frekuensi harapan dalam sejumlah percobaan acak."
+      "Menyajikan dan menafsirkan diagram tabel, batang, garis, dan lingkaran secara akurat.",
+      "Menghitung mean, median, modus, jangkauan (range), kuartil, serta membandingkan dua kelompok data.",
+      "Menghitung peluang teoretis, komplemen, frekuensi relatif, dan frekuensi harapan kejadian tunggal."
     ],
-    "pdfUrl": "/modul-pdf/Modul_Master_TKA_SMP_Matematika_2027.pdf",
-    "pdfFilename": "Modul_Master_TKA_SMP_Matematika_2027.pdf",
-    "pdfTotalHalaman": 52,
+    "pdfMode": "utama",
+    "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/tka-smp/matematika/Modul_TKA_Matematika_SMP_Lengkap_Cara_Gemilang.pdf?v=20261222",
+    "pdfFilename": "Modul_TKA_Matematika_SMP_Lengkap_Cara_Gemilang.pdf",
+    "pdfTotalHalaman": 76,
+    "pdfBabUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/tka-smp/matematika/bab-04-elemen-data-peluang.pdf?v=20261222",
+    "pdfBabFilename": "Modul_TKA_SMP_Matematika_Paket_4_Elemen_Data_Peluang.pdf",
+    "pdfBabHalaman": 21,
+    "halamanLatihan": 16,
+    "halamanKunci": 19,
+    "subbab": [
+      { "huruf": "A", "judul": "Perumusan Pertanyaan Statistis, Penyajian & Interpretasi Data", "halaman": 2 },
+      { "huruf": "B", "judul": "Ukuran Pemusatan Data — Mean, Median & Modus", "halaman": 4 },
+      { "huruf": "C", "judul": "Jangkauan (Range), Kuartil & Perbandingan Dua Kelompok Data", "halaman": 7 },
+      { "huruf": "D", "judul": "Peluang Teoretis & Komplemen Kejadian Tunggal", "halaman": 10 },
+      { "huruf": "E", "judul": "Frekuensi Relatif (Peluang Empiris) & Frekuensi Harapan", "halaman": 12 }
+    ],
     "isUtama": true,
     "units": [
       {
