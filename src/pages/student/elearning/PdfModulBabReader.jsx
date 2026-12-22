@@ -1,12 +1,13 @@
 // src/pages/student/elearning/PdfModulBabReader.jsx
-// Pembaca PDF HD berbasis pdfjs-dist untuk Modul E-Learning Reguler SMP
-// - Crisp retina canvas rendering (berjalan mulus di iOS Safari, Android Chrome & Desktop)
+// Pembaca PDF HD berbasis pdfjs-dist untuk Modul E-Learning Reguler & TKA Gemilang
+// - Mode gulir vertikal (scroll ke bawah) dengan lazy-render hemat RAM
+// - Skala responsif otomatis mengikuti lebar layar (anti-terpotong untuk PDF portrait maupun landscape)
 // - Lompat cepat ke Mind Map, Subbab A-E, Latihan HOTS, dan Kunci & Pembahasan
 // - Anti-spoiler overlay untuk halaman Kunci Jawaban
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
-  ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCcw,
-  ExternalLink, CheckCircle2, Eye, Lock, Loader2, Maximize2, Minimize2
+  ZoomIn, ZoomOut, RotateCcw, ExternalLink, CheckCircle2,
+  Eye, Lock, Loader2, Maximize2, Minimize2, ArrowUp
 } from 'lucide-react';
 
 let pdfjsLoaderPromise = null;
@@ -26,6 +27,287 @@ async function loadPdfJs() {
   return pdfjsLoaderPromise;
 }
 
+// ============================================================================
+// KOMPONEN PER HALAMAN PDF (LAZY-RENDER + ANTI-TERPOTONG + ANTI-SPOILER)
+// ============================================================================
+function PdfScrollPageCard({
+  pdfDoc,
+  pageNum,
+  numPages,
+  availableWidth,
+  zoom,
+  defaultAspectRatio,
+  isMobile,
+  isKunciPage,
+  kunciTerbuka,
+  onUnlockKunci,
+  onRegisterEl,
+  accentColor,
+}) {
+  const wrapRef = useRef(null);
+  const canvasRef = useRef(null);
+  const renderTaskRef = useRef(null);
+  const [shouldRender, setShouldRender] = useState(pageNum <= 2);
+  const [rendered, setRendered] = useState(false);
+  const [pageRatio, setPageRatio] = useState(defaultAspectRatio || 1.414);
+
+  useEffect(() => {
+    if (defaultAspectRatio && !rendered) {
+      setPageRatio(defaultAspectRatio);
+    }
+  }, [defaultAspectRatio, rendered]);
+
+  // Daftarkan elemen halaman ke parent untuk jump-to-page & tracking halaman aktif
+  useEffect(() => {
+    onRegisterEl?.(pageNum, wrapRef.current);
+    return () => onRegisterEl?.(pageNum, null);
+  }, [pageNum, onRegisterEl]);
+
+  // Lazy-render: mulai render begitu mendekati viewport (margin 650px atas/bawah)
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || shouldRender) return undefined;
+    if (typeof IntersectionObserver === 'undefined') {
+      setShouldRender(true);
+      return undefined;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setShouldRender(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: '650px 0px' }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [shouldRender]);
+
+  // Render halaman ke canvas HD dengan skala pas kontainer (tidak pernah terpotong!)
+  useEffect(() => {
+    if (!pdfDoc || !shouldRender || !canvasRef.current || availableWidth < 120) return undefined;
+    let cancelled = false;
+
+    const doRender = async () => {
+      try {
+        if (renderTaskRef.current) {
+          renderTaskRef.current.cancel();
+          renderTaskRef.current = null;
+        }
+      } catch (_e) { /* noop */ }
+
+      try {
+        const page = await pdfDoc.getPage(pageNum);
+        if (cancelled) return;
+
+        const baseViewport = page.getViewport({ scale: 1 });
+        const ratio = baseViewport.height / Math.max(1, baseViewport.width);
+        setPageRatio(ratio);
+
+        // Hitung skala pas lebar layar tanpa batas minimum tinggi yang membuat PDF landscape terpotong
+        const targetCssWidth = Math.max(180, Math.floor(availableWidth * zoom));
+        const fitScale = targetCssWidth / Math.max(1, baseViewport.width);
+        const clampedScale = Math.min(3.0, Math.max(0.15, fitScale));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        const viewport = page.getViewport({ scale: clampedScale });
+        const canvas = canvasRef.current;
+        if (!canvas || cancelled) return;
+
+        const ctx = canvas.getContext('2d');
+        canvas.width = Math.max(1, Math.floor(viewport.width * dpr));
+        canvas.height = Math.max(1, Math.floor(viewport.height * dpr));
+
+        if (zoom <= 1.01) {
+          canvas.style.width = '100%';
+          canvas.style.maxWidth = `${Math.floor(availableWidth)}px`;
+          canvas.style.height = 'auto';
+        } else {
+          canvas.style.width = `${Math.floor(viewport.width)}px`;
+          canvas.style.maxWidth = 'none';
+          canvas.style.height = `${Math.floor(viewport.height)}px`;
+        }
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, viewport.width, viewport.height);
+
+        const task = page.render({ canvasContext: ctx, viewport });
+        renderTaskRef.current = task;
+        await task.promise;
+        if (!cancelled) setRendered(true);
+      } catch (err) {
+        if (err?.name !== 'RenderingCancelledException') {
+          console.error(`Gagal render halaman PDF #${pageNum}:`, err);
+        }
+      }
+    };
+
+    doRender();
+    return () => {
+      cancelled = true;
+      try { renderTaskRef.current?.cancel?.(); } catch (_e) { /* noop */ }
+    };
+  }, [pdfDoc, pageNum, shouldRender, availableWidth, zoom]);
+
+  const estHeight = Math.max(160, Math.round(availableWidth * zoom * pageRatio));
+
+  return (
+    <div
+      ref={wrapRef}
+      data-pdf-page={pageNum}
+      style={{
+        width: '100%',
+        scrollMarginTop: isMobile ? 104 : 112,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+      }}
+    >
+      {/* Badge nomor halaman kecil di atas kertas */}
+      <div style={{
+        width: '100%',
+        maxWidth: zoom <= 1.01 ? availableWidth : '100%',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        marginBottom: 4,
+        padding: '0 2px',
+      }}>
+        <span style={{
+          fontSize: 10.5,
+          fontWeight: 700,
+          color: '#64748b',
+        }}>
+          Halaman {pageNum} dari {numPages}
+        </span>
+        {isKunciPage && (
+          <span style={{
+            fontSize: 10,
+            fontWeight: 800,
+            color: '#047857',
+            background: '#ecfdf5',
+            border: '1px solid #a7f3d0',
+            padding: '1px 7px',
+            borderRadius: 999,
+          }}>
+            🔑 Kunci &amp; Pembahasan
+          </span>
+        )}
+      </div>
+
+      {/* Wadah halaman: jika zoom > 100%, bisa geser horizontal mulus tanpa memotong sisi kiri */}
+      <div style={{
+        width: '100%',
+        overflowX: zoom > 1.01 ? 'auto' : 'hidden',
+        WebkitOverflowScrolling: 'touch',
+        display: 'flex',
+        justifyContent: zoom > 1.01 ? 'flex-start' : 'center',
+      }}>
+        <div style={{
+          position: 'relative',
+          width: zoom <= 1.01 ? '100%' : 'auto',
+          maxWidth: zoom <= 1.01 ? availableWidth : 'none',
+          minHeight: rendered ? 'auto' : estHeight,
+          background: '#ffffff',
+          borderRadius: isMobile ? 8 : 10,
+          overflow: 'hidden',
+          boxShadow: '0 4px 16px rgba(15, 23, 42, 0.12)',
+          border: '1px solid #cbd5e1',
+          flexShrink: 0,
+        }}>
+          <canvas
+            ref={canvasRef}
+            style={{
+              display: 'block',
+              width: zoom <= 1.01 ? '100%' : undefined,
+              height: 'auto',
+            }}
+          />
+
+          {!rendered && (
+            <div style={{
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
+              background: '#f8fafc',
+              color: '#64748b',
+            }}>
+              <Loader2 size={22} color={accentColor} style={{ animation: 'gemPdfSpin 1s linear infinite' }} />
+              <span style={{ fontSize: 11.5, fontWeight: 700 }}>Memuat halaman {pageNum}...</span>
+            </div>
+          )}
+
+          {/* ANTI-SPOILER OVERLAY KHUSUS HALAMAN KUNCI JAWABAN */}
+          {isKunciPage && !kunciTerbuka && (
+            <div style={{
+              position: 'absolute',
+              inset: 0,
+              background: 'rgba(15, 23, 42, 0.78)',
+              backdropFilter: 'blur(8px)',
+              WebkitBackdropFilter: 'blur(8px)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: isMobile ? 16 : 24,
+              textAlign: 'center',
+              color: '#ffffff',
+            }}>
+              <div style={{
+                width: isMobile ? 44 : 54,
+                height: isMobile ? 44 : 54,
+                borderRadius: '50%',
+                background: 'rgba(255,255,255,0.16)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginBottom: 10,
+              }}>
+                <Lock size={isMobile ? 20 : 24} color="#fde047" />
+              </div>
+              <h3 style={{ margin: '0 0 6px', fontSize: isMobile ? 15 : 18, fontWeight: 800 }}>
+                Kunci Jawaban &amp; Pembahasan Ganda
+              </h3>
+              <p style={{ margin: '0 0 14px', fontSize: isMobile ? 12 : 13, color: '#e2e8f0', maxWidth: 360, lineHeight: 1.5 }}>
+                Sudah mencoba mengerjakan 5 Soal HOTS di atas? Tap tombol ini untuk mencocokkan jawabanmu dengan Cara Gemilang!
+              </p>
+              <button
+                type="button"
+                onClick={onUnlockKunci}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 7,
+                  padding: isMobile ? '9px 18px' : '11px 22px',
+                  borderRadius: 12,
+                  border: 'none',
+                  background: '#10b981',
+                  color: '#ffffff',
+                  fontSize: isMobile ? 12.5 : 13.5,
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  boxShadow: '0 6px 18px rgba(16,185,129,0.4)',
+                }}
+              >
+                <Eye size={15} /> Buka Kunci &amp; Pembahasan
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// KOMPONEN UTAMA: PDF READER SCROLL VERTIKAL HD
+// ============================================================================
 export default function PdfModulBabReader({
   bab,
   accentColor = '#2563eb',
@@ -41,16 +323,32 @@ export default function PdfModulBabReader({
   const [currentPage, setCurrentPage] = useState(initialPage || 1);
   const [zoom, setZoom] = useState(1);
   const [loadingPdf, setLoadingPdf] = useState(true);
-  const [renderingPage, setRenderingPage] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [kunciTerbuka, setKunciTerbuka] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [stageWidth, setStageWidth] = useState(isMobile ? 340 : 780);
+  const [defaultAspectRatio, setDefaultAspectRatio] = useState(0.707);
 
-  const canvasRef = useRef(null);
   const stageRef = useRef(null);
-  const renderTaskRef = useRef(null);
   const containerRef = useRef(null);
-  const touchStartRef = useRef(null);
+  const pageElsRef = useRef({});
+  const pendingScrollPageRef = useRef(null);
+
+  const registerPageEl = useCallback((pageNum, el) => {
+    if (el) pageElsRef.current[pageNum] = el;
+    else delete pageElsRef.current[pageNum];
+  }, []);
+
+  const scrollToPage = useCallback((pageNum) => {
+    const clamped = Math.min(Math.max(1, Number(pageNum) || 1), numPages);
+    setCurrentPage(clamped);
+    const el = pageElsRef.current[clamped];
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      pendingScrollPageRef.current = clamped;
+    }
+  }, [numPages]);
 
   // Reset saat ganti bab
   useEffect(() => {
@@ -58,14 +356,41 @@ export default function PdfModulBabReader({
     setZoom(1);
     setKunciTerbuka(false);
     setErrorMsg('');
+    pageElsRef.current = {};
+    pendingScrollPageRef.current = initialPage > 1 ? initialPage : null;
   }, [bab?.babId, initialPage]);
 
   // Sinkronisasi lompat halaman dari daftar subbab di luar
   useEffect(() => {
     if (targetPage && targetPage >= 1 && targetPage <= numPages) {
-      setCurrentPage(targetPage);
+      if (pdfDoc) {
+        setTimeout(() => scrollToPage(targetPage), 80);
+      } else {
+        pendingScrollPageRef.current = targetPage;
+        setCurrentPage(targetPage);
+      }
     }
-  }, [targetPage, numPages]);
+  }, [targetPage, numPages, pdfDoc, scrollToPage]);
+
+  // Ukur lebar kontainer secara akurat dengan ResizeObserver (anti-terpotong)
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return undefined;
+
+    const updateWidth = () => {
+      const w = el.clientWidth;
+      if (w > 100) setStageWidth(w);
+    };
+    updateWidth();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => updateWidth());
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', updateWidth);
+    return () => window.removeEventListener('resize', updateWidth);
+  }, [loadingPdf, isFullscreen]);
 
   // Load dokumen PDF dari Supabase Storage
   useEffect(() => {
@@ -96,6 +421,15 @@ export default function PdfModulBabReader({
           doc.destroy?.();
           return;
         }
+        // Ukur rasio halaman 1 agar placeholder halaman lain akurat
+        try {
+          const p1 = await doc.getPage(1);
+          const vp = p1.getViewport({ scale: 1 });
+          if (!cancelled && vp.width > 0) {
+            setDefaultAspectRatio(vp.height / vp.width);
+          }
+        } catch (_e) { /* noop */ }
+
         setPdfDoc(doc);
         setNumPages(doc.numPages);
         setLoadingPdf(false);
@@ -113,80 +447,56 @@ export default function PdfModulBabReader({
     };
   }, [bab?.pdfUrl]);
 
-  // Render halaman aktif ke canvas HD
-  const renderCurrentPage = useCallback(async () => {
-    if (!pdfDoc || !canvasRef.current || !stageRef.current) return;
-
-    try {
-      if (renderTaskRef.current) {
-        renderTaskRef.current.cancel();
-        renderTaskRef.current = null;
-      }
-    } catch (_e) { /* noop */ }
-
-    setRenderingPage(true);
-    try {
-      const page = await pdfDoc.getPage(Math.min(Math.max(1, currentPage), pdfDoc.numPages));
-      const baseViewport = page.getViewport({ scale: 1 });
-      const availableWidth = Math.max(240, stageRef.current.clientWidth - (isMobile ? 8 : 32));
-      const fitScale = availableWidth / baseViewport.width;
-      const finalScale = Math.min(2.6, Math.max(0.45, fitScale * zoom));
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-      const viewport = page.getViewport({ scale: finalScale });
-      const canvas = canvasRef.current;
-      const ctx = canvas.getContext('2d');
-
-      canvas.width = Math.floor(viewport.width * dpr);
-      canvas.height = Math.floor(viewport.height * dpr);
-      canvas.style.width = `${Math.floor(viewport.width)}px`;
-      canvas.style.height = `${Math.floor(viewport.height)}px`;
-
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, viewport.width, viewport.height);
-
-      const task = page.render({ canvasContext: ctx, viewport });
-      renderTaskRef.current = task;
-      await task.promise;
-      setRenderingPage(false);
-      onPageChange?.(currentPage, pdfDoc.numPages);
-    } catch (err) {
-      if (err?.name !== 'RenderingCancelledException') {
-        console.error('Gagal render halaman PDF:', err);
-      }
-      setRenderingPage(false);
+  // Eksekusi lompat halaman tertunda setelah PDF selesai dimuat
+  useEffect(() => {
+    if (!loadingPdf && pdfDoc && pendingScrollPageRef.current) {
+      const target = pendingScrollPageRef.current;
+      pendingScrollPageRef.current = null;
+      setTimeout(() => {
+        const el = pageElsRef.current[target];
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 150);
     }
-  }, [pdfDoc, currentPage, zoom, isMobile, onPageChange]);
+  }, [loadingPdf, pdfDoc]);
 
+  // Lacak halaman aktif secara otomatis saat siswa menggulir ke bawah
   useEffect(() => {
-    renderCurrentPage();
-  }, [renderCurrentPage]);
+    if (loadingPdf || !pdfDoc || typeof IntersectionObserver === 'undefined') return undefined;
+    const els = Object.values(pageElsRef.current).filter(Boolean);
+    if (els.length === 0) return undefined;
 
-  // Re-render saat resize window
-  useEffect(() => {
-    let t = null;
-    const onResize = () => {
-      clearTimeout(t);
-      t = setTimeout(() => renderCurrentPage(), 180);
-    };
-    window.addEventListener('resize', onResize);
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener('resize', onResize);
-    };
-  }, [renderCurrentPage]);
+    const ratios = new Map();
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          const p = Number(entry.target.getAttribute('data-pdf-page'));
+          if (!Number.isNaN(p)) ratios.set(p, entry.intersectionRatio);
+        });
+        let bestPage = null;
+        let bestRatio = 0;
+        ratios.forEach((r, p) => {
+          if (r > bestRatio) {
+            bestRatio = r;
+            bestPage = p;
+          }
+        });
+        if (bestPage && bestRatio > 0.15) {
+          setCurrentPage((prev) => (prev === bestPage ? prev : bestPage));
+        }
+      },
+      { threshold: [0.15, 0.35, 0.6, 0.85] }
+    );
 
-  // Keyboard arrow navigation
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [loadingPdf, pdfDoc, numPages]);
+
+  // Laporkan progres baca ke parent saat currentPage berubah
   useEffect(() => {
-    const onKey = (e) => {
-      if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
-      if (e.key === 'ArrowRight') setCurrentPage((p) => Math.min(numPages, p + 1));
-      if (e.key === 'ArrowLeft') setCurrentPage((p) => Math.max(1, p - 1));
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [numPages]);
+    if (pdfDoc && currentPage >= 1) {
+      onPageChange?.(currentPage, numPages);
+    }
+  }, [pdfDoc, currentPage, numPages, onPageChange]);
 
   const toggleFullscreen = () => {
     const el = containerRef.current;
@@ -204,188 +514,219 @@ export default function PdfModulBabReader({
     return () => document.removeEventListener('fullscreenchange', onFs);
   }, []);
 
-  const isKunciPage = bab?.halamanKunci && currentPage >= bab.halamanKunci;
+  const availableWidth = Math.max(200, stageWidth - (isMobile ? 14 : 38));
+  const isKunciCurrent = bab?.halamanKunci && currentPage >= bab.halamanKunci;
   const pct = Math.round((currentPage / Math.max(1, numPages)) * 100);
+  const pageNumbers = Array.from({ length: numPages }, (_, i) => i + 1);
 
   return (
     <div
       ref={containerRef}
       style={{
         background: '#ffffff',
-        borderRadius: isFullscreen ? 0 : 18,
+        borderRadius: isFullscreen ? 0 : (isMobile ? 14 : 18),
         border: isFullscreen ? 'none' : '1px solid #e2e8f0',
-        boxShadow: '0 6px 24px rgba(15, 23, 42, 0.06)',
-        overflow: 'hidden',
+        boxShadow: isMobile ? '0 3px 12px rgba(15, 23, 42, 0.05)' : '0 6px 24px rgba(15, 23, 42, 0.06)',
         display: 'flex',
         flexDirection: 'column',
+        width: '100%',
+        boxSizing: 'border-box',
       }}
     >
-      {/* TOOLBAR ATAS */}
+      <style>{`@keyframes gemPdfSpin { to { transform: rotate(360deg); } }`}</style>
+
+      {/* STICKY HEADER: TOOLBAR + LOMPAT CEPAT SUBBAB */}
       <div style={{
-        display: 'flex',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 10,
-        padding: isMobile ? '10px 12px' : '12px 18px',
-        background: '#f8fafc',
-        borderBottom: '1px solid #e2e8f0',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{
-            fontSize: 12, fontWeight: 800, color: '#ffffff',
-            background: accentColor, padding: '4px 10px', borderRadius: 999,
-          }}>
-            Hal {currentPage} / {numPages}
-          </span>
-          <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>
-            {currentPage === 1
-              ? '🗺️ Mind Map & Peta Konsep'
-              : isKunciPage
-                ? '🔑 Kunci & Pembahasan Ganda'
-                : currentPage >= (bab?.halamanLatihan || 999)
-                  ? '📝 Latihan Soal HOTS'
-                  : '📖 Uraian Materi Gemilang'}
-          </span>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <button
-            type="button"
-            onClick={() => setZoom((z) => Math.max(0.7, +(z - 0.15).toFixed(2)))}
-            title="Perkecil"
-            style={toolBtnStyle}
-          >
-            <ZoomOut size={15} />
-          </button>
-          <span style={{ fontSize: 12, fontWeight: 700, color: '#334155', minWidth: 42, textAlign: 'center' }}>
-            {Math.round(zoom * 100)}%
-          </span>
-          <button
-            type="button"
-            onClick={() => setZoom((z) => Math.min(2.0, +(z + 0.15).toFixed(2)))}
-            title="Perbesar"
-            style={toolBtnStyle}
-          >
-            <ZoomIn size={15} />
-          </button>
-          {zoom !== 1 && (
-            <button type="button" onClick={() => setZoom(1)} title="Reset Zoom" style={toolBtnStyle}>
-              <RotateCcw size={14} />
-            </button>
-          )}
-          {!isMobile && (
-            <button type="button" onClick={toggleFullscreen} title="Layar Penuh" style={toolBtnStyle}>
-              {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-            </button>
-          )}
-          <a
-            href={bab?.pdfUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{
-              ...toolBtnStyle,
-              textDecoration: 'none',
-              padding: '6px 10px',
-              gap: 5,
-              fontSize: 12,
-              fontWeight: 700,
-              color: accentColor,
-            }}
-          >
-            <ExternalLink size={14} /> {!isMobile && 'Buka PDF'}
-          </a>
-        </div>
-      </div>
-
-      {/* PILL LOMPAT CEPAT BAGIAN MODUL */}
-      <div className="gem-scroll-x" style={{
-        display: 'flex',
-        gap: 6,
-        overflowX: 'auto',
-        padding: isMobile ? '8px 10px' : '8px 14px',
+        position: 'sticky',
+        top: 0,
+        zIndex: 15,
         background: '#ffffff',
-        borderBottom: '1px solid #f1f5f9',
+        borderTopLeftRadius: isFullscreen ? 0 : (isMobile ? 14 : 18),
+        borderTopRightRadius: isFullscreen ? 0 : (isMobile ? 14 : 18),
+        borderBottom: '1px solid #e2e8f0',
+        boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)',
       }}>
-        <button
-          type="button"
-          onClick={() => setCurrentPage(1)}
-          style={pillJumpStyle(currentPage === 1, accentColor)}
-        >
-          🗺️ Mind Map
-        </button>
-        {(bab?.subbab || []).map((sb) => (
-          <button
-            key={sb.huruf}
-            type="button"
-            onClick={() => setCurrentPage(sb.halaman)}
-            style={pillJumpStyle(currentPage === sb.halaman, accentColor)}
-            title={sb.judul}
-          >
-            Subbab {sb.huruf}
-          </button>
-        ))}
-        {bab?.halamanLatihan && (
-          <button
-            type="button"
-            onClick={() => setCurrentPage(bab.halamanLatihan)}
-            style={pillJumpStyle(
-              currentPage >= bab.halamanLatihan && (!bab.halamanKunci || currentPage < bab.halamanKunci),
-              '#d97706'
+        {/* BARIS 1: HALAMAN AKTIF + KONTROL ZOOM */}
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 8,
+          padding: isMobile ? '8px 10px' : '10px 16px',
+          background: '#f8fafc',
+          borderTopLeftRadius: isFullscreen ? 0 : (isMobile ? 14 : 18),
+          borderTopRightRadius: isFullscreen ? 0 : (isMobile ? 14 : 18),
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+            <span style={{
+              fontSize: 11.5,
+              fontWeight: 800,
+              color: '#ffffff',
+              background: accentColor,
+              padding: '3px 9px',
+              borderRadius: 999,
+              flexShrink: 0,
+            }}>
+              Hal {currentPage}/{numPages}
+            </span>
+            <span style={{
+              fontSize: isMobile ? 11.5 : 12,
+              color: '#475569',
+              fontWeight: 700,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}>
+              {currentPage === 1
+                ? '🗺️ Mind Map'
+                : isKunciCurrent
+                  ? '🔑 Kunci & Pembahasan'
+                  : currentPage >= (bab?.halamanLatihan || 999)
+                    ? '📝 Latihan HOTS'
+                    : '📖 Materi Gemilang'}
+            </span>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.max(1, +(z - 0.2).toFixed(2)))}
+              disabled={zoom <= 1}
+              title="Perkecil"
+              style={{ ...toolBtnStyle, opacity: zoom <= 1 ? 0.45 : 1, padding: isMobile ? '5px 6px' : '6px 8px' }}
+            >
+              <ZoomOut size={14} />
+            </button>
+            <span style={{ fontSize: 11, fontWeight: 800, color: '#334155', minWidth: 36, textAlign: 'center' }}>
+              {Math.round(zoom * 100)}%
+            </span>
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.min(2.2, +(z + 0.2).toFixed(2)))}
+              title="Perbesar untuk baca lebih dekat"
+              style={{ ...toolBtnStyle, padding: isMobile ? '5px 6px' : '6px 8px' }}
+            >
+              <ZoomIn size={14} />
+            </button>
+            {zoom > 1 && (
+              <button
+                type="button"
+                onClick={() => setZoom(1)}
+                title="Pas Lebar Layar"
+                style={{ ...toolBtnStyle, padding: isMobile ? '5px 6px' : '6px 8px' }}
+              >
+                <RotateCcw size={13} />
+              </button>
             )}
-          >
-            📝 5 Soal HOTS
-          </button>
-        )}
-        {bab?.halamanKunci && (
+            {!isMobile && (
+              <button type="button" onClick={toggleFullscreen} title="Layar Penuh" style={toolBtnStyle}>
+                {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              </button>
+            )}
+            <a
+              href={bab?.pdfUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Buka PDF di tab baru"
+              style={{
+                ...toolBtnStyle,
+                textDecoration: 'none',
+                padding: isMobile ? '5px 7px' : '6px 10px',
+                gap: 4,
+                fontSize: 11.5,
+                fontWeight: 700,
+                color: accentColor,
+              }}
+            >
+              <ExternalLink size={13} /> {!isMobile && 'Tab Baru'}
+            </a>
+          </div>
+        </div>
+
+        {/* BARIS 2: PILL LOMPAT CEPAT BAGIAN MODUL */}
+        <div className="gem-scroll-x" style={{
+          display: 'flex',
+          gap: 6,
+          overflowX: 'auto',
+          padding: isMobile ? '6px 10px' : '7px 14px',
+          background: '#ffffff',
+        }}>
           <button
             type="button"
-            onClick={() => setCurrentPage(bab.halamanKunci)}
-            style={pillJumpStyle(currentPage >= bab.halamanKunci, '#059669')}
+            onClick={() => scrollToPage(1)}
+            style={pillJumpStyle(currentPage === 1, accentColor)}
           >
-            🔑 Kunci & Pembahasan
+            🗺️ Mind Map
           </button>
-        )}
+          {(bab?.subbab || []).map((sb, idx) => {
+            const nextSbPage = bab.subbab?.[idx + 1]?.halaman || bab.halamanLatihan || (numPages + 1);
+            const isActiveSb = currentPage >= sb.halaman && currentPage < nextSbPage;
+            return (
+              <button
+                key={sb.huruf}
+                type="button"
+                onClick={() => scrollToPage(sb.halaman)}
+                style={pillJumpStyle(isActiveSb, accentColor)}
+                title={sb.judul}
+              >
+                Subbab {sb.huruf}
+              </button>
+            );
+          })}
+          {bab?.halamanLatihan && (
+            <button
+              type="button"
+              onClick={() => scrollToPage(bab.halamanLatihan)}
+              style={pillJumpStyle(
+                currentPage >= bab.halamanLatihan && (!bab.halamanKunci || currentPage < bab.halamanKunci),
+                '#d97706'
+              )}
+            >
+              📝 5 Soal HOTS
+            </button>
+          )}
+          {bab?.halamanKunci && (
+            <button
+              type="button"
+              onClick={() => scrollToPage(bab.halamanKunci)}
+              style={pillJumpStyle(currentPage >= bab.halamanKunci, '#059669')}
+            >
+              🔑 Kunci &amp; Pembahasan
+            </button>
+          )}
+        </div>
+
+        {/* GARIS PROGRES TIPIS */}
+        <div style={{ height: 3, background: '#f1f5f9', overflow: 'hidden' }}>
+          <div style={{ width: `${pct}%`, height: '100%', background: accentColor, transition: 'width 0.2s ease' }} />
+        </div>
       </div>
 
-      {/* AREA RENDER CANVAS PDF */}
+      {/* AREA GULIR VERTIKAL SEMUA HALAMAN PDF */}
       <div
         ref={stageRef}
-        onTouchStart={(e) => {
-          if (zoom > 1.05 || e.touches.length !== 1) return;
-          touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-        }}
-        onTouchEnd={(e) => {
-          if (!touchStartRef.current || zoom > 1.05 || e.changedTouches.length !== 1) return;
-          const dx = e.changedTouches[0].clientX - touchStartRef.current.x;
-          const dy = e.changedTouches[0].clientY - touchStartRef.current.y;
-          touchStartRef.current = null;
-          if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-            if (dx < 0) setCurrentPage((p) => Math.min(numPages, p + 1));
-            else setCurrentPage((p) => Math.max(1, p - 1));
-          }
-        }}
         style={{
           position: 'relative',
           background: '#e2e8f0',
-          minHeight: isMobile ? 260 : 460,
-          maxHeight: isFullscreen ? 'calc(100vh - 155px)' : 'none',
-          overflow: 'auto',
-          WebkitOverflowScrolling: 'touch',
+          minHeight: isMobile ? 260 : 440,
+          maxHeight: isFullscreen ? 'calc(100vh - 108px)' : 'none',
+          overflowY: isFullscreen ? 'auto' : 'visible',
+          padding: isMobile ? '10px 6px 14px' : '16px 18px 20px',
           display: 'flex',
-          alignItems: 'flex-start',
-          justifyContent: zoom > 1 ? 'flex-start' : 'center',
-          padding: isMobile ? 4 : 16,
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: isMobile ? 12 : 16,
+          boxSizing: 'border-box',
+          width: '100%',
         }}
       >
         {loadingPdf ? (
           <div style={{ textAlign: 'center', padding: 48, color: '#475569' }}>
-            <Loader2 size={32} color={accentColor} style={{ animation: 'spin 1s linear infinite', marginBottom: 10 }} />
+            <Loader2 size={32} color={accentColor} style={{ animation: 'gemPdfSpin 1s linear infinite', marginBottom: 10 }} />
             <div style={{ fontSize: 13.5, fontWeight: 700 }}>Memuat Modul HD Gemilang...</div>
             <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
-              {bab?.fileSizeMB ? `Ukuran ringan ${bab.fileSizeMB} MB` : 'Mohon tunggu sebentar'}
+              {bab?.fileSizeMB ? `Ukuran ringan ${bab.fileSizeMB} MB · Gulir ke bawah untuk membaca` : 'Mohon tunggu sebentar'}
             </div>
-            <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
           </div>
         ) : errorMsg ? (
           <div style={{ textAlign: 'center', padding: 36, maxWidth: 420 }}>
@@ -405,136 +746,78 @@ export default function PdfModulBabReader({
             </a>
           </div>
         ) : (
-          <div style={{ position: 'relative', display: 'inline-block', boxShadow: '0 8px 28px rgba(15,23,42,0.16)', borderRadius: 8, overflow: 'hidden', background: '#ffffff' }}>
-            <canvas ref={canvasRef} style={{ display: 'block' }} />
-
-            {renderingPage && (
-              <div style={{
-                position: 'absolute', top: 10, right: 10,
-                background: 'rgba(15,23,42,0.75)', color: '#fff',
-                padding: '4px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700,
-              }}>
-                Merender halaman...
-              </div>
-            )}
-
-            {/* ANTI-SPOILER OVERLAY KHUSUS HALAMAN KUNCI JAWABAN */}
-            {isKunciPage && !kunciTerbuka && (
-              <div style={{
-                position: 'absolute', inset: 0,
-                background: 'rgba(15, 23, 42, 0.72)',
-                backdropFilter: 'blur(8px)',
-                WebkitBackdropFilter: 'blur(8px)',
-                display: 'flex', flexDirection: 'column',
-                alignItems: 'center', justifyContent: 'center',
-                padding: 24, textAlign: 'center', color: '#ffffff',
-              }}>
-                <div style={{
-                  width: 56, height: 56, borderRadius: '50%',
-                  background: 'rgba(255,255,255,0.16)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  marginBottom: 14,
-                }}>
-                  <Lock size={26} color="#fde047" />
-                </div>
-                <h3 style={{ margin: '0 0 6px', fontSize: 18, fontWeight: 800 }}>
-                  Kunci Jawaban & Pembahasan Ganda
-                </h3>
-                <p style={{ margin: '0 0 18px', fontSize: 13, color: '#e2e8f0', maxWidth: 380, lineHeight: 1.5 }}>
-                  Sudah mencoba mengerjakan 5 Soal HOTS di halaman sebelumnya? Klik tombol di bawah untuk mencocokkan jawabanmu dengan Cara Gemilang!
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setKunciTerbuka(true)}
-                  style={{
-                    display: 'inline-flex', alignItems: 'center', gap: 8,
-                    padding: '11px 22px', borderRadius: 12, border: 'none',
-                    background: '#10b981', color: '#ffffff',
-                    fontSize: 13.5, fontWeight: 800, cursor: 'pointer',
-                    boxShadow: '0 6px 18px rgba(16,185,129,0.4)',
-                  }}
-                >
-                  <Eye size={16} /> Buka Kunci & Pembahasan
-                </button>
-              </div>
-            )}
-          </div>
+          pageNumbers.map((pageNum) => (
+            <PdfScrollPageCard
+              key={`${bab?.babId || bab?.pdfUrl}-p-${pageNum}`}
+              pdfDoc={pdfDoc}
+              pageNum={pageNum}
+              numPages={numPages}
+              availableWidth={availableWidth}
+              zoom={zoom}
+              defaultAspectRatio={defaultAspectRatio}
+              isMobile={isMobile}
+              isKunciPage={Boolean(bab?.halamanKunci && pageNum >= bab.halamanKunci)}
+              kunciTerbuka={kunciTerbuka}
+              onUnlockKunci={() => setKunciTerbuka(true)}
+              onRegisterEl={registerPageEl}
+              accentColor={accentColor}
+            />
+          ))
         )}
       </div>
 
-      {/* BAR NAVIGASI BAWAH + PROGRES */}
+      {/* FOOTER SELESAI MEMBACA + TOMBOL KE ATAS */}
       <div style={{
-        padding: isMobile ? '10px 12px' : '12px 18px',
+        padding: isMobile ? '10px 10px' : '12px 18px',
         background: '#ffffff',
         borderTop: '1px solid #e2e8f0',
+        borderBottomLeftRadius: isFullscreen ? 0 : (isMobile ? 14 : 18),
+        borderBottomRightRadius: isFullscreen ? 0 : (isMobile ? 14 : 18),
         display: 'flex',
-        flexDirection: 'column',
-        gap: 10,
+        flexDirection: isMobile ? 'column' : 'row',
+        alignItems: isMobile ? 'stretch' : 'center',
+        justifyContent: 'space-between',
+        gap: 8,
       }}>
-        <div style={{ height: 5, borderRadius: 999, background: '#f1f5f9', overflow: 'hidden' }}>
-          <div style={{ width: `${pct}%`, height: '100%', background: accentColor, transition: 'width 0.25s ease' }} />
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'stretch' : 'center', justifyContent: 'space-between', gap: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, width: isMobile ? '100%' : 'auto' }}>
-            <button
-              type="button"
-              disabled={currentPage <= 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              style={{ ...navBtnStyle(currentPage <= 1, '#f1f5f9', '#334155'), flex: isMobile ? 1 : 'none', justifyContent: 'center', minHeight: 42 }}
-            >
-              <ChevronLeft size={16} /> Sebelumnya
-            </button>
-            {isMobile && (
-              <button
-                type="button"
-                disabled={currentPage >= numPages}
-                onClick={() => setCurrentPage((p) => Math.min(numPages, p + 1))}
-                style={{ ...navBtnStyle(currentPage >= numPages, accentColor, '#ffffff'), flex: 1, justifyContent: 'center', minHeight: 42 }}
-              >
-                Selanjutnya <ChevronRight size={16} />
-              </button>
-            )}
-          </div>
-
-          {!isCompleted ? (
-            <button
-              type="button"
-              onClick={onMarkComplete}
-              style={{
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-                padding: '10px 16px', minHeight: 42, borderRadius: 11, border: 'none',
-                width: isMobile ? '100%' : 'auto',
-                background: currentPage >= numPages ? '#10b981' : '#ecfdf5',
-                color: currentPage >= numPages ? '#ffffff' : '#047857',
-                fontSize: 12.5, fontWeight: 800, cursor: 'pointer',
-                boxShadow: currentPage >= numPages ? '0 4px 12px rgba(16,185,129,0.35)' : 'none',
-              }}
-            >
-              <CheckCircle2 size={15} /> Tandai Bab Tuntas (+20 XP)
-            </button>
-          ) : (
-            <span style={{
+        {!isCompleted ? (
+          <button
+            type="button"
+            onClick={onMarkComplete}
+            style={{
               display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-              padding: '8px 14px', borderRadius: 999,
-              background: '#ecfdf5', color: '#059669',
-              fontSize: 12, fontWeight: 800, border: '1px solid #a7f3d0',
-            }}>
-              <CheckCircle2 size={14} /> Bab Sudah Tuntas (+20 XP)
-            </span>
-          )}
+              padding: '10px 16px', minHeight: 42, borderRadius: 11, border: 'none',
+              width: isMobile ? '100%' : 'auto',
+              background: currentPage >= numPages ? '#10b981' : '#ecfdf5',
+              color: currentPage >= numPages ? '#ffffff' : '#047857',
+              fontSize: 12.5, fontWeight: 800, cursor: 'pointer',
+              boxShadow: currentPage >= numPages ? '0 4px 12px rgba(16,185,129,0.35)' : 'none',
+            }}
+          >
+            <CheckCircle2 size={15} /> Tandai Bab Tuntas (+20 XP)
+          </button>
+        ) : (
+          <span style={{
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+            padding: '8px 14px', borderRadius: 999,
+            background: '#ecfdf5', color: '#059669',
+            fontSize: 12, fontWeight: 800, border: '1px solid #a7f3d0',
+          }}>
+            <CheckCircle2 size={14} /> Bab Sudah Tuntas (+20 XP)
+          </span>
+        )}
 
-          {!isMobile && (
-            <button
-              type="button"
-              disabled={currentPage >= numPages}
-              onClick={() => setCurrentPage((p) => Math.min(numPages, p + 1))}
-              style={navBtnStyle(currentPage >= numPages, accentColor, '#ffffff')}
-            >
-              Selanjutnya <ChevronRight size={16} />
-            </button>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={() => scrollToPage(1)}
+          style={{
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5,
+            padding: '9px 14px', minHeight: 40, borderRadius: 11,
+            border: '1px solid #e2e8f0', background: '#f8fafc', color: '#334155',
+            fontSize: 12, fontWeight: 700, cursor: 'pointer',
+          }}
+        >
+          <ArrowUp size={14} /> Kembali ke Halaman 1
+        </button>
       </div>
     </div>
   );
@@ -554,7 +837,7 @@ const toolBtnStyle = {
 
 const pillJumpStyle = (active, color) => ({
   flexShrink: 0,
-  padding: '5px 11px',
+  padding: '5px 10px',
   borderRadius: 999,
   border: active ? `1.5px solid ${color}` : '1px solid #e2e8f0',
   background: active ? color : '#f8fafc',
@@ -563,19 +846,4 @@ const pillJumpStyle = (active, color) => ({
   fontWeight: 700,
   cursor: 'pointer',
   whiteSpace: 'nowrap',
-});
-
-const navBtnStyle = (disabled, bg, color) => ({
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 5,
-  padding: '9px 14px',
-  borderRadius: 11,
-  border: 'none',
-  background: disabled ? '#f1f5f9' : bg,
-  color: disabled ? '#94a3b8' : color,
-  fontSize: 12.5,
-  fontWeight: 700,
-  cursor: disabled ? 'not-allowed' : 'pointer',
-  opacity: disabled ? 0.65 : 1,
 });

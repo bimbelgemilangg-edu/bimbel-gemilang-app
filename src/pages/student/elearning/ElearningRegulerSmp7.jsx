@@ -10,8 +10,8 @@ import { useLocation } from 'react-router-dom';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../../firebase';
 import {
-  BookOpen, Search, ArrowRight, CheckCircle2, Trophy, Flame, Target,
-  FileQuestion, ChevronRight, Sparkles, Compass, Triangle, Atom,
+  BookOpen, Search, ArrowRight, CheckCircle2,
+  FileQuestion, ChevronRight, ChevronDown, Sparkles, Compass, Triangle, Atom,
   Languages, Globe, Play, Zap, Award, RefreshCw, ClipboardCheck
 } from 'lucide-react';
 import {
@@ -189,6 +189,7 @@ export default function ElearningRegulerSmp7({
 
   const [progress, setProgress] = useState(() => loadLocalProgress(studentId) || DEFAULT_PROGRESS);
   const [searchTerm, setSearchTerm] = useState('');
+  const [showMapelDropdown, setShowMapelDropdown] = useState(false);
   const [activeMapelKode, setActiveMapelKode] = useState(MAPEL_LIST[0]?.kode || 'mtk');
   const [activeBabId, setActiveBabId] = useState(MAPEL_LIST[0]?.babs?.[0]?.babId || null);
   const [babTab, setBabTab] = useState('subbab'); // 'subbab' | 'pdf' | 'evaluasi' | 'berkala' | 'kelas'
@@ -520,7 +521,7 @@ export default function ElearningRegulerSmp7({
       width: '100%',
       boxSizing: 'border-box',
       margin: '0 auto',
-      padding: isMobile ? '6px 4px 28px' : '18px 24px 52px',
+      padding: isMobile ? '4px 2px 24px' : '18px 24px 52px',
       fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif",
       overflowX: 'clip',
     }}>
@@ -843,43 +844,48 @@ export default function ElearningRegulerSmp7({
           id="ruang-bab-smp7"
           style={{
             background: '#ffffff',
-            borderRadius: 22,
+            borderRadius: isMobile ? 16 : 22,
             border: `1.5px solid ${activeMapel.border}`,
-            padding: isMobile ? 14 : 22,
-            marginBottom: 22,
+            padding: isMobile ? (babTab === 'pdf' ? '12px 6px' : '12px 10px') : 22,
+            marginBottom: 14,
             boxShadow: '0 6px 24px rgba(15,23,42,0.05)',
           }}
         >
           {/* HEADER BAB + PROGRESS RING */}
           <div style={{
             display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
-            gap: 14, marginBottom: 16, paddingBottom: 14, borderBottom: '1px solid #f1f5f9',
+            gap: isMobile ? 10 : 14,
+            marginBottom: isMobile ? 12 : 16,
+            paddingBottom: isMobile ? 10 : 14,
+            paddingLeft: isMobile && babTab === 'pdf' ? 6 : 0,
+            paddingRight: isMobile && babTab === 'pdf' ? 6 : 0,
+            borderBottom: '1px solid #f1f5f9',
           }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: isMobile ? '1 1 100%' : 1, minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 10 : 12, flex: isMobile ? '1 1 100%' : 1, minWidth: 0 }}>
               <div style={{
-                width: 54, height: 54, borderRadius: 16,
+                width: isMobile ? 44 : 54, height: isMobile ? 44 : 54, borderRadius: isMobile ? 13 : 16,
                 background: activeMapel.gradHeader, border: `1px solid ${activeMapel.border}`,
                 color: activeMapel.warna, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
               }}>
-                <BookOpen size={26} />
+                <BookOpen size={isMobile ? 21 : 26} />
               </div>
-              <div>
+              <div style={{ minWidth: 0, flex: 1 }}>
                 <div style={{ fontSize: 11.5, fontWeight: 800, color: activeMapel.warna }}>
                   {activeMapel.nama} · {jenjangLabel} Kelas {kelasNum} · Semester {activeBab.semester}
                 </div>
-                <h2 style={{ margin: '2px 0 4px', fontSize: isMobile ? 17.5 : 21, fontWeight: 900, color: '#0f172a', lineHeight: 1.25 }}>
+                <h2 style={{ margin: '2px 0 4px', fontSize: isMobile ? 16.5 : 21, fontWeight: 900, color: '#0f172a', lineHeight: 1.25 }}>
                   Bab {activeBab.babNomor}: {activeBab.judulBab}
                 </h2>
-                <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>
+                <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
                   {activeBab.subbab?.length || 5} Subbab{activeBab.jumlahHalaman > 0 ? ` · ${activeBab.jumlahHalaman} halaman HD` : ''} · {activeMapelBankStats.total} soal tersedia ({activeMapelBankStats.bergambar} bergambar)
                 </div>
               </div>
             </div>
 
             {/* CIRCULAR PROGRESS RING */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div style={{ position: 'relative', width: 64, height: 64 }}>
-                <svg width="64" height="64" viewBox="0 0 64 64" style={{ transform: 'rotate(-90deg)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ position: 'relative', width: isMobile ? 52 : 64, height: isMobile ? 52 : 64 }}>
+                <svg width={isMobile ? 52 : 64} height={isMobile ? 52 : 64} viewBox="0 0 64 64" style={{ transform: 'rotate(-90deg)' }}>
                   <circle cx="32" cy="32" r="26" fill="none" stroke="#e2e8f0" strokeWidth="6" />
                   <circle
                     cx="32" cy="32" r="26" fill="none"
@@ -892,14 +898,14 @@ export default function ElearningRegulerSmp7({
                 </svg>
                 <div style={{
                   position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: 13.5, fontWeight: 900, color: '#0f172a',
+                  fontSize: isMobile ? 12 : 13.5, fontWeight: 900, color: '#0f172a',
                 }}>
                   {activeBabPct}%
                 </div>
               </div>
               <div>
-                <div style={{ fontSize: 12.5, fontWeight: 800, color: '#0f172a' }}>Progress Bab</div>
-                <div style={{ fontSize: 11.5, color: activeBabProg.completed ? '#059669' : '#64748b', fontWeight: 600 }}>
+                <div style={{ fontSize: 12, fontWeight: 800, color: '#0f172a' }}>Progress Bab</div>
+                <div style={{ fontSize: 11, color: activeBabProg.completed ? '#059669' : '#64748b', fontWeight: 600 }}>
                   {activeBabProg.completed ? '✓ Bab Tuntas' : 'Sedang Berjalan'}
                 </div>
               </div>
@@ -907,23 +913,31 @@ export default function ElearningRegulerSmp7({
           </div>
 
           {/* TAB BAR: SUBBAB | MODUL PDF HD | EVALUASI BAB | LATIHAN BERKALA | TUGAS KELAS */}
-          <div className="gem-scroll-x" style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 6, marginBottom: 14 }}>
-            <button type="button" onClick={() => setBabTab('subbab')} style={babTabBtnStyle(babTab === 'subbab', activeMapel.warna)}>
-              📑 Subbab &amp; Latihan ({activeBab.subbab?.length || 5})
+          <div className="gem-scroll-x" style={{
+            display: 'flex',
+            gap: isMobile ? 6 : 8,
+            overflowX: 'auto',
+            paddingBottom: 6,
+            paddingLeft: isMobile && babTab === 'pdf' ? 4 : 0,
+            paddingRight: isMobile && babTab === 'pdf' ? 4 : 0,
+            marginBottom: isMobile ? 10 : 14,
+          }}>
+            <button type="button" onClick={() => setBabTab('subbab')} style={babTabBtnStyle(babTab === 'subbab', activeMapel.warna, isMobile)}>
+              📑 Subbab ({activeBab.subbab?.length || 5})
             </button>
             {activeBab.pdfUrl && (
-              <button type="button" onClick={() => setBabTab('pdf')} style={babTabBtnStyle(babTab === 'pdf', activeMapel.warna)}>
-                📖 Modul PDF HD ({activeBab.jumlahHalaman} hal)
+              <button type="button" onClick={() => setBabTab('pdf')} style={babTabBtnStyle(babTab === 'pdf', activeMapel.warna, isMobile)}>
+                📖 Modul PDF ({activeBab.jumlahHalaman} hal)
               </button>
             )}
-            <button type="button" onClick={() => setBabTab('evaluasi')} style={babTabBtnStyle(babTab === 'evaluasi', '#059669')}>
-              🎯 Evaluasi Bab (20 Soal)
+            <button type="button" onClick={() => setBabTab('evaluasi')} style={babTabBtnStyle(babTab === 'evaluasi', '#059669', isMobile)}>
+              🎯 Evaluasi Bab
             </button>
-            <button type="button" onClick={() => setBabTab('berkala')} style={babTabBtnStyle(babTab === 'berkala', '#ea580c')}>
+            <button type="button" onClick={() => setBabTab('berkala')} style={babTabBtnStyle(babTab === 'berkala', '#ea580c', isMobile)}>
               🔄 Latihan Berkala
             </button>
-            <button type="button" onClick={() => setBabTab('kelas')} style={babTabBtnStyle(babTab === 'kelas', '#4f46e5')}>
-              📎 Tugas &amp; Kuis Kelas ({activeMapelTeacherItems.length})
+            <button type="button" onClick={() => setBabTab('kelas')} style={babTabBtnStyle(babTab === 'kelas', '#4f46e5', isMobile)}>
+              📎 Tugas Kelas ({activeMapelTeacherItems.length})
             </button>
           </div>
 
@@ -1089,13 +1103,13 @@ export default function ElearningRegulerSmp7({
             }}>
               <div style={{ maxWidth: 580 }}>
                 <div style={{ fontSize: 12, fontWeight: 800, color: '#c2410c', marginBottom: 4 }}>
-                  🔄 LATIHAN BERKALA ADAPTIF · {activeMapel.nama.toUpperCase()} KELAS 7
+                  🔄 LATIHAN BERKALA ADAPTIF · {activeMapel.nama.toUpperCase()} KELAS {kelasNum}
                 </div>
                 <h3 style={{ margin: '0 0 6px', fontSize: 19, fontWeight: 900, color: '#0f172a' }}>
                   Jaga Daya Ingat dengan Pengulangan Cerdas
                 </h3>
                 <p style={{ margin: 0, fontSize: 13, color: '#334155', lineHeight: 1.55 }}>
-                  Sistem otomatis meracik 10 soal campuran lintas bab {activeMapel.nama} Kelas 7 dengan memprioritaskan bab yang nilaimu masih di bawah 80% (+15 XP).
+                  Sistem otomatis meracik 10 soal campuran lintas bab {activeMapel.nama} Kelas {kelasNum} dengan memprioritaskan bab yang nilaimu masih di bawah 80% (+15 XP).
                 </p>
               </div>
               <button
@@ -1159,177 +1173,200 @@ export default function ElearningRegulerSmp7({
       )}
 
       {/* =============================================================== */}
-      {/* 4. RINGKASAN BELAJARMU (4 KPI) + SEMUA MATA PELAJARAN KELAS 7    */}
+      {/* 4. DROPDOWN RINGKAS: INGIN BELAJAR MAPEL LAIN? (MODE FOKUS)      */}
       {/* =============================================================== */}
       <div style={{
-        display: 'grid',
-        gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)',
-        gap: 12,
-        marginBottom: 22,
+        background: '#ffffff',
+        borderRadius: isMobile ? 16 : 18,
+        border: '1px solid #e2e8f0',
+        boxShadow: '0 4px 16px rgba(15,23,42,0.04)',
+        overflow: 'hidden',
       }}>
-        <div style={kpiCardStyle}>
-          <div style={kpiIconBox('#eff6ff', '#2563eb')}><BookOpen size={20} /></div>
-          <div>
-            <div style={kpiValueStyle}>{summaryStats.completedBabs}<span style={{ fontSize: 13, color: '#94a3b8' }}>/{summaryStats.totalBabs}</span></div>
-            <div style={kpiLabelStyle}>Bab Tuntas</div>
-          </div>
-        </div>
-        <div style={kpiCardStyle}>
-          <div style={kpiIconBox('#ecfdf5', '#059669')}><Target size={20} /></div>
-          <div>
-            <div style={kpiValueStyle}>{summaryStats.avgScore !== null ? `${summaryStats.avgScore}%` : '—'}</div>
-            <div style={kpiLabelStyle}>Rata-rata Latihan</div>
-          </div>
-        </div>
-        <div style={kpiCardStyle}>
-          <div style={kpiIconBox('#fef3c7', '#d97706')}><Trophy size={20} /></div>
-          <div>
-            <div style={kpiValueStyle}>{summaryStats.levelInfo.xp}</div>
-            <div style={kpiLabelStyle}>Total XP</div>
-          </div>
-        </div>
-        <div style={kpiCardStyle}>
-          <div style={kpiIconBox('#fff1f2', '#e11d48')}><Flame size={20} /></div>
-          <div>
-            <div style={kpiValueStyle}>{summaryStats.activeDays}</div>
-            <div style={kpiLabelStyle}>Hari Aktif</div>
-          </div>
-        </div>
-      </div>
-
-      {/* HEADER PENCARIAN + KARTU 5 MAPEL SMP KELAS 7 */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
-        <h2 style={{ margin: 0, fontSize: 17.5, fontWeight: 800, color: '#0f172a' }}>
-          Semua Mata Pelajaran {jenjangLabel} Kelas {kelasNum}
-        </h2>
-        <div style={{
-          display: 'flex', alignItems: 'center', gap: 8,
-          background: '#ffffff', border: '1px solid #cbd5e1',
-          borderRadius: 12, padding: '8px 12px', width: isMobile ? '100%' : 280,
-        }}>
-          <Search size={16} color="#94a3b8" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Cari bab atau subbab..."
-            style={{ border: 'none', outline: 'none', flex: 1, fontSize: 13, color: '#0f172a', background: 'transparent' }}
-          />
-          {searchTerm && (
-            <button type="button" onClick={() => setSearchTerm('')} style={{ border: 'none', background: 'none', color: '#94a3b8', cursor: 'pointer', fontWeight: 700 }}>✕</button>
-          )}
-        </div>
-      </div>
-
-      {searchTerm.trim() ? (
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(290px, 1fr))', gap: 12 }}>
-          {searchResults.length === 0 ? (
-            <div style={{ gridColumn: '1/-1', background: '#fff', borderRadius: 16, padding: 28, textAlign: 'center', color: '#64748b', border: '1px solid #e2e8f0' }}>
-              Tidak ditemukan materi untuk "{searchTerm}".
+        <button
+          type="button"
+          onClick={() => setShowMapelDropdown((prev) => !prev)}
+          aria-expanded={showMapelDropdown}
+          style={{
+            width: '100%',
+            border: 'none',
+            background: showMapelDropdown ? '#f8fafc' : '#ffffff',
+            padding: isMobile ? '13px 14px' : '15px 18px',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            textAlign: 'left',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+            <div style={{
+              width: 36, height: 36, borderRadius: 11, flexShrink: 0,
+              background: activeMapel?.badgeBg || '#eff6ff',
+              color: activeMapel?.warna || '#2563eb',
+              border: `1px solid ${activeMapel?.border || '#bfdbfe'}`,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+              <BookOpen size={18} />
             </div>
-          ) : searchResults.map((b) => (
-            <div
-              key={b.babId}
-              onClick={() => {
-                selectMapel(b.mapelKode, b.babId);
-                setSearchTerm('');
-                document.getElementById('ruang-bab-smp7')?.scrollIntoView({ behavior: 'smooth' });
-              }}
-              style={{
-                background: '#fff', borderRadius: 16, border: '1px solid #e2e8f0', padding: 15, cursor: 'pointer',
-              }}
-            >
-              <div style={{ fontSize: 11, fontWeight: 800, color: b.mapelWarna }}>{b.mapelEmoji} {b.mapelNama} · Sem {b.semester}</div>
-              <div style={{ fontSize: 14.5, fontWeight: 800, color: '#0f172a', marginTop: 3 }}>Bab {b.babNomor}: {b.judulBab}</div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(215px, 1fr))', gap: 14 }}>
-          {visibleMapels.map((m) => {
-            const Icon = MAPEL_ICONS[m.ikon] || BookOpen;
-            const doneCount = m.babs.filter((b) => progress.babs?.[b.babId]?.completed).length;
-            const pct = Math.round((doneCount / Math.max(1, m.babs.length)) * 100);
-            const isSelected = activeMapel?.kode === m.kode;
-            return (
-              <div
-                key={m.kode}
-                onClick={() => {
-                  selectMapel(m.kode);
-                  window.scrollTo({ top: 180, behavior: 'smooth' });
-                }}
-                style={{
-                  background: '#ffffff',
-                  borderRadius: 18,
-                  border: isSelected ? `2px solid ${m.warna}` : `1px solid ${m.border}`,
-                  overflow: 'hidden',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  boxShadow: isSelected ? `0 8px 22px ${m.warna}20` : '0 3px 12px rgba(15,23,42,0.04)',
-                }}
-              >
-                <div style={{ background: m.gradHeader, padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ borderRadius: 14, overflow: 'hidden', boxShadow: '0 4px 12px rgba(15,23,42,0.08)', lineHeight: 0 }}>
-                    <MapelCustomIcon kode={m.kode} size={46} />
-                  </div>
-                  <span style={{ fontSize: 11, fontWeight: 800, padding: '4px 10px', borderRadius: 999, background: '#ffffff', color: m.warna, boxShadow: '0 2px 6px rgba(15,23,42,0.06)' }}>
-                    {m.jumlahBab} Bab
-                  </span>
-                </div>
-                <div style={{ padding: 14, flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ fontSize: 15.5, fontWeight: 800, color: '#0f172a' }}>{m.judulKartu}</div>
-                  <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>{pct}% selesai ({doneCount}/{m.jumlahBab} Bab)</div>
-                  <div style={{ height: 6, borderRadius: 999, background: '#f1f5f9', overflow: 'hidden' }}>
-                    <div style={{ width: `${Math.max(pct, doneCount > 0 ? 12 : 0)}%`, height: '100%', background: m.warna }} />
-                  </div>
-                  <div style={{
-                    marginTop: 'auto', paddingTop: 6,
-                    fontSize: 12.5, fontWeight: 800, color: '#2563eb',
-                    display: 'inline-flex', alignItems: 'center', gap: 4,
-                  }}>
-                    {isSelected ? 'Sedang Dibuka' : 'Buka Jalur'} <ArrowRight size={14} />
-                  </div>
-                </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: isMobile ? 13.5 : 14.5, fontWeight: 800, color: '#0f172a' }}>
+                Ingin belajar mapel lain?
               </div>
-            );
-          })}
-        </div>
-      )}
+              <div style={{ fontSize: 11.5, fontWeight: 600, color: '#64748b' }}>
+                Sedang membuka {activeMapel?.nama} · {visibleMapels.length} mapel {jenjangLabel} Kelas {kelasNum} tersedia
+              </div>
+            </div>
+          </div>
+
+          <span style={{
+            display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0,
+            padding: '6px 11px', borderRadius: 999,
+            background: '#eff6ff', color: '#2563eb',
+            fontSize: 12, fontWeight: 800,
+          }}>
+            {showMapelDropdown ? 'Tutup' : 'Pilih Mapel'}
+            <ChevronDown
+              size={15}
+              style={{
+                transform: showMapelDropdown ? 'rotate(180deg)' : 'rotate(0deg)',
+                transition: 'transform 0.2s ease',
+              }}
+            />
+          </span>
+        </button>
+
+        {showMapelDropdown && (
+          <div style={{
+            borderTop: '1px solid #e2e8f0',
+            padding: isMobile ? '12px 12px 14px' : '14px 18px 18px',
+            background: '#f8fafc',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+          }}>
+            {/* Pencarian cepat bab/subbab */}
+            <div style={{
+              display: 'flex', alignItems: 'center', gap: 8,
+              background: '#ffffff', border: '1px solid #cbd5e1',
+              borderRadius: 12, padding: '8px 12px',
+            }}>
+              <Search size={15} color="#94a3b8" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Cari bab atau subbab di semua mapel..."
+                style={{ border: 'none', outline: 'none', flex: 1, fontSize: 13, color: '#0f172a', background: 'transparent' }}
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm('')}
+                  style={{ border: 'none', background: 'none', color: '#94a3b8', cursor: 'pointer', fontWeight: 700 }}
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+
+            {searchTerm.trim() ? (
+              <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(260px, 1fr))', gap: 10 }}>
+                {searchResults.length === 0 ? (
+                  <div style={{ gridColumn: '1/-1', background: '#fff', borderRadius: 12, padding: 20, textAlign: 'center', color: '#64748b', border: '1px solid #e2e8f0', fontSize: 13 }}>
+                    Tidak ditemukan materi untuk "{searchTerm}".
+                  </div>
+                ) : searchResults.map((b) => (
+                  <button
+                    key={b.babId}
+                    type="button"
+                    onClick={() => {
+                      selectMapel(b.mapelKode, b.babId);
+                      setSearchTerm('');
+                      setShowMapelDropdown(false);
+                      document.getElementById('ruang-bab-smp7')?.scrollIntoView({ behavior: 'smooth' });
+                    }}
+                    style={{
+                      background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0',
+                      padding: '11px 13px', cursor: 'pointer', textAlign: 'left',
+                    }}
+                  >
+                    <div style={{ fontSize: 11, fontWeight: 800, color: b.mapelWarna }}>{b.mapelEmoji} {b.mapelNama} · Sem {b.semester}</div>
+                    <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', marginTop: 2 }}>Bab {b.babNomor}: {b.judulBab}</div>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(220px, 1fr))', gap: 10 }}>
+                {visibleMapels.map((m) => {
+                  const doneCount = m.babs.filter((b) => progress.babs?.[b.babId]?.completed).length;
+                  const pct = Math.round((doneCount / Math.max(1, m.babs.length)) * 100);
+                  const isSelected = activeMapel?.kode === m.kode;
+                  return (
+                    <button
+                      key={m.kode}
+                      type="button"
+                      onClick={() => {
+                        selectMapel(m.kode);
+                        setShowMapelDropdown(false);
+                        document.getElementById('ruang-bab-smp7')?.scrollIntoView({ behavior: 'smooth' });
+                      }}
+                      style={{
+                        background: '#ffffff',
+                        borderRadius: 14,
+                        border: isSelected ? `2px solid ${m.warna}` : `1px solid ${m.border}`,
+                        padding: '11px 12px',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 11,
+                        textAlign: 'left',
+                        boxShadow: isSelected ? `0 4px 14px ${m.warna}20` : 'none',
+                      }}
+                    >
+                      <div style={{ borderRadius: 12, overflow: 'hidden', lineHeight: 0, flexShrink: 0 }}>
+                        <MapelCustomIcon kode={m.kode} size={40} />
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                          <span style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {m.nama}
+                          </span>
+                          <span style={{ fontSize: 10.5, fontWeight: 800, color: m.warna, background: m.badgeBg, padding: '2px 7px', borderRadius: 999, flexShrink: 0 }}>
+                            {m.jumlahBab} Bab
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600, marginTop: 2 }}>
+                          {isSelected ? '✓ Sedang dibuka' : `${pct}% selesai (${doneCount}/${m.jumlahBab} Bab)`}
+                        </div>
+                        <div style={{ height: 4, borderRadius: 999, background: '#f1f5f9', overflow: 'hidden', marginTop: 5 }}>
+                          <div style={{ width: `${Math.max(pct, doneCount > 0 ? 12 : 0)}%`, height: '100%', background: m.warna }} />
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
-const babTabBtnStyle = (active, color) => ({
+const babTabBtnStyle = (active, color, isMobile = false) => ({
   flexShrink: 0,
-  padding: '8px 14px',
+  padding: isMobile ? '7px 11px' : '8px 14px',
   borderRadius: 11,
   border: active ? `1.5px solid ${color}` : '1px solid #e2e8f0',
   background: active ? color : '#f8fafc',
   color: active ? '#ffffff' : '#475569',
-  fontSize: 12.5,
+  fontSize: isMobile ? 12 : 12.5,
   fontWeight: 800,
   cursor: 'pointer',
   whiteSpace: 'nowrap',
 });
-
-const kpiCardStyle = {
-  background: '#ffffff',
-  borderRadius: 16,
-  border: '1px solid #e2e8f0',
-  padding: '13px 15px',
-  display: 'flex',
-  alignItems: 'center',
-  gap: 12,
-};
-
-const kpiIconBox = (bg, color) => ({
-  width: 40, height: 40, borderRadius: 12, background: bg, color,
-  display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-});
-
-const kpiValueStyle = { fontSize: 19, fontWeight: 900, color: '#0f172a', lineHeight: 1.1 };
-const kpiLabelStyle = { fontSize: 11.5, fontWeight: 600, color: '#64748b', marginTop: 2 };
 
 const toastStyle = {
   position: 'fixed', top: 20, right: 20, zIndex: 9999,
