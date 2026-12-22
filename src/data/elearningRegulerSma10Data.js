@@ -1,5 +1,5 @@
 // src/data/elearningRegulerSma10Data.js
-// Katalog Resmi E-Learning Reguler SMA Kelas 10 — Fase E (3 Mapel · 20 Bab · 100 Subbab · 239 Hal PDF HD)
+// Katalog Resmi E-Learning Reguler SMA Kelas 10 — Fase E (3 Mapel · 20 Bab · 100 Subbab · 242 Hal PDF HD)
 // Seluruh PDF per bab disimpan di Supabase Storage (bucket materi-bimbel).
 
 export const ELEARNING_SMA10_MAPEL = [
@@ -30,10 +30,10 @@ export const ELEARNING_SMA10_MAPEL = [
         "semester": 1,
         "babNomor": 1,
         "judulBab": "Eksponen Dan Logaritma",
-        "jumlahHalaman": 13,
-        "estimasiMenit": 26,
-        "halamanLatihan": 11,
-        "halamanKunci": 13,
+        "jumlahHalaman": 14,
+        "estimasiMenit": 28,
+        "halamanLatihan": 12,
+        "halamanKunci": 14,
         "subbab": [
           {
             "huruf": "A",
@@ -61,9 +61,9 @@ export const ELEARNING_SMA10_MAPEL = [
             "halaman": 9
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-10/bab-01/pdf/sma10-mtk-bab01-eksponen-dan-logaritma.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-10/bab-01/pdf/sma10-mtk-bab01-eksponen-dan-logaritma.pdf?v=20261222",
         "storagePath": "materi/matematika/kelas-10/bab-01/pdf/sma10-mtk-bab01-eksponen-dan-logaritma.pdf",
-        "fileSizeMB": 2.28
+        "fileSizeMB": 2.29
       },
       {
         "babId": "sma10-mtk-bab-02",
@@ -72,10 +72,10 @@ export const ELEARNING_SMA10_MAPEL = [
         "semester": 1,
         "babNomor": 2,
         "judulBab": "Barisan Dan Deret",
-        "jumlahHalaman": 12,
-        "estimasiMenit": 24,
-        "halamanLatihan": 10,
-        "halamanKunci": 11,
+        "jumlahHalaman": 13,
+        "estimasiMenit": 26,
+        "halamanLatihan": 11,
+        "halamanKunci": 12,
         "subbab": [
           {
             "huruf": "A",
@@ -103,9 +103,9 @@ export const ELEARNING_SMA10_MAPEL = [
             "halaman": 8
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-10/bab-02/pdf/sma10-mtk-bab02-barisan-dan-deret.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-10/bab-02/pdf/sma10-mtk-bab02-barisan-dan-deret.pdf?v=20261222",
         "storagePath": "materi/matematika/kelas-10/bab-02/pdf/sma10-mtk-bab02-barisan-dan-deret.pdf",
-        "fileSizeMB": 2.52
+        "fileSizeMB": 2.46
       },
       {
         "babId": "sma10-mtk-bab-03",
@@ -145,9 +145,9 @@ export const ELEARNING_SMA10_MAPEL = [
             "halaman": 8
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-10/bab-03/pdf/sma10-mtk-bab03-vektor-dan-operasinya.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-10/bab-03/pdf/sma10-mtk-bab03-vektor-dan-operasinya.pdf?v=20261222",
         "storagePath": "materi/matematika/kelas-10/bab-03/pdf/sma10-mtk-bab03-vektor-dan-operasinya.pdf",
-        "fileSizeMB": 2.22
+        "fileSizeMB": 2.23
       },
       {
         "babId": "sma10-mtk-bab-04",
@@ -156,10 +156,10 @@ export const ELEARNING_SMA10_MAPEL = [
         "semester": 1,
         "babNomor": 4,
         "judulBab": "Trigonometri Dasar",
-        "jumlahHalaman": 12,
-        "estimasiMenit": 24,
-        "halamanLatihan": 10,
-        "halamanKunci": 11,
+        "jumlahHalaman": 13,
+        "estimasiMenit": 26,
+        "halamanLatihan": 11,
+        "halamanKunci": 12,
         "subbab": [
           {
             "huruf": "A",
@@ -179,7 +179,7 @@ export const ELEARNING_SMA10_MAPEL = [
           {
             "huruf": "D",
             "judul": "Sudut Elevasi, Sudut Depresi, Dan Klinometer",
-            "halaman": 6
+            "halaman": 7
           },
           {
             "huruf": "E",
@@ -187,9 +187,9 @@ export const ELEARNING_SMA10_MAPEL = [
             "halaman": 8
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-10/bab-04/pdf/sma10-mtk-bab04-trigonometri-dasar.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-10/bab-04/pdf/sma10-mtk-bab04-trigonometri-dasar.pdf?v=20261222",
         "storagePath": "materi/matematika/kelas-10/bab-04/pdf/sma10-mtk-bab04-trigonometri-dasar.pdf",
-        "fileSizeMB": 2.36
+        "fileSizeMB": 2.38
       },
       {
         "babId": "sma10-mtk-bab-05",
@@ -221,7 +221,7 @@ export const ELEARNING_SMA10_MAPEL = [
           {
             "huruf": "D",
             "judul": "Sistem Pertidaksamaan Linear Dua Variabel (sptldv) Dan Titik Pojok DHP",
-            "halaman": 7
+            "halaman": 6
           },
           {
             "huruf": "E",
@@ -229,9 +229,9 @@ export const ELEARNING_SMA10_MAPEL = [
             "halaman": 8
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-10/bab-05/pdf/sma10-mtk-bab05-spltv-dan-sptldv.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-10/bab-05/pdf/sma10-mtk-bab05-spltv-dan-sptldv.pdf?v=20261222",
         "storagePath": "materi/matematika/kelas-10/bab-05/pdf/sma10-mtk-bab05-spltv-dan-sptldv.pdf",
-        "fileSizeMB": 2.38
+        "fileSizeMB": 2.39
       },
       {
         "babId": "sma10-mtk-bab-06",
@@ -271,9 +271,9 @@ export const ELEARNING_SMA10_MAPEL = [
             "halaman": 8
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-10/bab-06/pdf/sma10-mtk-bab06-fungsi-kuadrat.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-10/bab-06/pdf/sma10-mtk-bab06-fungsi-kuadrat.pdf?v=20261222",
         "storagePath": "materi/matematika/kelas-10/bab-06/pdf/sma10-mtk-bab06-fungsi-kuadrat.pdf",
-        "fileSizeMB": 2.18
+        "fileSizeMB": 2.2
       },
       {
         "babId": "sma10-mtk-bab-07",
@@ -282,10 +282,10 @@ export const ELEARNING_SMA10_MAPEL = [
         "semester": 2,
         "babNomor": 7,
         "judulBab": "Statistika Data",
-        "jumlahHalaman": 12,
-        "estimasiMenit": 24,
-        "halamanLatihan": 10,
-        "halamanKunci": 12,
+        "jumlahHalaman": 13,
+        "estimasiMenit": 26,
+        "halamanLatihan": 11,
+        "halamanKunci": 13,
         "subbab": [
           {
             "huruf": "A",
@@ -305,17 +305,17 @@ export const ELEARNING_SMA10_MAPEL = [
           {
             "huruf": "D",
             "judul": "Ukuran Penyebaran Data (jangkauan, Hamparan/iqr, Simpangan Rata-rata, Varians, Dan Simpangan Baku)",
-            "halaman": 6
+            "halaman": 7
           },
           {
             "huruf": "E",
             "judul": "Analisis Line Plot, Box Plot, Pencilan (outlier), Dan Penarikan Kesimpulan Statistis",
-            "halaman": 8
+            "halaman": 9
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-10/bab-07/pdf/sma10-mtk-bab07-statistika-data.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-10/bab-07/pdf/sma10-mtk-bab07-statistika-data.pdf?v=20261222",
         "storagePath": "materi/matematika/kelas-10/bab-07/pdf/sma10-mtk-bab07-statistika-data.pdf",
-        "fileSizeMB": 2.51
+        "fileSizeMB": 2.53
       },
       {
         "babId": "sma10-mtk-bab-08",
@@ -324,8 +324,8 @@ export const ELEARNING_SMA10_MAPEL = [
         "semester": 2,
         "babNomor": 8,
         "judulBab": "Peluang Kejadian",
-        "jumlahHalaman": 13,
-        "estimasiMenit": 26,
+        "jumlahHalaman": 12,
+        "estimasiMenit": 24,
         "halamanLatihan": 10,
         "halamanKunci": 12,
         "subbab": [
@@ -347,7 +347,7 @@ export const ELEARNING_SMA10_MAPEL = [
           {
             "huruf": "D",
             "judul": "Peluang Bersyarat (conditional Probability) Dan Tabel Kontingensi",
-            "halaman": 6
+            "halaman": 7
           },
           {
             "huruf": "E",
@@ -355,9 +355,9 @@ export const ELEARNING_SMA10_MAPEL = [
             "halaman": 8
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-10/bab-08/pdf/sma10-mtk-bab08-peluang-kejadian.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-10/bab-08/pdf/sma10-mtk-bab08-peluang-kejadian.pdf?v=20261222",
         "storagePath": "materi/matematika/kelas-10/bab-08/pdf/sma10-mtk-bab08-peluang-kejadian.pdf",
-        "fileSizeMB": 2.69
+        "fileSizeMB": 2.71
       }
     ]
   },
