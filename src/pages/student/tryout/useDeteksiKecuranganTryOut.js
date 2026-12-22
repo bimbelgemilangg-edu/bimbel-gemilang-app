@@ -51,26 +51,74 @@ export function useDeteksiKecuranganTryOut({ aktif, wajibKamera = true, modeKela
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const sudahLaporKameraGagal = useRef(false);
+  const lastStrikeTsRef = useRef(0);
+  const wakeLockRef = useRef(null);
 
   const catatPelanggaran = useCallback((type) => {
+    const sekarang = Date.now();
+    // Cooldown 6 detik agar 1 insiden (mis. layar HP tidur) tidak dihitung 2–3 kali sekaligus
+    if (type !== 'kamera_tidak_aktif' && sekarang - lastStrikeTsRef.current < 6000) {
+      return;
+    }
+    if (type !== 'kamera_tidak_aktif') {
+      lastStrikeTsRef.current = sekarang;
+    }
     setPelanggaran((prev) => [...prev, { type, at: new Date().toISOString() }]);
     setShowPeringatan(true);
   }, []);
 
   const tutupPeringatan = useCallback(() => setShowPeringatan(false), []);
 
-  // ---------------- 1. PORTING: tab/jendela/fullscreen ----------------
-  // Logika PERSIS SAMA dengan StudentQuizView.jsx -- lihat file itu
-  // kalau perlu bandingkan/sinkronkan di kemudian hari.
+  // Jaga layar HP tetap menyala (Screen Wake Lock) saat try out aktif agar tidak mati sendiri saat berhitung
+  useEffect(() => {
+    if (!aktif) return undefined;
+    let jalan = true;
+    const mintaLock = async () => {
+      if (!jalan || document.hidden || !navigator.wakeLock?.request) return;
+      try {
+        if (wakeLockRef.current && !wakeLockRef.current.released) return;
+        const lock = await navigator.wakeLock.request('screen');
+        if (!jalan) { lock.release?.().catch(() => {}); return; }
+        wakeLockRef.current = lock;
+      } catch { /* fallback gestur pertama */ }
+    };
+    mintaLock();
+    const onVis = () => { if (!document.hidden) mintaLock(); };
+    const onTap = () => { if (!wakeLockRef.current || wakeLockRef.current.released) mintaLock(); };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pointerdown', onTap, { passive: true });
+    return () => {
+      jalan = false;
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pointerdown', onTap);
+      wakeLockRef.current?.release?.().catch(() => {});
+      wakeLockRef.current = null;
+    };
+  }, [aktif]);
+
+  // ---------------- 1. PORTING: tab/jendela/fullscreen (ramah HP) ----------------
   // Jika Mode Kelas Online aktif, siswa bebas split-screen / beralih ke Zoom tanpa penalti pelanggaran.
   useEffect(() => {
     if (!aktif || modeKelasOnline) return;
+    const isTouch = typeof window !== 'undefined' && (window.innerWidth < 860 || window.matchMedia?.('(pointer: coarse)')?.matches);
+    let hiddenTimer = null;
 
     const onVisibilityChange = () => {
-      if (document.hidden) catatPelanggaran('pindah_tab_atau_aplikasi');
+      if (document.hidden) {
+        clearTimeout(hiddenTimer);
+        hiddenTimer = setTimeout(() => {
+          if (document.hidden) catatPelanggaran(isTouch ? 'layar_hp_tertutup_atau_pindah_app' : 'pindah_tab_atau_aplikasi');
+        }, isTouch ? 2500 : 600);
+      } else {
+        clearTimeout(hiddenTimer);
+      }
     };
-    const onBlur = () => catatPelanggaran('keluar_dari_jendela');
+    const onBlur = () => {
+      if (isTouch) return;
+      catatPelanggaran('keluar_dari_jendela');
+    };
     const onFullscreenChange = () => {
+      if (isTouch) return;
       if (!document.fullscreenElement) catatPelanggaran('keluar_fullscreen');
     };
 
@@ -79,6 +127,7 @@ export function useDeteksiKecuranganTryOut({ aktif, wajibKamera = true, modeKela
     document.addEventListener('fullscreenchange', onFullscreenChange);
 
     return () => {
+      clearTimeout(hiddenTimer);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('blur', onBlur);
       document.removeEventListener('fullscreenchange', onFullscreenChange);

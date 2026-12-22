@@ -225,11 +225,19 @@ export default function TobkCbtPage() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Anti-Cheat & 3 Strike
+  // Anti-Cheat & 3 Strike + Pengaman Layar HP & Tombol Back
   const [pelanggaran, setPelanggaran] = useState([]);
   useEffect(() => { pelanggaranRef.current = pelanggaran; }, [pelanggaran]);
   const [modalStrike, setModalStrike] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [toastKunciBack, setToastKunciBack] = useState('');
+  const lastStrikeTsRef = useRef(0);
+  const sedangDiskualifikasiRef = useRef(false);
+  const pernahFullscreenRef = useRef(false);
+  const hiddenGraceTimerRef = useRef(null);
+  const blurGraceTimerRef = useRef(null);
+  const wakeLockRef = useRef(null);
+  const handleProsesSelesaiAkhirRef = useRef(null);
 
   // Webcam Proctor (PIP Discreet)
   const videoRef = useRef(null);
@@ -309,6 +317,15 @@ export default function TobkCbtPage() {
             waktuSelesai: dataLeadLama?.waktuSelesai || new Date().toISOString(),
           };
           navigate('/tobk/selesai', { replace: true, state: { hasil: hasilAkhir, peserta: sesi, eventData: ev } });
+          return;
+        }
+
+        // Guard anti-bypass Ruang Tunggu: jika event mewajibkan kamera & siswa belum pernah jepret foto wajah
+        // serta belum punya jawaban berjalan, arahkan kembali ke Ruang Tunggu untuk verifikasi kamera & foto.
+        const fotoTersimpan = sesi.fotoProfil || (sesi.pesertaId ? localStorage.getItem(`tobk_foto_profil_${sesi.pesertaId}`) : null);
+        const adaBackupJawaban = Boolean(sesi.pesertaId && localStorage.getItem(`tobk_jawaban_${sesi.pesertaId}`));
+        if (ev?.wajibKamera !== false && (!fotoTersimpan || fotoTersimpan.length < 2500) && !adaBackupJawaban) {
+          navigate(`/tobk/ruang-tunggu${ev?.id ? `?event=${ev.id}` : ''}`, { replace: true });
           return;
         }
 
@@ -524,70 +541,188 @@ export default function TobkCbtPage() {
   const masukFullscreen = () => {
     const el = document.documentElement;
     if (el.requestFullscreen) {
-      el.requestFullscreen().catch(() => {});
+      el.requestFullscreen().then(() => {
+        pernahFullscreenRef.current = true;
+      }).catch(() => {});
     } else if (el.webkitRequestFullscreen) {
-      el.webkitRequestFullscreen();
+      try {
+        el.webkitRequestFullscreen();
+        pernahFullscreenRef.current = true;
+      } catch { /* ignore */ }
     }
   };
 
-  // 3. Deteksi Pelanggaran (Kiosk Anti-Curang)
-  const catatPelanggaran = useCallback((tipe) => {
-    // Abaikan jika ujian sedang dijeda (sholat/istirahat), submitting, atau modal keluar aktif
-    if (submitting || showModalKeluar || showModalKonfirmasi || eventData?.isPaused) return;
+  // 2b. Jaga Layar HP Tetap Menyala (Screen Wake Lock API) agar layar TIDAK mati sendiri saat siswa menghitung di kertas
+  useEffect(() => {
+    if (loading || submitting) return undefined;
+    let aktif = true;
 
-    setPelanggaran((prev) => {
-      const baru = [...prev, { tipe, time: new Date().toISOString() }];
-      const totalStrike = baru.length;
-      const maks = eventData?.maksimalPelanggaran || 3;
-
-      if (totalStrike >= maks) {
-        setModalStrike({
-          strike: totalStrike,
-          judul: '⛔ DISKUALIFIKASI OTOMATIS',
-          pesan: `Anda telah melakukan ${totalStrike} kali pelanggaran (meninggalkan jendela ujian). Sesuai aturan CBT Gemilang, ujian Anda otomatis dihentikan dan didiskualifikasi!`,
-          fatal: true,
-        });
-        handleProsesSelesaiAkhir(true, baru);
-      } else {
-        setModalStrike({
-          strike: totalStrike,
-          judul: `⚠️ PERINGATAN PELANGGARAN (${totalStrike}/${maks})`,
-          pesan: `Anda terdeteksi ${tipe === 'pindah_tab' ? 'berpindah tab / jendela lain' : 'keluar dari mode layar penuh'}. Harap tetap fokus pada lembar soal. Pelanggaran ke-${maks} akan mengakibatkan diskualifikasi otomatis!`,
-          fatal: false,
-        });
+    const mintaWakeLock = async () => {
+      if (!aktif || document.hidden) return;
+      if (typeof navigator === 'undefined' || !('wakeLock' in navigator) || !navigator.wakeLock?.request) return;
+      try {
+        if (wakeLockRef.current && !wakeLockRef.current.released) return;
+        const lock = await navigator.wakeLock.request('screen');
+        if (!aktif) {
+          lock.release?.().catch(() => {});
+          return;
+        }
+        wakeLockRef.current = lock;
+      } catch {
+        // Beberapa browser memerlukan gestur sentuh pertama — akan dicoba lagi pada pointerdown
       }
+    };
 
-      simpanJawabanPeserta(peserta?.pesertaId, jawaban, ragu, baru, {
-        sisaDetikSubtes,
-        subtesAktifIndex,
-        indexSoal
-      });
-      return baru;
+    mintaWakeLock();
+    const onVisible = () => {
+      if (!document.hidden) mintaWakeLock();
+    };
+    const onGesture = () => {
+      if (!wakeLockRef.current || wakeLockRef.current.released) mintaWakeLock();
+    };
+
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('pointerdown', onGesture, { passive: true });
+    return () => {
+      aktif = false;
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('pointerdown', onGesture);
+      if (wakeLockRef.current) {
+        wakeLockRef.current.release?.().catch(() => {});
+        wakeLockRef.current = null;
+      }
+    };
+  }, [loading, submitting]);
+
+  // 2c. Kunci Tombol Back / Geser Kembali di HP selama Mode Try Out Berlangsung
+  useEffect(() => {
+    if (loading || submitting) return undefined;
+    let timerToast = null;
+
+    try {
+      window.history.pushState({ cbtLocked: true }, '', window.location.href);
+    } catch { /* ignore */ }
+
+    const handlePopState = () => {
+      if (submitting || sedangDiskualifikasiRef.current) return;
+      try {
+        window.history.pushState({ cbtLocked: true }, '', window.location.href);
+      } catch { /* ignore */ }
+      setToastKunciBack('🔒 Mode Ujian Terkunci — Tombol Kembali dinonaktifkan selama try out berlangsung.');
+      clearTimeout(timerToast);
+      timerToast = setTimeout(() => setToastKunciBack(''), 3600);
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      clearTimeout(timerToast);
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [loading, submitting]);
+
+  // 3. Deteksi Pelanggaran (Kiosk Anti-Curang dengan Cooldown 6 Detik — Anti Triple-Strike!)
+  // PENTING:
+  // - Sebelumnya fullscreenchange + window.blur + visibilitychange menembak bersamaan dalam 50ms saat layar HP tidur
+  //   sehingga 1x layar mati langsung dihitung 3 strike & mendiskualifikasi siswa!
+  // - Kini diberi cooldown 6 detik per insiden, grace timer 2,5 detik saat layar HP redup/mati,
+  //   dan pada perangkat HP (touch) tidak memicu pelanggaran palsu dari window.blur / fullscreenchange.
+  const catatPelanggaran = useCallback((tipe) => {
+    if (submitting || sedangDiskualifikasiRef.current || showModalKeluar || showModalKonfirmasi || eventData?.isPaused) return;
+
+    const sekarang = Date.now();
+    if (sekarang - lastStrikeTsRef.current < 6000) {
+      return; // Gabungkan beberapa event browser dari 1 insiden menjadi maksimal 1 strike saja
+    }
+    lastStrikeTsRef.current = sekarang;
+
+    const prevList = Array.isArray(pelanggaranRef.current) ? pelanggaranRef.current : [];
+    const baru = [...prevList, { tipe, time: new Date().toISOString() }];
+    pelanggaranRef.current = baru;
+    setPelanggaran(baru);
+
+    const totalStrike = baru.length;
+    const maks = eventData?.maksimalPelanggaran || 3;
+
+    simpanJawabanPeserta(peserta?.pesertaId, jawabanRef.current || jawaban, raguRef.current || ragu, baru, {
+      sisaDetikSubtes,
+      subtesAktifIndex,
+      indexSoal,
     });
+
+    if (totalStrike >= maks) {
+      sedangDiskualifikasiRef.current = true;
+      setModalStrike({
+        strike: totalStrike,
+        judul: '⛔ DISKUALIFIKASI OTOMATIS',
+        pesan: `Anda telah melakukan ${totalStrike} kali pelanggaran (meninggalkan layar ujian). Sesuai aturan CBT Gemilang, ujian Anda otomatis dihentikan dan didiskualifikasi!`,
+        fatal: true,
+      });
+      handleProsesSelesaiAkhirRef.current?.(true, baru);
+    } else {
+      const keteranganTipe =
+        tipe === 'keluar_fullscreen'
+          ? 'keluar dari mode layar penuh'
+          : tipe === 'layar_hp_tertutup'
+            ? 'menutup layar HP atau berpindah ke aplikasi lain (pastikan layar tetap menyala saat berhitung)'
+            : 'berpindah tab / jendela aplikasi lain';
+      setModalStrike({
+        strike: totalStrike,
+        judul: `⚠️ PERINGATAN PELANGGARAN (${totalStrike}/${maks})`,
+        pesan: `Anda terdeteksi ${keteranganTipe}. Harap tetap fokus pada lembar soal. Pelanggaran ke-${maks} akan mengakibatkan diskualifikasi otomatis!`,
+        fatal: false,
+      });
+    }
   }, [submitting, showModalKeluar, showModalKonfirmasi, eventData, peserta, jawaban, ragu, sisaDetikSubtes, subtesAktifIndex, indexSoal]);
 
   useEffect(() => {
-    if (loading || submitting) return;
+    if (loading || submitting) return undefined;
+
+    const isTouchDevice = isMobile || (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches);
 
     const handleVisibilityChange = () => {
-      if (eventData?.isPaused) return;
-      if (document.hidden && !showModalKeluar && !showModalKonfirmasi && !submitting) {
-        catatPelanggaran('pindah_tab');
+      if (eventData?.isPaused || showModalKeluar || showModalKonfirmasi || submitting) return;
+      if (document.hidden) {
+        clearTimeout(hiddenGraceTimerRef.current);
+        // Beri masa tenggang 2,5 detik di HP (jika sekadar layar berkedip / swipe tidak sengaja lalu langsung balik, tidak dihukum)
+        const jedaMs = isTouchDevice ? 2500 : 600;
+        hiddenGraceTimerRef.current = setTimeout(() => {
+          if (document.hidden && !eventData?.isPaused && !submitting) {
+            catatPelanggaran(isTouchDevice ? 'layar_hp_tertutup' : 'pindah_tab');
+          }
+        }, jedaMs);
+      } else {
+        clearTimeout(hiddenGraceTimerRef.current);
       }
     };
+
     const handleWindowBlur = () => {
-      if (eventData?.isPaused) return;
-      if (!showModalKeluar && !showModalKonfirmasi && !submitting) {
-        catatPelanggaran('pindah_tab');
-      }
+      // Di HP Android/iOS, notifikasi masuk / keyboard muncul / geser kecerahan memicu window.blur meski siswa tidak pindah aplikasi
+      if (isTouchDevice || eventData?.isPaused || showModalKeluar || showModalKonfirmasi || submitting) return;
+      clearTimeout(blurGraceTimerRef.current);
+      blurGraceTimerRef.current = setTimeout(() => {
+        if (!document.hasFocus() && !document.hidden && !eventData?.isPaused && !submitting) {
+          catatPelanggaran('pindah_tab');
+        }
+      }, 900);
     };
+
+    const handleWindowFocus = () => {
+      clearTimeout(blurGraceTimerRef.current);
+    };
+
     const handleFullscreenChange = () => {
-      if (eventData?.isPaused) return;
       const fs = !!(document.fullscreenElement || document.webkitFullscreenElement);
-      if (!fs && !submitting && !showModalKeluar && !showModalKonfirmasi) {
+      if (fs) {
+        pernahFullscreenRef.current = true;
+        return;
+      }
+      // Di HP, iOS tidak mendukung Fullscreen API dan Android otomatis keluar fullscreen saat keyboard/notifikasi muncul
+      if (isTouchDevice || !pernahFullscreenRef.current || eventData?.isPaused) return;
+      if (!submitting && !showModalKeluar && !showModalKonfirmasi) {
         catatPelanggaran('keluar_fullscreen');
       }
     };
+
     const handleContextMenu = (e) => { e.preventDefault(); return false; };
     const handleKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && ['c', 'v', 'u', 'a', 'p', 's'].includes(e.key.toLowerCase())) e.preventDefault();
@@ -601,20 +736,24 @@ export default function TobkCbtPage() {
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('blur', handleWindowBlur);
+    window.addEventListener('focus', handleWindowFocus);
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     document.addEventListener('contextmenu', handleContextMenu);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('beforeunload', handleBeforeUnload);
 
     return () => {
+      clearTimeout(hiddenGraceTimerRef.current);
+      clearTimeout(blurGraceTimerRef.current);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('blur', handleWindowBlur);
+      window.removeEventListener('focus', handleWindowFocus);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
       document.removeEventListener('contextmenu', handleContextMenu);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
-  }, [loading, submitting, showModalKeluar, showModalKonfirmasi, catatPelanggaran, eventData?.isPaused]);
+  }, [loading, submitting, isMobile, showModalKeluar, showModalKonfirmasi, catatPelanggaran, eventData?.isPaused]);
 
   const handleWaktuSubtesHabisRef = useRef(null);
 
@@ -892,12 +1031,21 @@ export default function TobkCbtPage() {
       } catch (e) {}
     }
 
+    // Lepas Wake Lock sebelum pindah ke halaman selesai
+    if (wakeLockRef.current) {
+      try {
+        await wakeLockRef.current.release?.();
+      } catch {}
+      wakeLockRef.current = null;
+    }
+
     try {
       localStorage.setItem(`tobk_hasil_selesai_${peserta?.pesertaId}`, JSON.stringify(hasilPayload));
     } catch {}
 
     navigate('/tobk/selesai', { replace: true, state: { hasil: hasilPayload, peserta, eventData } });
   };
+  handleProsesSelesaiAkhirRef.current = handleProsesSelesaiAkhir;
 
   // Tangani Keluar Secara Bersih dari Modal Konfirmasi
   const handleKeluarBersih = async () => {
@@ -2556,6 +2704,29 @@ export default function TobkCbtPage() {
           </div>
         </div>
       )}
+      {/* ── TOAST NOTIFIKASI KUNCI TOMBOL BACK HP ── */}
+      {toastKunciBack && (
+        <div style={{
+          position: 'fixed',
+          top: 16,
+          left: '50%',
+          transform: 'translateX(-50%)',
+          zIndex: 99999,
+          background: '#0f172a',
+          color: '#ffffff',
+          padding: '10px 18px',
+          borderRadius: 12,
+          fontSize: 12.5,
+          fontWeight: 700,
+          boxShadow: '0 10px 28px rgba(15, 23, 42, 0.38)',
+          border: '1px solid #334155',
+          maxWidth: '92vw',
+          textAlign: 'center',
+        }}>
+          {toastKunciBack}
+        </div>
+      )}
+
       {/* ── MODAL PENGATURAN TAMPILAN & UKURAN FONT ── */}
       {showModalSettings && (
         <div
