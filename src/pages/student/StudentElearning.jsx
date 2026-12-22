@@ -1525,8 +1525,8 @@ const StudentElearning = () => {
 // ============================================================
 const listStyles = {
   container: { 
-    width: '100%', padding: '20px', boxSizing: 'border-box', 
-    minHeight: '100vh', background: '#f8fafc' 
+    width: '100%', maxWidth: '100%', padding: '12px 6px 28px', boxSizing: 'border-box', 
+    minHeight: '100dvh', background: '#f8fafc', overflowX: 'clip'
   },
   loading: {
     display: 'flex', flexDirection: 'column', alignItems: 'center',
@@ -1588,8 +1588,8 @@ const listStyles = {
 
   // 🔥 Grid kartu guru
   teacherGrid: {
-    display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
-    gap: 14
+    display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))',
+    gap: 12
   },
 
   // 🔥 Header saat sudah masuk ke materi 1 guru
@@ -1615,9 +1615,9 @@ const listStyles = {
     display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' 
   },
   searchBox: { 
-    flex: 2, display: 'flex', alignItems: 'center', gap: 8, 
-    background: 'white', padding: '8px 14px', borderRadius: 10, 
-    border: '1px solid #e2e8f0', minWidth: 200 
+    flex: '1 1 200px', display: 'flex', alignItems: 'center', gap: 8, 
+    background: 'white', padding: '8px 12px', borderRadius: 10, 
+    border: '1px solid #e2e8f0', minWidth: 0, maxWidth: '100%', boxSizing: 'border-box'
   },
   searchInput: { 
     flex: 1, border: 'none', outline: 'none', fontSize: 13, 
@@ -1659,8 +1659,8 @@ const listStyles = {
     fontSize: 10, fontWeight: 600
   },
   grid: { 
-    display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', 
-    gap: 16 
+    display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', 
+    gap: 12 
   },
   list: { display: 'flex', flexDirection: 'column', gap: 8 },
   listItem: { 

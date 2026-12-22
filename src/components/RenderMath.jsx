@@ -37,7 +37,7 @@ function ubahMarkdownTableDanGambar(teks) {
       const cells = parseCells(b);
       return `<tr>${cells.map((c) => `<td style="border:1px solid #cbd5e1;padding:8px 10px;vertical-align:top;">${c}</td>`).join('')}</tr>`;
     }).join('');
-    return `\n<div class="nsk-tabel" style="overflow-x:auto;margin:12px 0;"><table style="width:100%;border-collapse:collapse;border:1px solid #cbd5e1;background:#fff;border-radius:8px;"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>\n`;
+    return `\n<div class="nsk-tabel" style="overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;margin:12px 0;"><table style="width:100%;border-collapse:collapse;border:1px solid #cbd5e1;background:#fff;border-radius:8px;"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>\n`;
   });
 
   // 2. Ekstraksi markdown image: ![alt](url)
@@ -99,7 +99,7 @@ export default function RenderMath({ text }) {
   return (
     <span
       className="gb-math-html"
-      style={{ display: 'inline-block', width: '100%', lineHeight: '1.7', wordBreak: 'break-word' }}
+      style={{ display: 'inline', maxWidth: '100%', lineHeight: '1.7', overflowWrap: 'break-word', wordBreak: 'break-word' }}
       dangerouslySetInnerHTML={{ __html: renderLatexHtml(diproses) }}
     />
   );

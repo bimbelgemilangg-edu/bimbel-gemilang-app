@@ -500,12 +500,14 @@ const SiswaLayout = ({ children }) => {
 // GAYA LAYOUT SISWA (dipisah biar tidak ada baris raksasa)
 // ============================================================
 const gayaHeaderSiswa = {
-  background: 'white',
-  padding: '12px 20px',
+  background: 'rgba(255, 255, 255, 0.96)',
+  backdropFilter: 'blur(10px)',
+  WebkitBackdropFilter: 'blur(10px)',
+  padding: 'max(10px, env(safe-area-inset-top)) 14px 10px',
   display: 'flex',
   justifyContent: 'space-between',
   alignItems: 'center',
-  borderBottom: '1px solid #eee',
+  borderBottom: '1px solid #e2e8f0',
   position: 'sticky',
   top: 0,
   zIndex: 99,
@@ -513,25 +515,35 @@ const gayaHeaderSiswa = {
 
 const gayaMainSiswa = (isMobile) => ({
   flex: 1,
+  minWidth: 0,
   marginLeft: isMobile ? 0 : '216px',
   transition: 'margin-left 0.3s ease',
-  width: '100%',
+  width: isMobile ? '100%' : 'calc(100% - 216px)',
   maxWidth: '100vw',
-  overflowX: 'hidden',
+  overflowX: 'clip',
 });
 
 const gayaTombolMenu = {
-  background: 'none',
-  border: 'none',
+  background: '#f8fafc',
+  border: '1px solid #e2e8f0',
+  borderRadius: 10,
+  width: 38,
+  height: 38,
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
   cursor: 'pointer',
-  fontSize: 20,
+  fontSize: 18,
+  color: '#1e293b',
+  flexShrink: 0,
 };
 
 const gayaIsiSiswa = (isMobile) => ({
-  padding: isMobile ? 10 : 20,
+  padding: isMobile ? '6px 6px 12px' : 20,
   width: '100%',
+  maxWidth: '100%',
   boxSizing: 'border-box',
-  minHeight: 'calc(100vh - 60px)',
+  minHeight: 'calc(100dvh - 58px)',
 });
 
 const gayaAvatarSiswa = {

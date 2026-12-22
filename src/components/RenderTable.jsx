@@ -45,8 +45,8 @@ export default function RenderTable({ table }) {
   }
 
   return (
-    <div style={{ marginTop: 10, marginBottom: 10, overflowX: 'auto', border: '1px solid #d1d5db', borderRadius: 10, background: '#fff' }}>
-      <table style={{ width: '100%', minWidth: 360, borderCollapse: 'collapse', fontFamily: FONT_NASKAH, fontSize: UKURAN_BACAAN, color: WARNA_NASKAH }}>
+    <div style={{ marginTop: 10, marginBottom: 10, overflowX: 'auto', WebkitOverflowScrolling: 'touch', maxWidth: '100%', border: '1px solid #d1d5db', borderRadius: 10, background: '#fff' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: FONT_NASKAH, fontSize: UKURAN_BACAAN, color: WARNA_NASKAH }}>
         {header.length > 0 && (
           <thead>
             <tr>

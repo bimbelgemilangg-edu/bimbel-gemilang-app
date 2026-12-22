@@ -671,17 +671,17 @@ export default function BelajarReader({ audience = 'student' }) {
     <div style={halamanDasar}>
       {pemilihSesi}
       {/* ================= TOPBAR ================= */}
-      <header style={S.topbar}>
-        <button type="button" style={S.kembali}
+      <header style={{ ...S.topbar, ...(sempit ? { padding: '8px 10px', gap: 8 } : null) }}>
+        <button type="button" style={{ ...S.kembali, minHeight: 36 }}
           onClick={() => navigate(baseList === '/siswa/belajar' ? `/siswa/belajar/${materiId}` : baseList)}>
-          <ArrowLeft size={16} /> Kembali
+          <ArrowLeft size={16} /> {!sempit && 'Kembali'}
         </button>
-        <div style={S.cariWrap}>
+        <div style={{ ...S.cariWrap, ...(sempit ? { padding: '7px 11px' } : null) }}>
           <Search size={15} color={T.samar} />
           <input
             value={cari}
             onChange={(e) => setCari(e.target.value)}
-            placeholder="Cari materi, bab, atau kata kunci..."
+            placeholder={sempit ? 'Cari bab...' : 'Cari materi, bab, atau kata kunci...'}
             aria-label="Cari bab"
             style={S.cariInput}
           />
@@ -696,9 +696,11 @@ export default function BelajarReader({ audience = 'student' }) {
               <PanelRight size={16} />
             </button>
           )}
-          <button type="button" style={S.ikonBulat} aria-label="Notifikasi">
-            <Bell size={16} />
-          </button>
+          {!sempit && (
+            <button type="button" style={S.ikonBulat} aria-label="Notifikasi">
+              <Bell size={16} />
+            </button>
+          )}
           <span style={{ ...S.avatar, overflow: 'hidden' }} title={namaSiswa}>
             {(typeof localStorage !== 'undefined' && localStorage.getItem('studentFotoUrl')) ? (
               <img
@@ -754,17 +756,17 @@ export default function BelajarReader({ audience = 'student' }) {
                 <span style={S.chipKategori}>{materi.mapel || '-'}</span>
                 <span style={S.chipKategoriOutline}>Kelas {materi.kelas || '-'}</span>
               </div>
-              <h1 style={S.judulBesar}>{bab.judul}</h1>
+              <h1 style={{ ...S.judulBesar, ...(sempit ? { fontSize: 20 } : null) }}>{bab.judul}</h1>
               <div style={S.metaBab}>
                 Bab {idxBab + 1} • {materi.judul}
               </div>
             </div>
-            <div style={S.progresKanan}>
-              <div style={S.progresLabelKecil}>
+            <div style={{ ...S.progresKanan, ...(sempit ? { marginLeft: 0, width: '100%', textAlign: 'left' } : null) }}>
+              <div style={{ ...S.progresLabelKecil, ...(sempit ? { justifyContent: 'space-between' } : null) }}>
                 <b>Progress Materi</b>
                 <span>{unitSelesai} / {unitTotal} bagian</span>
               </div>
-              <div style={{ ...barLuar(7), width: 190, maxWidth: '100%' }}>
+              <div style={{ ...barLuar(7), width: sempit ? '100%' : 190, maxWidth: '100%' }}>
                 <div style={barDalam(persen)} />
               </div>
             </div>

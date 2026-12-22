@@ -517,9 +517,12 @@ export default function ElearningRegulerSmp7({
   return (
     <div style={{
       maxWidth: 1180,
+      width: '100%',
+      boxSizing: 'border-box',
       margin: '0 auto',
-      padding: isMobile ? '10px 10px 36px' : '18px 24px 52px',
+      padding: isMobile ? '6px 4px 28px' : '18px 24px 52px',
       fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif",
+      overflowX: 'clip',
     }}>
       {toastMsg && <div style={toastStyle}>{toastMsg}</div>}
 
@@ -572,7 +575,7 @@ export default function ElearningRegulerSmp7({
           }}
         />
 
-        <div style={{ position: 'relative', zIndex: 1, flex: '1 1 320px', maxWidth: 500 }}>
+        <div style={{ position: 'relative', zIndex: 1, flex: isMobile ? '1 1 100%' : '1 1 320px', minWidth: 0, maxWidth: 500 }}>
           <div style={{
             display: 'inline-flex', alignItems: 'center', gap: 6,
             padding: '4px 12px', borderRadius: 999,
@@ -623,14 +626,16 @@ export default function ElearningRegulerSmp7({
         </div>
 
         {/* KARTU LEVEL PEJUANG BELAJAR + AVATAR ASTRONOT PIALA (WebP 9.9 KB) */}
-        <div style={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 12, width: isMobile ? '100%' : 'auto' }}>
           <div style={{
             background: 'rgba(255,255,255,0.96)',
             backdropFilter: 'blur(8px)',
             color: '#0f172a',
             borderRadius: 18,
             padding: '12px 15px',
-            minWidth: isMobile ? 175 : 210,
+            width: isMobile ? '100%' : 'auto',
+            minWidth: isMobile ? 0 : 210,
+            boxSizing: 'border-box',
             boxShadow: '0 10px 26px rgba(15,23,42,0.18)',
             border: '1px solid rgba(255,255,255,0.85)',
           }}>
@@ -745,13 +750,13 @@ export default function ElearningRegulerSmp7({
             </svg>
 
             {/* NODE POS BAB 1..N (SCROLLABLE HORIZONTAL DI MOBILE) */}
-            <div style={{
+            <div className="gem-scroll-x" style={{
               position: 'relative',
               zIndex: 1,
               display: 'flex',
               alignItems: 'flex-start',
               justifyContent: isMobile ? 'flex-start' : 'space-between',
-              gap: isMobile ? 14 : 12,
+              gap: isMobile ? 12 : 12,
               overflowX: 'auto',
               paddingBottom: 4,
             }}>
@@ -850,7 +855,7 @@ export default function ElearningRegulerSmp7({
             display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
             gap: 14, marginBottom: 16, paddingBottom: 14, borderBottom: '1px solid #f1f5f9',
           }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: 1, minWidth: 230 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: isMobile ? '1 1 100%' : 1, minWidth: 0 }}>
               <div style={{
                 width: 54, height: 54, borderRadius: 16,
                 background: activeMapel.gradHeader, border: `1px solid ${activeMapel.border}`,
@@ -902,7 +907,7 @@ export default function ElearningRegulerSmp7({
           </div>
 
           {/* TAB BAR: SUBBAB | MODUL PDF HD | EVALUASI BAB | LATIHAN BERKALA | TUGAS KELAS */}
-          <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 6, marginBottom: 16 }}>
+          <div className="gem-scroll-x" style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 6, marginBottom: 14 }}>
             <button type="button" onClick={() => setBabTab('subbab')} style={babTabBtnStyle(babTab === 'subbab', activeMapel.warna)}>
               📑 Subbab &amp; Latihan ({activeBab.subbab?.length || 5})
             </button>

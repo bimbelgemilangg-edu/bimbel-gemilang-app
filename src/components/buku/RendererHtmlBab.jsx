@@ -168,11 +168,18 @@ const BASE_STYLE = `
   @keyframes gbTurnNext{0%{opacity:1;transform:rotateY(0)}50%{opacity:.38;transform:rotateY(-8deg) translateX(-6px)}100%{opacity:1;transform:rotateY(0)}}
   @keyframes gbTurnPrev{0%{opacity:1;transform:rotateY(0)}50%{opacity:.38;transform:rotateY(8deg) translateX(6px)}100%{opacity:1;transform:rotateY(0)}}
   @media(max-width:700px){
-    .gb-wrap{padding:4px}
-    .gb-wrap .gb-book-stage,.gb-wrap .gb-book-page{min-height:70vh}
-    .gb-wrap .gb-book-page{padding:28px 18px 70px 28px}
-    .gb-wrap .gb-book-stage{border-radius:8px 14px 14px 8px}
-    .gb-wrap .gb-page-nav{position:sticky;bottom:8px;z-index:8}
+    .gb-wrap{padding:6px 4px;border-radius:12px}
+    .gb-wrap .kartu,.gb-wrap .soal{padding:13px 12px}
+    .gb-wrap .hero{padding:16px 14px}
+    .gb-wrap .hero h1{font-size:19px}
+    .gb-wrap .rumus{font-size:16px;padding:11px 10px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+    .gb-wrap table{display:block;width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;font-size:12.5px}
+    .gb-wrap .gb-book-stage,.gb-wrap .gb-book-page{min-height:66vh}
+    .gb-wrap .gb-book-stage::before{width:8px}
+    .gb-wrap .gb-book-page{padding:18px 14px 66px 16px}
+    .gb-wrap .gb-book-stage{border-radius:10px}
+    .gb-wrap .gb-page-nav{position:sticky;bottom:8px;z-index:8;padding:6px 8px}
+    .gb-wrap .gb-page-nav button{padding:8px 10px;font-size:12px}
   }
   @media(prefers-reduced-motion:reduce){.gb-wrap .gb-book-page.is-turning-next,.gb-wrap .gb-book-page.is-turning-prev{animation:none}}
 `;

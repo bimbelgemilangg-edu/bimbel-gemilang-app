@@ -76,9 +76,11 @@ function VisualDiagramBox({ svgContent, judul = 'Diagram Analisis Visual', capti
         background: '#ffffff',
         borderRadius: 14,
         border: '1.5px solid #cbd5e1',
-        padding: '16px',
+        padding: '12px',
         boxShadow: '0 2px 8px rgba(0,0,0,0.03)',
         overflow: 'hidden',
+        maxWidth: '100%',
+        boxSizing: 'border-box',
       }}
     >
       <div
@@ -122,7 +124,8 @@ function VisualDiagramBox({ svgContent, judul = 'Diagram Analisis Visual', capti
         </span>
       </div>
       <div
-        style={{ width: '100%', display: 'flex', justifyContent: 'center' }}
+        className="gem-svg-responsive"
+        style={{ width: '100%', maxWidth: '100%', overflowX: 'auto', WebkitOverflowScrolling: 'touch', display: 'flex', justifyContent: 'center' }}
         dangerouslySetInnerHTML={{ __html: svgContent }}
       />
       {caption && (
@@ -550,11 +553,13 @@ export default function ModulReaderUtbkPage() {
       <div
         style={{
           background: '#ffffff',
-          borderRadius: 20,
+          borderRadius: isMobile ? 16 : 20,
           border: '1px solid #e2e8f0',
-          padding: '24px 22px',
+          padding: isMobile ? '16px 14px' : '24px 22px',
           boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
-          marginBottom: 20,
+          marginBottom: 16,
+          width: '100%',
+          boxSizing: 'border-box',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#64748b', fontSize: 11.5, marginBottom: 8, flexWrap: 'wrap' }}>
@@ -567,7 +572,7 @@ export default function ModulReaderUtbkPage() {
           <span style={{ color: '#0d9488', fontWeight: 700 }}>🔓 Bebas Akses Gemilang</span>
         </div>
 
-        <h1 style={{ margin: '0 0 10px', fontSize: 22, fontWeight: 800, color: '#0f172a', lineHeight: 1.3 }}>
+        <h1 style={{ margin: '0 0 10px', fontSize: isMobile ? 19 : 22, fontWeight: 800, color: '#0f172a', lineHeight: 1.3, wordBreak: 'break-word' }}>
           {bab.judul}
         </h1>
 
@@ -639,7 +644,8 @@ export default function ModulReaderUtbkPage() {
                     boxShadow: '0 2px 8px rgba(0,0,0,0.03)',
                     boxSizing: 'border-box',
                     width: '100%',
-                    overflowX: 'hidden',
+                    maxWidth: '100%',
+                    overflowX: 'clip',
                   }}
                 >
                   {/* Top Bar Unit */}
@@ -995,12 +1001,14 @@ export default function ModulReaderUtbkPage() {
           {(bab.cheatSheetImg || bab.cheatSheet) && (
             <div
               style={{
-                marginTop: 24,
+                marginTop: 20,
                 background: 'linear-gradient(135deg, #fefce8 0%, #fffbeb 100%)',
                 border: '2px solid #fef08a',
-                borderRadius: 20,
-                padding: '22px 24px',
+                borderRadius: isMobile ? 16 : 20,
+                padding: isMobile ? '15px 13px' : '22px 24px',
                 boxShadow: '0 4px 16px rgba(234, 179, 8, 0.15)',
+                width: '100%',
+                boxSizing: 'border-box',
               }}
             >
               <div

@@ -273,7 +273,7 @@ const S = {
   },
   grid: {
     display: 'grid', gap: 13,
-    gridTemplateColumns: 'repeat(auto-fill,minmax(235px,1fr))',
+    gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,235px),1fr))',
   },
   kartu: {
     ...kartuDasar, padding: 15, cursor: 'pointer', textAlign: 'left',

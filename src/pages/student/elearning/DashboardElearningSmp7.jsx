@@ -294,7 +294,7 @@ export default function DashboardElearningSmp7({
   const missionDoneCount = missions.filter((m) => m.done).length;
 
   return (
-    <div style={{ marginBottom: 20, fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif" }}>
+    <div style={{ marginBottom: 20, width: '100%', maxWidth: '100%', boxSizing: 'border-box', overflowX: 'clip', fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif" }}>
       {/* 1. HERO BANNER ASTRONOT GEMINI + KARTU LEVEL PEJUANG BELAJAR */}
       <div style={{
         position: 'relative',
@@ -436,7 +436,9 @@ export default function DashboardElearningSmp7({
           position: 'relative', zIndex: 1,
           background: 'rgba(255,255,255,0.96)', backdropFilter: 'blur(8px)',
           color: '#0f172a', borderRadius: 18, padding: '12px 15px',
-          minWidth: isMobile ? 175 : 210,
+          width: isMobile ? '100%' : 'auto',
+          minWidth: isMobile ? 0 : 210,
+          boxSizing: 'border-box',
           boxShadow: '0 10px 26px rgba(15,23,42,0.18)',
           border: '1px solid rgba(255,255,255,0.85)',
         }}>

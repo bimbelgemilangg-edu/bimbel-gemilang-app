@@ -66,6 +66,16 @@ html {
 }
 
 /* Styling Tabel di Soal / Pembahasan / Modul Belajar */
+.gb-math-html {
+  max-width: 100%;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+.gb-math-html img,
+.gb-math-html svg {
+  max-width: 100% !important;
+  height: auto !important;
+}
 .gb-math-html table,
 .nsk-tabel table,
 .modmod table {
@@ -85,7 +95,7 @@ html {
 .modmod table th,
 .modmod table td {
   border: 1px solid #cbd5e1 !important;
-  padding: 8px 12px !important;
+  padding: 8px 10px !important;
   text-align: left !important;
   vertical-align: top !important;
 }
@@ -98,13 +108,57 @@ html {
 }
 
 /* Cegah rumus KaTeX meluber keluar layar HP sempit */
-.gb-math-html .katex-display {
+.gb-math-html .katex-display,
+.katex-display {
   overflow-x: auto;
   overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
   max-width: 100%;
   padding: 4px 0;
 }
 .gb-math-html .katex {
   max-width: 100%;
   white-space: normal;
+}
+
+/* Mobile-native utility & anti-clipping untuk layar HP (<= 768px) */
+.gem-scroll-x {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.gem-scroll-x::-webkit-scrollbar {
+  display: none;
+}
+
+.gem-svg-responsive svg {
+  max-width: 100% !important;
+  height: auto !important;
+  display: block;
+  margin: 0 auto;
+}
+
+@media (max-width: 768px) {
+  body {
+    -webkit-tap-highlight-color: transparent;
+  }
+  .gb-math-html table,
+  .nsk-tabel table,
+  .modmod table {
+    display: block !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    font-size: 12.5px !important;
+  }
+  .gb-math-html table th,
+  .gb-math-html table td,
+  .nsk-tabel table th,
+  .nsk-tabel table td,
+  .modmod table th,
+  .modmod table td {
+    padding: 6px 8px !important;
+  }
+  .gb-math-html .katex {
+    font-size: 1.02em;
+  }
 }

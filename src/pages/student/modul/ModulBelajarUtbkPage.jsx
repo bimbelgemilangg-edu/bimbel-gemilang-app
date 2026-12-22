@@ -185,16 +185,16 @@ export default function ModulBelajarUtbkPage() {
   }
 
   return (
-    <div style={{ maxWidth: 1100, margin: '0 auto', padding: '16px 14px 40px', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
+    <div style={{ maxWidth: 1100, margin: '0 auto', padding: '10px 6px 36px', width: '100%', boxSizing: 'border-box', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
       {/* 🌟 HERO BANNER */}
       <div
         style={{
           background: 'linear-gradient(135deg, #0d9488 0%, #0f766e 60%, #115e59 100%)',
-          borderRadius: 20,
-          padding: '24px 22px',
+          borderRadius: 18,
+          padding: '18px 16px',
           color: '#ffffff',
           boxShadow: '0 10px 25px -5px rgba(13, 148, 136, 0.3)',
-          marginBottom: 20,
+          marginBottom: 16,
           position: 'relative',
           overflow: 'hidden',
         }}
@@ -603,8 +603,10 @@ export default function ModulBelajarUtbkPage() {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-            gap: 16,
+            gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))',
+            gap: 14,
+            width: '100%',
+            boxSizing: 'border-box',
           }}
         >
           {filteredBab.map((bab) => {

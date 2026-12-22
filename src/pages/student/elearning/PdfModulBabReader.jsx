@@ -50,6 +50,7 @@ export default function PdfModulBabReader({
   const stageRef = useRef(null);
   const renderTaskRef = useRef(null);
   const containerRef = useRef(null);
+  const touchStartRef = useRef(null);
 
   // Reset saat ganti bab
   useEffect(() => {
@@ -127,7 +128,7 @@ export default function PdfModulBabReader({
     try {
       const page = await pdfDoc.getPage(Math.min(Math.max(1, currentPage), pdfDoc.numPages));
       const baseViewport = page.getViewport({ scale: 1 });
-      const availableWidth = Math.max(280, stageRef.current.clientWidth - (isMobile ? 16 : 32));
+      const availableWidth = Math.max(240, stageRef.current.clientWidth - (isMobile ? 8 : 32));
       const fitScale = availableWidth / baseViewport.width;
       const finalScale = Math.min(2.6, Math.max(0.45, fitScale * zoom));
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -298,11 +299,11 @@ export default function PdfModulBabReader({
       </div>
 
       {/* PILL LOMPAT CEPAT BAGIAN MODUL */}
-      <div style={{
+      <div className="gem-scroll-x" style={{
         display: 'flex',
         gap: 6,
         overflowX: 'auto',
-        padding: '8px 14px',
+        padding: isMobile ? '8px 10px' : '8px 14px',
         background: '#ffffff',
         borderBottom: '1px solid #f1f5f9',
       }}>
@@ -350,16 +351,31 @@ export default function PdfModulBabReader({
       {/* AREA RENDER CANVAS PDF */}
       <div
         ref={stageRef}
+        onTouchStart={(e) => {
+          if (zoom > 1.05 || e.touches.length !== 1) return;
+          touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        }}
+        onTouchEnd={(e) => {
+          if (!touchStartRef.current || zoom > 1.05 || e.changedTouches.length !== 1) return;
+          const dx = e.changedTouches[0].clientX - touchStartRef.current.x;
+          const dy = e.changedTouches[0].clientY - touchStartRef.current.y;
+          touchStartRef.current = null;
+          if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+            if (dx < 0) setCurrentPage((p) => Math.min(numPages, p + 1));
+            else setCurrentPage((p) => Math.max(1, p - 1));
+          }
+        }}
         style={{
           position: 'relative',
           background: '#e2e8f0',
           minHeight: isMobile ? 260 : 460,
           maxHeight: isFullscreen ? 'calc(100vh - 155px)' : 'none',
           overflow: 'auto',
+          WebkitOverflowScrolling: 'touch',
           display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: isMobile ? 8 : 16,
+          alignItems: 'flex-start',
+          justifyContent: zoom > 1 ? 'flex-start' : 'center',
+          padding: isMobile ? 4 : 16,
         }}
       >
         {loadingPdf ? (
@@ -459,23 +475,36 @@ export default function PdfModulBabReader({
           <div style={{ width: `${pct}%`, height: '100%', background: accentColor, transition: 'width 0.25s ease' }} />
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            disabled={currentPage <= 1}
-            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            style={navBtnStyle(currentPage <= 1, '#f1f5f9', '#334155')}
-          >
-            <ChevronLeft size={16} /> Sebelumnya
-          </button>
+        <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'stretch' : 'center', justifyContent: 'space-between', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, width: isMobile ? '100%' : 'auto' }}>
+            <button
+              type="button"
+              disabled={currentPage <= 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              style={{ ...navBtnStyle(currentPage <= 1, '#f1f5f9', '#334155'), flex: isMobile ? 1 : 'none', justifyContent: 'center', minHeight: 42 }}
+            >
+              <ChevronLeft size={16} /> Sebelumnya
+            </button>
+            {isMobile && (
+              <button
+                type="button"
+                disabled={currentPage >= numPages}
+                onClick={() => setCurrentPage((p) => Math.min(numPages, p + 1))}
+                style={{ ...navBtnStyle(currentPage >= numPages, accentColor, '#ffffff'), flex: 1, justifyContent: 'center', minHeight: 42 }}
+              >
+                Selanjutnya <ChevronRight size={16} />
+              </button>
+            )}
+          </div>
 
           {!isCompleted ? (
             <button
               type="button"
               onClick={onMarkComplete}
               style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6,
-                padding: '9px 16px', borderRadius: 11, border: 'none',
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                padding: '10px 16px', minHeight: 42, borderRadius: 11, border: 'none',
+                width: isMobile ? '100%' : 'auto',
                 background: currentPage >= numPages ? '#10b981' : '#ecfdf5',
                 color: currentPage >= numPages ? '#ffffff' : '#047857',
                 fontSize: 12.5, fontWeight: 800, cursor: 'pointer',
@@ -486,8 +515,8 @@ export default function PdfModulBabReader({
             </button>
           ) : (
             <span style={{
-              display: 'inline-flex', alignItems: 'center', gap: 6,
-              padding: '7px 14px', borderRadius: 999,
+              display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+              padding: '8px 14px', borderRadius: 999,
               background: '#ecfdf5', color: '#059669',
               fontSize: 12, fontWeight: 800, border: '1px solid #a7f3d0',
             }}>
@@ -495,14 +524,16 @@ export default function PdfModulBabReader({
             </span>
           )}
 
-          <button
-            type="button"
-            disabled={currentPage >= numPages}
-            onClick={() => setCurrentPage((p) => Math.min(numPages, p + 1))}
-            style={navBtnStyle(currentPage >= numPages, accentColor, '#ffffff')}
-          >
-            Selanjutnya <ChevronRight size={16} />
-          </button>
+          {!isMobile && (
+            <button
+              type="button"
+              disabled={currentPage >= numPages}
+              onClick={() => setCurrentPage((p) => Math.min(numPages, p + 1))}
+              style={navBtnStyle(currentPage >= numPages, accentColor, '#ffffff')}
+            >
+              Selanjutnya <ChevronRight size={16} />
+            </button>
+          )}
         </div>
       </div>
     </div>
