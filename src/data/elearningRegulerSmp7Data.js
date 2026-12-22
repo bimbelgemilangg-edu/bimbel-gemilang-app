@@ -28,10 +28,10 @@ export const ELEARNING_SMP7_MAPEL = [
         "semester": 1,
         "babNomor": 1,
         "judulBab": "Bilangan Bulat",
-        "jumlahHalaman": 12,
-        "estimasiMenit": 24,
-        "halamanLatihan": 10,
-        "halamanKunci": 12,
+        "jumlahHalaman": 11,
+        "estimasiMenit": 22,
+        "halamanLatihan": 9,
+        "halamanKunci": 11,
         "subbab": [
           {
             "huruf": "A",
@@ -56,12 +56,12 @@ export const ELEARNING_SMP7_MAPEL = [
           {
             "huruf": "E",
             "judul": "Fpb & Kpk: Metode Sengkedan & Aplikasi Soal Cerita",
-            "halaman": 8
+            "halaman": 7
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-7/bab-01/pdf/smp7-mtk-bab01-bilangan-bulat.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-7/bab-01/pdf/smp7-mtk-bab01-bilangan-bulat.pdf?v=20261222",
         "storagePath": "materi/matematika/kelas-7/bab-01/pdf/smp7-mtk-bab01-bilangan-bulat.pdf",
-        "fileSizeMB": 1.69
+        "fileSizeMB": 1.71
       },
       {
         "babId": "smp7-mtk-bab-02",
@@ -83,12 +83,12 @@ export const ELEARNING_SMP7_MAPEL = [
           {
             "huruf": "B",
             "judul": "Membandingkan & Mengurutkan Bilangan Rasional",
-            "halaman": 3
+            "halaman": 2
           },
           {
             "huruf": "C",
             "judul": "Penjumlahan & Pengurangan Pecahan (Skema Kupu-Kupu & Pisah Bulat)",
-            "halaman": 4
+            "halaman": 3
           },
           {
             "huruf": "D",
@@ -101,9 +101,9 @@ export const ELEARNING_SMP7_MAPEL = [
             "halaman": 6
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-7/bab-02/pdf/smp7-mtk-bab02-bilangan-rasional.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-7/bab-02/pdf/smp7-mtk-bab02-bilangan-rasional.pdf?v=20261222",
         "storagePath": "materi/matematika/kelas-7/bab-02/pdf/smp7-mtk-bab02-bilangan-rasional.pdf",
-        "fileSizeMB": 1.13
+        "fileSizeMB": 1.15
       },
       {
         "babId": "smp7-mtk-bab-03",
@@ -112,10 +112,10 @@ export const ELEARNING_SMP7_MAPEL = [
         "semester": 1,
         "babNomor": 3,
         "judulBab": "Rasio & Perbandingan",
-        "jumlahHalaman": 10,
-        "estimasiMenit": 20,
-        "halamanLatihan": 8,
-        "halamanKunci": 10,
+        "jumlahHalaman": 9,
+        "estimasiMenit": 18,
+        "halamanLatihan": 7,
+        "halamanKunci": 9,
         "subbab": [
           {
             "huruf": "A",
@@ -125,27 +125,27 @@ export const ELEARNING_SMP7_MAPEL = [
           {
             "huruf": "B",
             "judul": "Skala Peta & Denah Bangunan (Termasuk Luas Sebenarnya!)",
-            "halaman": 3
+            "halaman": 2
           },
           {
             "huruf": "C",
             "judul": "Perbandingan Senilai (Trik Kali Silang!)",
-            "halaman": 4
+            "halaman": 3
           },
           {
             "huruf": "D",
             "judul": "Perbandingan Berbalik Nilai & Rumus Sakti Proyek Terhenti!",
-            "halaman": 5
+            "halaman": 4
           },
           {
             "huruf": "E",
             "judul": "Rasio Jumlah–Selisih & Perbandingan Bertingkat (Trik Huruf N!)",
-            "halaman": 6
+            "halaman": 5
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-7/bab-03/pdf/smp7-mtk-bab03-rasio-perbandingan.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-7/bab-03/pdf/smp7-mtk-bab03-rasio-perbandingan.pdf?v=20261222",
         "storagePath": "materi/matematika/kelas-7/bab-03/pdf/smp7-mtk-bab03-rasio-perbandingan.pdf",
-        "fileSizeMB": 1.26
+        "fileSizeMB": 1.29
       },
       {
         "babId": "smp7-mtk-bab-04",
@@ -167,27 +167,27 @@ export const ELEARNING_SMP7_MAPEL = [
           {
             "huruf": "B",
             "judul": "Penjumlahan & Pengurangan Bentuk Aljabar",
-            "halaman": 3
+            "halaman": 2
           },
           {
             "huruf": "C",
             "judul": "Perkalian Skema Pelangi, Kuadrat Istimewa & Pembagian Aljabar",
-            "halaman": 4
+            "halaman": 3
           },
           {
             "huruf": "D",
             "judul": "Pemodelan Masalah Nyata & Substitusi Aljabar",
-            "halaman": 5
+            "halaman": 4
           },
           {
             "huruf": "E",
             "judul": "Pengantar Persamaan Linear Satu Variabel (Plsv)",
-            "halaman": 6
+            "halaman": 5
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-7/bab-04/pdf/smp7-mtk-bab04-bentuk-aljabar.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-7/bab-04/pdf/smp7-mtk-bab04-bentuk-aljabar.pdf?v=20261222",
         "storagePath": "materi/matematika/kelas-7/bab-04/pdf/smp7-mtk-bab04-bentuk-aljabar.pdf",
-        "fileSizeMB": 1.19
+        "fileSizeMB": 1.23
       },
       {
         "babId": "smp7-mtk-bab-05",
@@ -209,27 +209,27 @@ export const ELEARNING_SMP7_MAPEL = [
           {
             "huruf": "B",
             "judul": "Dua Garis Sejajar Dipotong Transversal (Trik Huruf F, Z, U!)",
-            "halaman": 3
+            "halaman": 2
           },
           {
             "huruf": "C",
             "judul": "Konsep Kesebangunan Bangun Datar & Foto Dalam Bingkai Karton",
-            "halaman": 4
+            "halaman": 3
           },
           {
             "huruf": "D",
             "judul": "Kesebangunan Segitiga, Rumus Air Mancur & Trik Silang Trapesium",
-            "halaman": 5
+            "halaman": 4
           },
           {
             "huruf": "E",
             "judul": "Aplikasi Nyata Kesebangunan (Tinggi Pohon, Gedung & Lebar Sungai)",
-            "halaman": 6
+            "halaman": 5
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-7/bab-05/pdf/smp7-mtk-bab05-kesebangunan-hubungan-antar-sudut.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-7/bab-05/pdf/smp7-mtk-bab05-kesebangunan-hubungan-antar-sudut.pdf?v=20261222",
         "storagePath": "materi/matematika/kelas-7/bab-05/pdf/smp7-mtk-bab05-kesebangunan-hubungan-antar-sudut.pdf",
-        "fileSizeMB": 0.92
+        "fileSizeMB": 0.94
       },
       {
         "babId": "smp7-mtk-bab-06",
@@ -251,27 +251,27 @@ export const ELEARNING_SMP7_MAPEL = [
           {
             "huruf": "B",
             "judul": "Diagram Batang & Diagram Garis",
-            "halaman": 3
+            "halaman": 2
           },
           {
             "huruf": "C",
             "judul": "Diagram Lingkaran (Derajat 360° & Persen 100%)",
-            "halaman": 4
+            "halaman": 3
           },
           {
             "huruf": "D",
             "judul": "Ukuran Pemusatan Data: Mean, Median & Modus",
-            "halaman": 5
+            "halaman": 4
           },
           {
             "huruf": "E",
             "judul": "Membaca Data Secara Kritis & Jebakan Skala Diagram",
-            "halaman": 6
+            "halaman": 5
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-7/bab-06/pdf/smp7-mtk-bab06-data-diagram.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-7/bab-06/pdf/smp7-mtk-bab06-data-diagram.pdf?v=20261222",
         "storagePath": "materi/matematika/kelas-7/bab-06/pdf/smp7-mtk-bab06-data-diagram.pdf",
-        "fileSizeMB": 0.99
+        "fileSizeMB": 1.03
       }
     ],
     "jumlahBab": 6

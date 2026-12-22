@@ -40,7 +40,7 @@ export const ELEARNING_SMP8_MAPEL = [
           {
             "huruf": "B",
             "judul": "5 Sifat Operasi Bilangan Berpangkat",
-            "halaman": 3
+            "halaman": 2
           },
           {
             "huruf": "C-D",
@@ -53,11 +53,11 @@ export const ELEARNING_SMP8_MAPEL = [
             "halaman": 4
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-8/bab-01/pdf/smp8-mtk-bab01-bilangan-berpangkat-bentuk-akar.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-8/bab-01/pdf/smp8-mtk-bab01-bilangan-berpangkat-bentuk-akar.pdf?v=20261222",
         "halamanLatihan": 6,
         "halamanKunci": 8,
         "storagePath": "materi/matematika/kelas-8/bab-01/pdf/smp8-mtk-bab01-bilangan-berpangkat-bentuk-akar.pdf",
-        "fileSizeMB": 2.0
+        "fileSizeMB": 1.97
       },
       {
         "babId": "smp8-mtk-bab-02",
@@ -90,11 +90,11 @@ export const ELEARNING_SMP8_MAPEL = [
             "halaman": 4
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-8/bab-02/pdf/smp8-mtk-bab02-teorema-pythagoras.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-8/bab-02/pdf/smp8-mtk-bab02-teorema-pythagoras.pdf?v=20261222",
         "halamanLatihan": 6,
         "halamanKunci": 8,
         "storagePath": "materi/matematika/kelas-8/bab-02/pdf/smp8-mtk-bab02-teorema-pythagoras.pdf",
-        "fileSizeMB": 1.63
+        "fileSizeMB": 1.68
       },
       {
         "babId": "smp8-mtk-bab-03",
@@ -114,7 +114,7 @@ export const ELEARNING_SMP8_MAPEL = [
           {
             "huruf": "C-D",
             "judul": "Konsep PtLSV, Garis Bilangan & Aturan Balik Tanda",
-            "halaman": 2
+            "halaman": 3
           },
           {
             "huruf": "E",
@@ -122,11 +122,11 @@ export const ELEARNING_SMP8_MAPEL = [
             "halaman": 3
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-8/bab-03/pdf/smp8-mtk-bab03-persamaan-pertidaksamaan-linier-satu-variabel.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-8/bab-03/pdf/smp8-mtk-bab03-persamaan-pertidaksamaan-linier-satu-variabel.pdf?v=20261222",
         "halamanLatihan": 5,
         "halamanKunci": 7,
         "storagePath": "materi/matematika/kelas-8/bab-03/pdf/smp8-mtk-bab03-persamaan-pertidaksamaan-linier-satu-variabel.pdf",
-        "fileSizeMB": 1.94
+        "fileSizeMB": 2.08
       },
       {
         "babId": "smp8-mtk-bab-04",
@@ -154,11 +154,11 @@ export const ELEARNING_SMP8_MAPEL = [
             "halaman": 3
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-8/bab-04/pdf/smp8-mtk-bab04-relasi-dan-fungsi.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-8/bab-04/pdf/smp8-mtk-bab04-relasi-dan-fungsi.pdf?v=20261222",
         "halamanLatihan": 5,
         "halamanKunci": 7,
         "storagePath": "materi/matematika/kelas-8/bab-04/pdf/smp8-mtk-bab04-relasi-dan-fungsi.pdf",
-        "fileSizeMB": 1.81
+        "fileSizeMB": 1.85
       },
       {
         "babId": "smp8-mtk-bab-05",
@@ -186,11 +186,11 @@ export const ELEARNING_SMP8_MAPEL = [
             "halaman": 3
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-8/bab-05/pdf/smp8-mtk-bab05-persamaan-garis-lurus-pgl.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-8/bab-05/pdf/smp8-mtk-bab05-persamaan-garis-lurus-pgl.pdf?v=20261222",
         "halamanLatihan": 5,
         "halamanKunci": 7,
         "storagePath": "materi/matematika/kelas-8/bab-05/pdf/smp8-mtk-bab05-persamaan-garis-lurus-pgl.pdf",
-        "fileSizeMB": 1.59
+        "fileSizeMB": 1.62
       },
       {
         "babId": "smp8-mtk-bab-06",
@@ -218,11 +218,11 @@ export const ELEARNING_SMP8_MAPEL = [
             "halaman": 3
           }
         ],
-        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-8/bab-06/pdf/smp8-mtk-bab06-statistika.pdf",
+        "pdfUrl": "https://hqoasblnrsijbflupoir.supabase.co/storage/v1/object/public/materi-bimbel/materi/matematika/kelas-8/bab-06/pdf/smp8-mtk-bab06-statistika.pdf?v=20261222",
         "halamanLatihan": 5,
         "halamanKunci": 7,
         "storagePath": "materi/matematika/kelas-8/bab-06/pdf/smp8-mtk-bab06-statistika.pdf",
-        "fileSizeMB": 1.71
+        "fileSizeMB": 1.83
       }
     ]
   },
