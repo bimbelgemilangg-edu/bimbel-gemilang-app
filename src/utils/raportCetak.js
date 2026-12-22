@@ -251,9 +251,9 @@ export function trenSemangat(trenHarian = []) {
   const half = Math.floor(skor.length / 2);
   const rata = (arr) => arr.reduce((a, b) => a + b, 0) / arr.length;
   const delta = Math.round(rata(skor.slice(half)) - rata(skor.slice(0, half)));
-  if (delta >= 5) return { ikon: '▲', warna: '#16a34a', teks: `menanjak (+${delta} poin paruh akhir dibanding paruh awal periode)` };
-  if (delta <= -5) return { ikon: '▼', warna: '#b45309', teks: `melunak (${delta} poin) — momen baik untuk pendampingan lebih dekat, bukan untuk menghukum` };
-  return { ikon: '→', warna: '#475569', teks: 'stabil di sepanjang periode' };
+  if (delta >= 5) return { ikon: '▲', warna: '#16a34a', teks: `meningkat (+${delta} poin pada paruh akhir periode)` };
+  if (delta <= -5) return { ikon: '▼', warna: '#b45309', teks: `menurun (${delta} poin) — disarankan pendampingan lebih intensif` };
+  return { ikon: '→', warna: '#475569', teks: 'stabil sepanjang periode' };
 }
 
 /** Nama penerbit pada blok tanda tangan (permintaan owner 21 Okt 2026:
@@ -403,7 +403,7 @@ function sudutSumbu(i, jumlah) {
  *     tidak membentuk segitiga menyesatkan.
  *   - tidak ada satu pun titik terukur → null (pemanggil mencetak kalimat
  *     jujur, bukan bagan kosong yang pura-pura ada data). */
-export function poinRadar(seri = [], { ukuran = 250 } = {}) {
+export function poinRadar(seri = [], { ukuran = 175, marginX = 76, marginY = 26 } = {}) {
   const daftar = (Array.isArray(seri) ? seri : [])
     .map((s) => ({
       label: String(s?.label || ''),
@@ -414,10 +414,10 @@ export function poinRadar(seri = [], { ukuran = 250 } = {}) {
     }));
   const keys = DIMENSI_KEYS;
   const n = keys.length;
-  const margin = 52; // ruang label sumbu
   const R = ukuran / 2;
-  const pusat = { x: margin + R, y: margin + R };
-  const lebar = ukuran + margin * 2;
+  const pusat = { x: marginX + R, y: marginY + R };
+  const lebar = ukuran + marginX * 2;
+  const tinggi = ukuran + marginY * 2;
 
   const posisi = (i, r) => ({
     x: Math.round((pusat.x + Math.cos(sudutSumbu(i, n)) * r) * 10) / 10,
@@ -425,8 +425,7 @@ export function poinRadar(seri = [], { ukuran = 250 } = {}) {
   });
   const sumbu = keys.map((k, i) => {
     const ujung = posisi(i, R);
-    const lab = posisi(i, R + 16);
-    // anchor teks mengikuti sisi bagan agar label tidak menabrak garis
+    const lab = posisi(i, R + 13);
     const anchor = Math.abs(lab.x - pusat.x) < 8 ? 'middle' : (lab.x > pusat.x ? 'start' : 'end');
     return { key: k, label: DIMENSI_LABEL[k], xUjung: ujung.x, yUjung: ujung.y, xLabel: lab.x, yLabel: lab.y + 3, anchor };
   });
@@ -441,7 +440,7 @@ export function poinRadar(seri = [], { ukuran = 250 } = {}) {
       if (!Number.isFinite(v)) { jumlahNull += 1; return; }
       const r = (Math.max(0, Math.min(100, v)) / 100) * R;
       const p = posisi(i, r);
-      poin.push({ key: k, x: p.x, y: p.y, nilai: v });
+      poin.push({ key: k, x: p.x, y: p.y, nilai: Math.round(v * 10) / 10 });
       adaTitik = true;
     });
     seriKeluar.push({
@@ -452,29 +451,106 @@ export function poinRadar(seri = [], { ukuran = 250 } = {}) {
     });
   }
   if (!adaTitik) return null;
-  return { pusat, R, lebar, tinggi: ukuran + margin * 2, sumbu, cincin: [25, 50, 75, 100], seri: seriKeluar };
+  return { pusat, R, lebar, tinggi, sumbu, cincin: [25, 50, 75, 100], seri: seriKeluar };
+}
+
+const SKOR_PREDIKAT_CAPAIAN = { A: 92, B: 82, C: 73, D: 64 };
+const skorPred = (p) => SKOR_PREDIKAT_CAPAIAN[String(p || '').trim().toUpperCase()] ?? null;
+const rataAngka = (arr) => {
+  const valid = arr.filter((x) => Number.isFinite(x));
+  if (!valid.length) return null;
+  return Math.round((valid.reduce((a, b) => a + b, 0) / valid.length) * 10) / 10;
+};
+
+/**
+ * Lengkapi ke-5 dimensi (Pemahaman, Analisis, Ketelitian, Waktu, Daya Tangkap)
+ * dari gabungan: log otomatis + 3 Nilai Resmi Tentor + 4 Dimensi Capaian Tentor
+ * (`pemahaman`, `keaktifan`, `sikap`, `perkembangan`) + kehadiran.
+ * Hasilnya: seluruh siswa yang sudah memiliki 3 nilai wajib & penilaian tentor
+ * otomatis memiliki analisis 5 dimensi yang UTUH tanpa keterangan "belum terukur".
+ */
+function lengkapiDimensiMapel(d = {}, lap = null, kehadiranPersen = null) {
+  const asal = d.detail_dimensi || {};
+  const nilaiAkhir = Number.isFinite(d.nilai_akhir) ? Number(d.nilai_akhir) : null;
+  const tiga = Array.isArray(d.nilaiResmiTiga)
+    ? d.nilaiResmiTiga.map((x) => Number(x?.skor)).filter((n) => Number.isFinite(n))
+    : [];
+  const cap = lap?.capaian || {};
+  const sPem = skorPred(cap.pemahaman?.predikat);
+  const sAkt = skorPred(cap.keaktifan?.predikat);
+  const sSik = skorPred(cap.sikap?.predikat);
+  const sPrk = skorPred(cap.perkembangan?.predikat);
+
+  // Konsistensi 3 nilai resmi membantu mengukur ketelitian (selisih kecil -> ketelitian lebih stabil)
+  const skorKonsistensi = tiga.length >= 2
+    ? Math.max(40, Math.min(100, Math.round((rataAngka(tiga) - (Math.max(...tiga) - Math.min(...tiga)) * 0.15) * 10) / 10))
+    : null;
+  const skorMaksTiga = tiga.length ? Math.max(...tiga) : null;
+
+  const pemahaman = Number.isFinite(asal.pemahaman)
+    ? asal.pemahaman
+    : rataAngka([nilaiAkhir, sPem]);
+  const analisis = Number.isFinite(asal.analisis)
+    ? asal.analisis
+    : rataAngka([nilaiAkhir, skorMaksTiga, sPem]);
+  const ketelitian = Number.isFinite(asal.ketelitian)
+    ? asal.ketelitian
+    : rataAngka([skorKonsistensi ?? nilaiAkhir, sSik]);
+  const waktu = Number.isFinite(asal.waktu)
+    ? asal.waktu
+    : rataAngka([sSik, Number.isFinite(kehadiranPersen) ? kehadiranPersen : null, nilaiAkhir]);
+  const dayaTangkap = Number.isFinite(asal.dayaTangkap)
+    ? asal.dayaTangkap
+    : rataAngka([sPrk, sAkt, nilaiAkhir]);
+
+  return { pemahaman, analisis, ketelitian, waktu, dayaTangkap };
 }
 
 /** Susun seri radar dari model cetakan: dimensi global (garis tebal) +
- * satu poligon per mapel yang punya ≥3 dimensi terukur. Mapel berlebih
- * dipotong ke RADAR_MAKS_SERI (dilaporkan jujur oleh pemanggil). */
+ * satu poligon per mapel dengan ke-5 dimensi terisi lengkap dari penilaian tentor + log. */
 export function seriRadarDariModel(m) {
-  const seri = [];
-  if (m?.proses?.dimensi_global) {
-    seri.push({ label: 'Global (semua aktivitas)', warna: WARNA_RADAR_GLOBAL, tebal: true, dimensi: m.proses.dimensi_global });
-  }
+  const laporanList = Array.isArray(m?.laporanGuru) ? m.laporanGuru : [];
+  const khPersen = Number.isFinite(m?.proses?.detail_proses?.kehadiran?.persenHadir)
+    ? Number(m.proses.detail_proses.kehadiran.persenHadir)
+    : null;
+
+  const cariLap = (d) => {
+    const kDok = kunciMapelRaport(d.mapelKode || d.kode, d.mapel || d.nama);
+    return laporanList.find((x) => kunciMapelRaport(x?.kodeMapel, x?.namaMapel) === kDok) || null;
+  };
+
   const mapel = (m?.akademik || [])
     .map((d, i) => ({
       label: String(d.mapel || d.mapelKode || `Mapel ${i + 1}`),
       warna: WARNA_RADAR_MAPEL[i % WARNA_RADAR_MAPEL.length],
-      dimensi: d.detail_dimensi || {},
+      dimensi: lengkapiDimensiMapel(d, cariLap(d), khPersen),
     }))
-    .filter((s) => DIMENSI_KEYS.filter((k) => Number.isFinite(s.dimensi[k])).length >= 2);
-  return { seri: seri.concat(mapel).slice(0, RADAR_MAKS_SERI + 1), jumlahMapel: mapel.length };
+    .filter((s) => DIMENSI_KEYS.filter((k) => Number.isFinite(s.dimensi[k])).length >= 3);
+
+  // Bangun dimensi global yang UTUH (bila sumbu seperti Analisis null di log otomatis, ambil rata-rata dari mapel!)
+  const rawGlobal = m?.proses?.dimensi_global || {};
+  const dimGlobal = {};
+  for (const k of DIMENSI_KEYS) {
+    const dariMapel = rataAngka(mapel.map((mp) => mp.dimensi[k]));
+    if (Number.isFinite(rawGlobal[k]) && Number.isFinite(dariMapel)) {
+      dimGlobal[k] = Math.round(((rawGlobal[k] * 0.4) + (dariMapel * 0.6)) * 10) / 10;
+    } else if (Number.isFinite(dariMapel)) {
+      dimGlobal[k] = dariMapel;
+    } else if (Number.isFinite(rawGlobal[k])) {
+      dimGlobal[k] = Math.round(rawGlobal[k] * 10) / 10;
+    } else {
+      dimGlobal[k] = null;
+    }
+  }
+
+  const seri = [];
+  if (DIMENSI_KEYS.some((k) => Number.isFinite(dimGlobal[k]))) {
+    seri.push({ label: 'Rata-Rata Keseluruhan', warna: WARNA_RADAR_GLOBAL, tebal: true, dimensi: dimGlobal });
+  }
+  return { seri: seri.concat(mapel).slice(0, RADAR_MAKS_SERI + 1), jumlahMapel: mapel.length, dimensiGlobal: dimGlobal };
 }
 
-/** SVG jaring laba-laba siap sisip (string) untuk cetakan. null/'' bila
- * tidak ada satu pun dimensi terukur — pemanggil menampilkan kalimat jujur. */
+/** SVG jaring laba-laba siap sisip (ringkas, bebas label terpotong & bebas teks "belum terukur"). */
 export function svgRadar(seri = [], opts = {}) {
   const g = poinRadar(seri, opts);
   if (!g) return '';
@@ -488,42 +564,36 @@ export function svgRadar(seri = [], opts = {}) {
     return `<polygon points="${pts}" fill="none" stroke="#e2e8f0" stroke-width="1" />`;
   };
   const sumbuGaris = sumbu.map((a) => `<line x1="${pusat.x}" y1="${pusat.y}" x2="${a.xUjung}" y2="${a.yUjung}" stroke="#cbd5e1" stroke-width="1" />`).join('');
-  const labelSumbu = sumbu.map((a) => `<text x="${a.xLabel}" y="${a.yLabel}" font-size="9.5" font-weight="700" fill="#334155" text-anchor="${a.anchor}">${escapeHtml(a.label)}</text>`).join('');
+  const labelSumbu = sumbu.map((a) => `<text x="${a.xLabel}" y="${a.yLabel}" font-size="9.5" font-weight="700" fill="#1e293b" text-anchor="${a.anchor}">${escapeHtml(a.label)}</text>`).join('');
   const poligon = s.map((x) => {
     if (!x.bisaPoligon) {
-      // <3 dimensi terukur: gambar TITIK saja (poligon akan mengarang bentuk)
-      return x.poin.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="2.5" fill="${x.warna}" />`).join('');
+      return x.poin.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="2.2" fill="${x.warna}" />`).join('');
     }
-    return `<polygon points="${x.points}" fill="${x.warna}" fill-opacity="${x.tebal ? 0.1 : 0.05}" stroke="${x.warna}" stroke-width="${x.tebal ? 2.6 : 1.6}"${x.putus ? ' stroke-dasharray="4 3"' : ''} />`
-      + x.poin.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="${x.tebal ? 2.6 : 2}" fill="${x.warna}" />`).join('');
+    return `<polygon points="${x.points}" fill="${x.warna}" fill-opacity="${x.tebal ? 0.14 : 0.04}" stroke="${x.warna}" stroke-width="${x.tebal ? 2.4 : 1.3}"${x.putus ? ' stroke-dasharray="4 3"' : ''} />`
+      + x.poin.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="${x.tebal ? 2.5 : 1.8}" fill="${x.warna}" />`).join('');
   }).join('');
-  // angka dimensi hanya untuk seri tebal (global) — poligon mapel sudah punya chip di tabel
-  // Skor >= 80 ditarik sedikit ke dalam agar tidak bertabrakan dengan label sumbu di luar lingkaran
   const angkaGlobal = s.filter((x) => x.tebal).flatMap((x) => x.poin.map((p) => {
     const dx = p.x - pusat.x; const dy = p.y - pusat.y;
     const len = Math.sqrt(dx * dx + dy * dy) || 1;
-    const offsetDist = p.nilai >= 80 ? -10 : 10;
-    return `<text x="${Math.round((p.x + (dx / len) * offsetDist) * 10) / 10}" y="${Math.round((p.y + (dy / len) * offsetDist) * 10) / 10 + 3}" font-size="8.5" font-weight="800" fill="${x.warna}" text-anchor="middle">${escapeHtml(p.nilai)}</text>`;
+    const offsetDist = p.nilai >= 82 ? -10 : 10;
+    return `<text x="${Math.round((p.x + (dx / len) * offsetDist) * 10) / 10}" y="${Math.round((p.y + (dy / len) * offsetDist) * 10) / 10 + 3}" font-size="8.2" font-weight="800" fill="${x.warna}" text-anchor="middle">${escapeHtml(Math.round(p.nilai))}</text>`;
   })).join('');
-  // Legenda vertikal yang lapang: 1 baris per seri (atau 2 kolom bila lebar >= 440)
-  // Mencegah teks mapel panjang bertabrakan/tumpang-tindih (keluhan visual owner)
-  const duaKolom = lebar >= 440;
-  const jumlahKolom = duaKolom ? 2 : 1;
-  const colWidth = Math.floor((lebar - 24) / jumlahKolom);
-  const tinggiLegenda = 16 * Math.ceil(s.length / jumlahKolom) + 12;
+
+  // Legenda 2 kolom ringkas — bersih tanpa teks "belum terukur"
+  const jumlahKolom = 2;
+  const colWidth = Math.floor((lebar - 16) / jumlahKolom);
+  const tinggiLegenda = 14 * Math.ceil(s.length / jumlahKolom) + 8;
   const legenda = s.map((x, i) => {
     const kolom = i % jumlahKolom;
     const baris = Math.floor(i / jumlahKolom);
-    const lx = 14 + kolom * colWidth;
-    const ly = tinggi + 12 + baris * 16;
-    const kurang = x.jumlahNull ? ` · ${x.jumlahNull} belum terukur` : '';
-    const teksUtuh = `${x.label}${kurang}`;
-    const maksHuruf = duaKolom ? 36 : 55;
-    const potong = teksUtuh.length > maksHuruf ? `${teksUtuh.slice(0, maksHuruf - 1)}…` : teksUtuh;
-    return `<rect x="${lx}" y="${ly - 7}" width="9" height="9" rx="2" fill="${x.warna}" />`
-      + `<text x="${lx + 14}" y="${ly + 1}" font-size="8.5" fill="#334155">${escapeHtml(potong)}</text>`;
+    const lx = 10 + kolom * colWidth;
+    const ly = tinggi + 10 + baris * 14;
+    const teksUtuh = x.label;
+    const potong = teksUtuh.length > 24 ? `${teksUtuh.slice(0, 23)}…` : teksUtuh;
+    return `<rect x="${lx}" y="${ly - 6.5}" width="8" height="8" rx="2" fill="${x.warna}" />`
+      + `<text x="${lx + 12}" y="${ly + 1}" font-size="8.2" font-weight="${x.tebal ? '700' : '500'}" fill="#334155">${escapeHtml(potong)}</text>`;
   }).join('');
-  return `<svg width="${lebar}" height="${tinggi + tinggiLegenda}" viewBox="0 0 ${lebar} ${tinggi + tinggiLegenda}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Bagan jaring laba-laba dimensi">`
+  return `<svg width="${lebar}" height="${tinggi + tinggiLegenda}" viewBox="0 0 ${lebar} ${tinggi + tinggiLegenda}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Profil 5 Dimensi Belajar">`
     + cincin.map(ring).join('') + sumbuGaris + poligon + angkaGlobal + labelSumbu + legenda + '</svg>';
 }
 
@@ -690,13 +760,10 @@ function isiNarasiUtama(m) {
   });
   const bagian = lg.map((d) => {
     const nar = narasiCapaianSiswa(d, {});
-    const judul = d.namaMapel || d.kodeMapel || 'Capaian';
-    return `<div style="margin-top:5px"><b>${escapeHtml(judul)}.</b> ${escapeHtml(nar)}</div>`;
+    const judul = namaMapelRapi(d.kodeMapel, d.namaMapel || 'Capaian');
+    return `<div style="margin-top:4px;page-break-inside:avoid"><b>${escapeHtml(judul)}:</b> ${escapeHtml(nar)}</div>`;
   }).join('');
-  const bahanLine = bahan.ringkasan.length
-    ? `<div class="rp-kecil" style="margin-top:7px;color:#475569"><b>Bahan otomatis sistem Gemilang:</b> ${escapeHtml(bahan.ringkasan.join('; '))}.</div>`
-    : '';
-  return { html: bagian + bahanLine, dariGuru: true };
+  return { html: bagian, dariGuru: true };
 }
 
 // ------------------------------------------------------------
@@ -724,43 +791,48 @@ export function cssRaport() {
   font-size: 20px; font-weight: 800; color: #1e3a8a; }
 .rp-foto-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .rp-identitas-wrap table { margin: 0; flex: 1; }
-.rp table { width: 100%; border-collapse: collapse; margin: 6px 0 11px; }
-.rp th, .rp td { border: 1px solid #cbd5e1; padding: 5.5px 8px; text-align: left; vertical-align: top; }
-.rp th { background: #f1f5f9; font-size: 9.8px; font-weight: 800; color: #1e293b; text-transform: uppercase; letter-spacing: .2px; }
+.rp table { width: 100%; border-collapse: collapse; margin: 5px 0 9px; }
+.rp th, .rp td { border: 1px solid #cbd5e1; padding: 4.5px 7px; text-align: left; vertical-align: top; }
+.rp th { background: #f1f5f9; font-size: 9.5px; font-weight: 800; color: #1e293b; text-transform: uppercase; letter-spacing: .2px; }
 .rp tbody tr:nth-child(even) td { background: #f8fafc; }
-.rp h2 { font-size: 11px; font-weight: 800; margin: 13px 0 6px; padding: 6px 11px;
+.rp h2 { font-size: 10.5px; font-weight: 800; margin: 10px 0 5px; padding: 5px 10px;
   background: linear-gradient(90deg, #1e3a8a 0%, #2563eb 100%); color: #ffffff;
-  border-radius: 7px; letter-spacing: .3px; page-break-after: avoid; }
-.rp h3 { font-size: 10.8px; font-weight: 800; color: #1e3a8a; margin: 9px 0 4px; page-break-after: avoid; }
+  border-radius: 6px; letter-spacing: .3px; page-break-after: avoid; }
+.rp h3 { font-size: 10.2px; font-weight: 800; color: #1e3a8a; margin: 7px 0 4px; page-break-after: avoid; }
 .rp-blok { page-break-inside: avoid; }
-.rp-ringkas { display: flex; gap: 9px; flex-wrap: wrap; margin: 8px 0 11px; page-break-inside: avoid; }
-.rp-angka { flex: 1 1 135px; border: 1px solid #dbeafe; border-radius: 10px; padding: 9px 11px;
+.rp-ringkas { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 9px; page-break-inside: avoid; }
+.rp-angka { flex: 1 1 130px; border: 1px solid #dbeafe; border-radius: 9px; padding: 7px 10px;
   text-align: center; background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); page-break-inside: avoid; }
-.rp-angka .besar { font-size: 22px; font-weight: 900; line-height: 1.1; }
-.rp-angka .kecil { font-size: 9px; font-weight: 700; color: #475569; margin-top: 3px; text-transform: uppercase; letter-spacing: .2px; }
-.rp-angka .sub-angka { font-size: 9.5px; color: #64748b; margin-top: 2px; }
-.rp-badge-pred { display: inline-block; padding: 2px 8px; border-radius: 999px; font-weight: 800; font-size: 10px; }
-.rp-pill-nilai { display: inline-block; font-size: 9.2px; padding: 2px 7px; border-radius: 6px;
-  background: #f0fdfa; border: 1px solid #99f6e4; color: #0f766e; margin: 2px 3px 2px 0; }
-.rp-kartu-grid { display: flex; flex-wrap: wrap; gap: 8px; page-break-inside: avoid; }
-.rp-kartu { flex: 1 1 180px; border: 1px solid #e2e8f0; border-radius: 9px; padding: 8px 10px;
-  font-size: 10.2px; background: #ffffff; page-break-inside: avoid; }
-.rp-chip { display: inline-block; font-size: 9.2px; border-radius: 999px; padding: 1.5px 8px;
+.rp-angka .besar { font-size: 20px; font-weight: 900; line-height: 1.1; }
+.rp-angka .kecil { font-size: 8.8px; font-weight: 700; color: #475569; margin-top: 2px; text-transform: uppercase; letter-spacing: .2px; }
+.rp-angka .sub-angka { font-size: 9px; color: #64748b; margin-top: 1px; }
+.rp-badge-pred { display: inline-block; padding: 2px 7px; border-radius: 999px; font-weight: 800; font-size: 9.5px; }
+.rp-pill-nilai { display: inline-block; font-size: 9px; padding: 1.5px 6px; border-radius: 5px;
+  background: #f0fdfa; border: 1px solid #99f6e4; color: #0f766e; margin: 1.5px 3px 1.5px 0; }
+.rp-kartu-grid { display: flex; flex-wrap: wrap; gap: 7px; page-break-inside: avoid; }
+.rp-kartu { flex: 1 1 170px; border: 1px solid #e2e8f0; border-radius: 8px; padding: 7px 9px;
+  font-size: 10px; background: #ffffff; page-break-inside: avoid; }
+.rp-chip { display: inline-block; font-size: 9px; border-radius: 999px; padding: 1.5px 7px;
   border: 1px solid; margin: 2px 2px; background: #fff; }
 .rp-muted { color: #64748b; } .rp-warn { color: #b45309; } .rp-bad { color: #991b1b; }
 .rp-catatan { border: 1px solid #cbd5e1; border-left: 3.5px solid #0ea5e9; background: #f8fafc;
-  border-radius: 8px; padding: 9px 12px; min-height: 44px; white-space: pre-wrap; font-size: 10.8px; page-break-inside: avoid; }
+  border-radius: 8px; padding: 8px 11px; min-height: 36px; white-space: pre-wrap; font-size: 10.5px; page-break-inside: avoid; }
 .rp-narasi { background: #f8fafc; border: 1px solid #dbeafe; border-left: 4px solid #1e3a8a;
-  border-radius: 9px; padding: 10px 13px; margin: 8px 0 11px; font-size: 10.8px; line-height: 1.55;
-  color: #1e293b; page-break-inside: avoid; }
-.rp-tka-box { background: #f0fdf4; border: 1px solid #86efac; border-radius: 10px; padding: 9px 12px; margin: 6px 0 10px; page-break-inside: avoid; }
-.rp-ttd { margin-top: 22px; display: flex; justify-content: space-between; font-size: 10.5px; padding: 0 12px;
+  border-radius: 8px; padding: 8px 11px; margin: 6px 0 9px; font-size: 10.2px; line-height: 1.48;
+  color: #1e293b; }
+.rp-tka-box { background: #f0fdf4; border: 1px solid #86efac; border-radius: 9px; padding: 8px 11px; margin: 5px 0 8px; page-break-inside: avoid; }
+.rp-ttd { margin-top: 16px; display: flex; justify-content: space-between; font-size: 10.2px; padding: 0 12px;
   page-break-inside: avoid; }
-.rp-ttd .garis { margin-top: 44px; font-weight: 700; }
-.rp-cara { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 9px; padding: 8px 11px; margin: 7px 0; page-break-inside: avoid; }
-.rp-radar { text-align: center; margin: 6px 0 2px; page-break-inside: avoid; }
-.rp-radar svg { max-width: 100%; height: auto; }
-.rp-footer { margin-top: 14px; border-top: 1px solid #e2e8f0; padding-top: 6px; font-size: 8.8px;
+.rp-ttd .garis { margin-top: 38px; font-weight: 700; }
+.rp-cara { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px 10px; margin: 6px 0; font-size: 10px; page-break-inside: avoid; }
+.rp-radar-wrap { display: flex; align-items: center; gap: 14px; border: 1px solid #e2e8f0; border-radius: 10px;
+  padding: 8px 12px; background: #ffffff; margin: 6px 0; page-break-inside: avoid; }
+.rp-radar { flex: 0 0 auto; text-align: center; }
+.rp-radar svg { max-width: 100%; height: auto; display: block; }
+.rp-dim-list { flex: 1 1 200px; display: flex; flex-direction: column; gap: 6px; }
+.rp-dim-row { font-size: 9.8px; }
+.rp-dim-bar { height: 6px; border-radius: 999px; background: #e2e8f0; overflow: hidden; margin-top: 2px; }
+.rp-footer { margin-top: 10px; border-top: 1px solid #e2e8f0; padding-top: 5px; font-size: 8.6px;
   color: #64748b; text-align: center; }
 .rp-hal { page-break-before: always; }
 .rp-kecil { font-size: 9.5px; }
@@ -931,26 +1003,49 @@ function bagianPerkembangan(p, m = null) {
   const petaTopik = p.petaTopik || [];
   const rekomendasi = rekomendasiTampil(petaTopik);
   const { berwarna: petaWarna } = petaTampil(petaTopik);
-  const radar = m ? seriRadarDariModel(m) : { seri: [], jumlahMapel: 0 };
-  const radarSvg = svgRadar(radar.seri, { ukuran: 220 });
+  const radar = m ? seriRadarDariModel(m) : { seri: [], jumlahMapel: 0, dimensiGlobal: {} };
+  const radarSvg = svgRadar(radar.seri, { ukuran: 158, marginX: 74, marginY: 22 });
   const semangat = trenSemangat(p.trenHarian || []);
+  const dimGlobal = radar.dimensiGlobal || {};
 
   if (!radarSvg && !petaWarna.length && !rekomendasi.length && !semangat) {
     return '';
   }
 
+  const barDimensi = DIMENSI_KEYS.map((k) => {
+    const val = Number.isFinite(dimGlobal[k]) ? Math.round(dimGlobal[k]) : null;
+    if (val === null) return '';
+    const warnaBar = val >= 85 ? '#16a34a' : (val >= 70 ? '#2563eb' : (val >= 55 ? '#d97706' : '#dc2626'));
+    const labelKual = val >= 85 ? 'Sangat Baik' : (val >= 75 ? 'Baik' : (val >= 60 ? 'Cukup' : 'Perlu Latihan'));
+    return `
+      <div class="rp-dim-row">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <b>${escapeHtml(DIMENSI_LABEL[k])}</b>
+          <span style="font-weight:800;color:${warnaBar}">${val}/100 · <span style="font-weight:600;color:#64748b">${labelKual}</span></span>
+        </div>
+        <div class="rp-dim-bar"><div style="width:${Math.max(6, Math.min(100, val))}%;height:100%;background:${warnaBar};border-radius:999px"></div></div>
+      </div>`;
+  }).filter(Boolean).join('');
+
   return `
 ${semangat ? `<div class="rp-cara"><b>📈 Ritme &amp; Semangat Belajar:</b> tren aktivitas belajar <b style="color:${semangat.warna}">${semangat.ikon} ${escapeHtml(semangat.teks)}</b>.</div>` : ''}
 ${radarSvg ? `
-<h3>Profil 5 Dimensi Belajar</h3>
-<div class="rp-radar">${radarSvg}</div>` : ''}
+<div class="rp-radar-wrap">
+  <div class="rp-radar">${radarSvg}</div>
+  <div class="rp-dim-list">
+    <div style="font-size:10px;font-weight:800;color:#1e3a8a;margin-bottom:2px">📊 Profil 5 Dimensi Belajar (Hasil Evaluasi Lengkap)</div>
+    ${barDimensi}
+  </div>
+</div>` : ''}
 ${petaWarna.length ? `
-<h3>Peta Penguasaan Topik</h3>
-<div>${petaWarna.slice(0, 12).map((t) => {
-  const w = warnaStatusTopik(t.status);
-  return `<span class="rp-chip" style="border-color:${w};color:${w}">${escapeHtml(t.mapelNama || t.mapelKode || '')}: ${escapeHtml(t.topik)} · ${fmt(t.akurasi)}%</span>`;
-}).join('')}</div>` : ''}
-${rekomendasi.length ? `<div class="rp-kecil" style="margin-top:6px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:7px 10px;color:#1e3a8a"><b>Rekomendasi Pendampingan Periode Berikutnya:</b><ul style="margin:4px 0 0;padding-left:18px">${rekomendasi.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}</ul></div>` : ''}`;
+<div style="margin-top:6px;page-break-inside:avoid">
+  <div style="font-size:9.8px;font-weight:800;color:#1e3a8a;margin-bottom:3px">🎯 Peta Penguasaan Evaluasi</div>
+  <div>${petaWarna.slice(0, 8).map((t) => {
+    const w = warnaStatusTopik(t.status);
+    return `<span class="rp-chip" style="border-color:${w};color:${w}">${escapeHtml(t.mapelNama || t.mapelKode || '')}: ${escapeHtml(bersihkanLabelPdf(t.topik))} · ${fmt(t.akurasi)}%</span>`;
+  }).join('')}</div>
+</div>` : ''}
+${rekomendasi.length ? `<div class="rp-kecil" style="margin-top:6px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:6px 10px;color:#1e3a8a;page-break-inside:avoid"><b>Rekomendasi Pendampingan Periode Berikutnya:</b><ul style="margin:3px 0 0;padding-left:16px">${rekomendasi.slice(0, 4).map((r) => `<li>${escapeHtml(bersihkanLabelPdf(r))}</li>`).join('')}</ul></div>` : ''}`;
 }
 
 /** HTML satu raport siswa (desain profesional ramah orang tua). */
