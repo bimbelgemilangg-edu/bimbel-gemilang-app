@@ -10,6 +10,7 @@ import {
 import { ambilNomorKwitansiBerikutnya, cetakKwitansi } from '../../../utils/kwitansi';
 import { tambahBulanKeTanggal } from '../../../utils/durasiPaket';
 import { KANAL } from '../../../utils/kanalUang';
+import { isPenyesuaianSaldo, isCatatanOwner, isTerverifikasiOwner } from '../../../utils/keuanganAudit';
 // 🔥 BARU (hotfix 2026-10-13): pintu koreksi nominal/metode transaksi
 // (diskon / salah input) dengan kaskade atomik ke data siswa + jejak audit.
 import DialogKoreksiTransaksi from '../../../components/DialogKoreksiTransaksi';
@@ -140,7 +141,8 @@ const TransactionHistory = () => {
   // adalah turunan MURNI dari transactions + empat filter, jadi useMemo
   // adalah wadah benarnya: hasil sama, satu putaran render lebih hemat.
   const filtered = useMemo(() => {
-    let result = [...transactions];
+    // Sembunyikan log opname penyesuaian saldo internal Owner dari tabel kasir Admin agar tidak membingungkan
+    let result = transactions.filter((t) => !isPenyesuaianSaldo(t));
 
     if (filterType !== 'Semua') result = result.filter(t => t.type === filterType);
     if (filterMethod !== 'Semua') result = result.filter(t => t.method === filterMethod);
@@ -187,7 +189,7 @@ const TransactionHistory = () => {
   // menyaring tabel di bawahnya).
   const jumlahMetode = (tipe, metode) =>
     transactions
-      .filter(t => t.type === tipe && t.method === metode)
+      .filter(t => !isPenyesuaianSaldo(t) && t.type === tipe && t.method === metode)
       .reduce((s, t) => s + (parseInt(t.amount) || 0), 0);
   const tunaiMasuk = jumlahMetode('Pemasukan', 'Tunai');
   const tunaiKeluar = jumlahMetode('Pengeluaran', 'Tunai');
@@ -883,7 +885,23 @@ const TransactionHistory = () => {
                         </button>
                       )}
                     </td>
-                    <td style={styles.td}>{t.category}{t.dicatatOleh === 'owner' && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 800, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 999, padding: '1px 7px' }}>dicatat owner</span>}</td>
+                    <td style={styles.td}>
+                      {t.category}
+                      {isCatatanOwner(t) && (
+                        <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 800, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 999, padding: '1px 7px' }}>
+                          dicatat owner
+                        </span>
+                      )}
+                      {(t.method === 'Transfer' || t.type === 'Transfer') && (
+                        <span style={{
+                          marginLeft: 6, fontSize: 10, fontWeight: 800, borderRadius: 999, padding: '1px 7px',
+                          color: isTerverifikasiOwner(t) ? '#15803d' : '#b45309',
+                          background: isTerverifikasiOwner(t) ? '#dcfce7' : '#fef3c7',
+                        }}>
+                          {isTerverifikasiOwner(t) ? '✓ Cocok Owner' : '⏳ Cek Owner'}
+                        </span>
+                      )}
+                    </td>
                     <td style={{...styles.td, fontSize: 11, maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}>
                       {t.note || '-'}
                     </td>

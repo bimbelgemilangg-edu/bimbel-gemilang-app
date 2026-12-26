@@ -980,10 +980,10 @@ const Dashboard = () => {
                 </button>
               </div>
               <button 
-                onClick={() => navigate('/admin/finance')} 
+                onClick={() => navigate(owner ? '/owner/finance' : '/admin/finance')} 
                 style={styles.btnLihatSemuaFinance}
               >
-                Buka Seluruh Keuangan <ArrowRight size={14} />
+                {owner ? 'Buka Portal Keuangan Owner' : 'Buka Seluruh Keuangan'} <ArrowRight size={14} />
               </button>
             </div>
           </div>

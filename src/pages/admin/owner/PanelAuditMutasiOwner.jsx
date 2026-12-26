@@ -13,7 +13,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { db } from '../../../firebase';
 import {
-  collection, doc, addDoc, deleteDoc, updateDoc, writeBatch, serverTimestamp,
+  collection, doc, addDoc, deleteDoc, updateDoc, setDoc, writeBatch, serverTimestamp,
 } from 'firebase/firestore';
 import {
   Wallet, ShieldCheck, CheckCircle2, AlertTriangle, RefreshCw,
@@ -27,21 +27,17 @@ import { hitungSaldo } from './keuanganOwnerUtils';
 import { rp as defaultRp } from '../manajemen/manajemenUtils';
 import InputRupiah from '../../../components/InputRupiah';
 import { hapusLogDanSinkronkanSiswa } from '../../../utils/sinkronKeuanganSiswa';
+import { isTerverifikasiOwner } from '../../../utils/keuanganAudit';
 
-const DAFTAR_BULAN_2026 = [
-  { id: '2026-01', label: 'Januari 2026' },
-  { id: '2026-02', label: 'Februari 2026' },
-  { id: '2026-03', label: 'Maret 2026' },
-  { id: '2026-04', label: 'April 2026' },
-  { id: '2026-05', label: 'Mei 2026' },
-  { id: '2026-06', label: 'Juni 2026' },
-  { id: '2026-07', label: 'Juli 2026' },
-  { id: '2026-08', label: 'Agustus 2026' },
-  { id: '2026-09', label: 'September 2026' },
-  { id: '2026-10', label: 'Oktober 2026' },
-  { id: '2026-11', label: 'November 2026 (Bulan Berjalan)' },
-  { id: '2026-12', label: 'Desember 2026' },
-];
+const DAFTAR_BULAN_2026 = (() => {
+  const now = new Date();
+  const currYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const namaBulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  return namaBulan.map((nm, i) => {
+    const id = `2026-${String(i + 1).padStart(2, '0')}`;
+    return { id, label: id === currYm ? `${nm} 2026 (Bulan Berjalan)` : `${nm} 2026` };
+  });
+})();
 
 const KATEGORI_PILIHAN = [
   { id: 'Gaji Guru/Staf', label: '👨‍🏫 Gaji Tentor', defaultKeluar: true },
@@ -65,6 +61,7 @@ export default function PanelAuditMutasiOwner({
   logs = [],
   teacherLogs = [],
   students = [],
+  financeSettings = {},
   rp: rpProp,
   isMobile = false,
 }) {
@@ -96,13 +93,26 @@ export default function PanelAuditMutasiOwner({
   const [nominalGajiTentorCustom, setNominalGajiTentorCustom] = useState('');
   const [processingGaji, setProcessingGaji] = useState(false);
 
-  // State Penyelarasan Saldo Riil Bank (Opname BSI & BCA)
-  const [saldoRiilBSI, setSaldoRiilBSI] = useState('1815000');
-  const [saldoRiilBCA, setSaldoRiilBCA] = useState('291801');
-  const [processingRekonsiliasi, setProcessingRekonsiliasi] = useState(false);
-
   // Saldo Kumulatif Seluruh Waktu per Bank di Sistem (untuk opname riil m-Banking)
   const saldoKumulatifSistem = useMemo(() => hitungSaldo(logs), [logs]);
+  const saldoTertahanBSI = Number(financeSettings?.saldoTertahanBSI ?? 50000);
+  const saldoTersediaBSISistem = Math.max(0, saldoKumulatifSistem.bankBSI - saldoTertahanBSI);
+
+  // State Penyelarasan Saldo Riil Bank (Opname BSI & BCA) — otomatis sinkron ke saldo sistem saat dibuka (tidak hardcode bulan lalu!)
+  const [saldoRiilBSI, setSaldoRiilBSI] = useState('');
+  const [saldoRiilBCA, setSaldoRiilBCA] = useState('');
+  const [opnameEditedBSI, setOpnameEditedBSI] = useState(false);
+  const [opnameEditedBCA, setOpnameEditedBCA] = useState(false);
+  const [processingRekonsiliasi, setProcessingRekonsiliasi] = useState(false);
+
+  useEffect(() => {
+    if (!opnameEditedBSI) setSaldoRiilBSI(String(saldoTersediaBSISistem));
+  }, [saldoTersediaBSISistem, opnameEditedBSI]);
+
+  useEffect(() => {
+    if (!opnameEditedBCA) setSaldoRiilBCA(String(saldoKumulatifSistem.bankBCA));
+  }, [saldoKumulatifSistem.bankBCA, opnameEditedBCA]);
+
   const sudahBatchAuditOktNov = useMemo(
     () => logs.some((l) => l.rekonsiliasiBatchId === 'audit-bank-okt-nov-2026'),
     [logs]
@@ -166,9 +176,12 @@ export default function PanelAuditMutasiOwner({
   }, [logs, bulanPilihan]);
 
   const bankLogsBulanIni = useMemo(() => {
-    return semuaLogsBulanIni.filter((l) =>
-      l.kanal === KANAL.BANK || l.kanal === KANAL.KAS_OWNER || l.method === 'Transfer' || l.type === 'Transfer'
-    );
+    return semuaLogsBulanIni.filter((l) => {
+      if (l.type === 'Transfer') {
+        return l.kanalDari === KANAL.BANK || l.kanalKe === KANAL.BANK || !!(l.rekeningBankDari || l.rekeningBankKe);
+      }
+      return l.kanal === KANAL.BANK || l.method === 'Transfer';
+    });
   }, [semuaLogsBulanIni]);
 
   const tunaiLogsBulanIni = useMemo(() => {
@@ -259,6 +272,9 @@ export default function PanelAuditMutasiOwner({
 
     bankLogsBulanIni.forEach((l) => {
       const amt = parseInt(l.amount || 0, 10) || 0;
+      if (amt <= 0) return;
+      // Pindah saldo antar bank (BCA -> BSI) tidak mengubah total kas gabungan bank
+      if (l.type === 'Transfer' && l.kanalDari === KANAL.BANK && l.kanalKe === KANAL.BANK) return;
       if (l.type === 'Pemasukan' || (l.type === 'Transfer' && l.kanalKe === KANAL.BANK)) {
         totalMasuk += amt;
       } else if (l.type === 'Pengeluaran' || (l.type === 'Transfer' && l.kanalDari === KANAL.BANK)) {
@@ -334,10 +350,10 @@ export default function PanelAuditMutasiOwner({
     };
   }, [rekapBulanBank, rekapTentorBulanIni]);
 
-  // 6. Statistik Progres Audit Kecocokan
+  // 6. Statistik Progres Audit Kecocokan (selaras penuh dengan PanelRekonsiliasi)
   const statsAudit = useMemo(() => {
     const total = bankLogsBulanIni.length;
-    const cocok = bankLogsBulanIni.filter((l) => l.statusAudit === 'cocok' || l.statusRekonsiliasi === 'cocok').length;
+    const cocok = bankLogsBulanIni.filter((l) => isTerverifikasiOwner(l)).length;
     const persen = total > 0 ? Math.round((cocok / total) * 100) : 100;
     return { total, cocok, persen, sisa: total - cocok };
   }, [bankLogsBulanIni]);
@@ -356,6 +372,30 @@ export default function PanelAuditMutasiOwner({
       const isSetorBrankas = formKategori === 'Setor Kas dari Brankas';
       const isPindahAntarBank = formKategori === 'Pindah Saldo Antar Bank (BCA -> BSI)';
       const namaRek = formRekening.trim();
+      const targetTipe = (isSetorBrankas || isPindahAntarBank) ? 'Transfer' : formTipe;
+
+      // 🛡️ ANTI-DUPLIKAT (±3 hari, nominal sama — cegah setor kas/mutasi tercatat dobel oleh Admin & Owner)
+      const targetMs = new Date(`${formTanggal}T00:00:00`).getTime();
+      const mirip = logs.find((l) => {
+        if (Number(l.amount || 0) !== nominal) return false;
+        if (l.type !== targetTipe) return false;
+        const tMs = l.date ? new Date(`${l.date}T00:00:00`).getTime() : NaN;
+        return Number.isFinite(tMs) && Math.abs(tMs - targetMs) <= 3 * 86400000;
+      });
+      if (mirip) {
+        const lanjut = window.confirm(
+          `⚠️ POTENSI TRANSAKSI DOBEL TERDETEKSI!\n\n` +
+          `Di buku besar sudah ada transaksi ${mirip.type} sebesar ${formatRp(nominal)} pada tanggal ${mirip.date}:\n` +
+          `• Kategori : ${mirip.category || '-'}\n` +
+          `• Catatan  : ${mirip.note || '-'}\n` +
+          `• Dicatat  : ${mirip.dicatatOleh || 'admin'}\n\n` +
+          `Apakah Anda yakin ini transaksi BERBEDA dan bukan dobel dari catatan admin?`
+        );
+        if (!lanjut) {
+          setSavingLog(false);
+          return;
+        }
+      }
 
       let payload;
       if (isSetorBrankas) {
@@ -373,7 +413,7 @@ export default function PanelAuditMutasiOwner({
           refTransfer: namaRek || `Setor Brankas ke ${formRekeningBank || 'BSI'}`,
           note: (formKeterangan.trim() || `Setoran Tunai Brankas ke Bank ${formRekeningBank || 'BSI'}`) + (namaRek ? ` [Rek: ${namaRek}]` : ''),
           statusAudit: 'cocok',
-          statusRekonsiliasi: 'cocok',
+          statusRekonsiliasi: 'verified',
           dicatatOleh: 'Owner (Audit Mandiri)',
           createdAt: serverTimestamp(),
         };
@@ -394,7 +434,7 @@ export default function PanelAuditMutasiOwner({
           refTransfer: namaRek || 'Pindah Saldo BCA -> BSI',
           note: (formKeterangan.trim() || 'Pindah Saldo BCA ke BSI Bimbel') + (namaRek ? ` [Rek: ${namaRek}]` : ''),
           statusAudit: 'cocok',
-          statusRekonsiliasi: 'cocok',
+          statusRekonsiliasi: 'verified',
           dicatatOleh: 'Owner (Audit Mandiri)',
           createdAt: serverTimestamp(),
         };
@@ -410,8 +450,8 @@ export default function PanelAuditMutasiOwner({
           rekeningBank: formMetode === 'Transfer' ? (formRekeningBank || REKENING_BANK.BSI) : '',
           refTransfer: namaRek,
           note: (formKeterangan.trim() || `${formKategori} (${formMetode === 'Transfer' ? `m-Banking ${formRekeningBank || 'BSI'}` : 'Kasir Tunai'})`) + (namaRek ? ` [Rek: ${namaRek}]` : ''),
-          statusAudit: 'cocok', // Otomatis cocok karena langsung disalin dari mutasi bank riil
-          statusRekonsiliasi: 'cocok',
+          statusAudit: 'cocok',
+          statusRekonsiliasi: 'verified',
           dicatatOleh: 'Owner (Audit Mandiri)',
           createdAt: serverTimestamp(),
         };
@@ -522,8 +562,9 @@ export default function PanelAuditMutasiOwner({
         { date: '2026-11-24', bank: REKENING_BANK.BCA, category: 'Listrik & Air', amount: 203000, note: 'Token Listrik PLN Prepaid via BCA (24 Nov)' },
       ];
 
-      entriBaru.forEach((item) => {
-        const ref = doc(collection(db, 'finance_logs'));
+      entriBaru.forEach((item, idx) => {
+        // ID deterministik agar 100% anti-duplikat walau tombol terklik 2x!
+        const ref = doc(db, 'finance_logs', `audit-oktnov-2026-${String(idx + 1).padStart(2, '0')}`);
         batch.set(ref, {
           type: 'Pengeluaran',
           date: item.date,
@@ -535,11 +576,11 @@ export default function PanelAuditMutasiOwner({
           refTransfer: `Audit e-Statement ${item.bank}`,
           note: item.note,
           statusAudit: 'cocok',
-          statusRekonsiliasi: 'cocok',
+          statusRekonsiliasi: 'verified',
           rekonsiliasiBatchId: 'audit-bank-okt-nov-2026',
           dicatatOleh: 'Owner (Rekonsiliasi Otomatis)',
           createdAt: serverTimestamp(),
-        });
+        }, { merge: true });
       });
 
       await batch.commit();
@@ -554,39 +595,50 @@ export default function PanelAuditMutasiOwner({
 
   // AKSI 1C: Opname & Balance Saldo Riil m-Banking (BSI atau BCA) -> Selisih jadi Rp 0
   const handleBalanceSaldoBank = async (kodeBank) => {
-    const targetRiil = parseInt(kodeBank === REKENING_BANK.BSI ? saldoRiilBSI : saldoRiilBCA, 10);
-    if (Number.isNaN(targetRiil) || targetRiil < 0) {
+    const isBsi = kodeBank === REKENING_BANK.BSI;
+    const inputLayar = parseInt(isBsi ? saldoRiilBSI : saldoRiilBCA, 10);
+    if (Number.isNaN(inputLayar) || inputLayar < 0) {
       alert(`⚠️ Masukkan saldo riil ${kodeBank} yang valid!`);
       return;
     }
-    const saldoSistem = kodeBank === REKENING_BANK.BSI ? saldoKumulatifSistem.bankBSI : saldoKumulatifSistem.bankBCA;
-    const selisih = targetRiil - saldoSistem; // positif = perlu Pemasukan penyesuaian, negatif = perlu Pengeluaran penyesuaian
+    // Untuk BSI: input adalah "Saldo Tersedia" di layar BYOND, sehingga Saldo Buku = Tersedia + Saldo Tertahan (Rp 50.000)
+    const targetBuku = isBsi ? (inputLayar + saldoTertahanBSI) : inputLayar;
+    const saldoSistem = isBsi ? saldoKumulatifSistem.bankBSI : saldoKumulatifSistem.bankBCA;
+    const selisih = targetBuku - saldoSistem;
     if (selisih === 0) {
-      alert(`✅ Saldo ${kodeBank} di sistem sudah 100% BALANCE (${formatRp(targetRiil)})!`);
+      alert(`✅ Saldo ${kodeBank} di sistem sudah 100% BALANCE (${formatRp(inputLayar)}${isBsi ? ` + tertahan ${formatRp(saldoTertahanBSI)}` : ''})!`);
       return;
     }
 
     const tipe = selisih > 0 ? 'Pemasukan' : 'Pengeluaran';
     const nominal = Math.abs(selisih);
     const labelAksi = selisih > 0
-      ? `Menambah saldo awal/koreksi masuk sebesar ${formatRp(nominal)}`
-      : `Mencatat penyesuaian/prive tercampur keluar sebesar ${formatRp(nominal)}`;
+      ? `Menambah koreksi masuk sebesar ${formatRp(nominal)}`
+      : `Mencatat penyesuaian/prive keluar sebesar ${formatRp(nominal)}`;
 
     const konfirmasi = window.confirm(
       `Balance Saldo ${kodeBank} ke m-Banking Riil?\n\n` +
-      `• Saldo Sistem saat ini : ${formatRp(saldoSistem)}\n` +
-      `• Saldo Riil m-Banking  : ${formatRp(targetRiil)}\n` +
+      `• Saldo Buku Sistem     : ${formatRp(saldoSistem)}${isBsi ? ` (Tersedia ${formatRp(saldoTersediaBSISistem)})` : ''}\n` +
+      `• Saldo Layar m-Banking : ${formatRp(inputLayar)}${isBsi ? ` (+ tertahan ${formatRp(saldoTertahanBSI)} = ${formatRp(targetBuku)})` : ''}\n` +
       `• Aksi sistem           : ${labelAksi}\n\n` +
-      `Setelah ini saldo ${kodeBank} di sistem akan tepat ${formatRp(targetRiil)}. Lanjutkan?`
+      `Setelah ini saldo ${kodeBank} di sistem akan 100% balance (selisih Rp 0). Lanjutkan?`
     );
     if (!konfirmasi) return;
 
     setProcessingRekonsiliasi(true);
     try {
-      const today = new Date().toISOString().slice(0, 10);
+      const now = new Date();
+      const currYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      let tglOpname = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      // Bila sedang mengaudit bulan lampau, taruh tanggal di akhir bulan tsb agar tidak mencemari bulan berjalan
+      if (bulanPilihan < currYm) {
+        const [yr, mo] = bulanPilihan.split('-').map(Number);
+        const akhir = new Date(yr, mo, 0).getDate();
+        tglOpname = `${bulanPilihan}-${String(akhir).padStart(2, '0')}`;
+      }
       await addDoc(collection(db, 'finance_logs'), {
         type: tipe,
-        date: today,
+        date: tglOpname,
         category: 'Penyesuaian Saldo Bank (Prive/Rekonsiliasi)',
         amount: nominal,
         method: 'Transfer',
@@ -594,14 +646,20 @@ export default function PanelAuditMutasiOwner({
         rekeningBank: kodeBank,
         refTransfer: `Opname Saldo Riil ${kodeBank}`,
         note: selisih > 0
-          ? `Penyesuaian Saldo Awal / Koreksi Masuk ${kodeBank} agar balance ke ${formatRp(targetRiil)}`
-          : `Penyesuaian Saldo ${kodeBank} (Prive / Transaksi Pribadi Tercampur) agar balance ke ${formatRp(targetRiil)}`,
+          ? `Penyesuaian Koreksi Masuk ${kodeBank} agar balance ke ${formatRp(targetBuku)}`
+          : `Penyesuaian Saldo ${kodeBank} (Prive / Transaksi Pribadi Tercampur) agar balance ke ${formatRp(targetBuku)}`,
         statusAudit: 'cocok',
-        statusRekonsiliasi: 'cocok',
+        statusRekonsiliasi: 'verified',
         dicatatOleh: 'Owner (Opname Saldo Bank)',
         createdAt: serverTimestamp(),
       });
-      alert(`✅ Saldo ${kodeBank} sekarang 100% BALANCE dengan m-Banking (${formatRp(targetRiil)})!`);
+      await setDoc(doc(db, 'finance_settings', 'umum'), {
+        ...(isBsi ? { lastOpnameBSI: targetBuku, saldoTertahanBSI } : { lastOpnameBCA: targetBuku }),
+        lastOpnameDate: tglOpname,
+      }, { merge: true }).catch(() => {});
+      if (isBsi) setOpnameEditedBSI(false);
+      else setOpnameEditedBCA(false);
+      alert(`✅ Saldo ${kodeBank} sekarang 100% BALANCE dengan m-Banking!`);
     } catch (err) {
       console.error('Gagal balance saldo bank:', err);
       alert('Gagal menyimpan penyesuaian saldo: ' + err.message);
@@ -610,13 +668,13 @@ export default function PanelAuditMutasiOwner({
     }
   };
 
-  // AKSI 2: Toggle Status Checklist Audit ("Sudah Dicocokkan")
+  // AKSI 2: Toggle Status Checklist Audit ("Sudah Dicocokkan") — sinkron penuh dengan PanelRekonsiliasi
   const handleToggleAudit = async (logId, statusSekarang) => {
-    const targetStatus = statusSekarang ? 'belum' : 'cocok';
+    const nextCocok = !statusSekarang;
     try {
       await updateDoc(doc(db, 'finance_logs', logId), {
-        statusAudit: targetStatus,
-        statusRekonsiliasi: targetStatus,
+        statusAudit: nextCocok ? 'cocok' : 'belum',
+        statusRekonsiliasi: nextCocok ? 'verified' : 'pending',
         auditAt: serverTimestamp(),
       });
     } catch (err) {
@@ -636,10 +694,10 @@ export default function PanelAuditMutasiOwner({
     try {
       const batch = writeBatch(db);
       bankLogsBulanIni.forEach((l) => {
-        if (l.statusAudit !== 'cocok' && l.statusRekonsiliasi !== 'cocok') {
+        if (!isTerverifikasiOwner(l)) {
           batch.update(doc(db, 'finance_logs', l.id), {
             statusAudit: 'cocok',
-            statusRekonsiliasi: 'cocok',
+            statusRekonsiliasi: 'verified',
             auditAt: serverTimestamp(),
           });
         }
@@ -675,9 +733,10 @@ export default function PanelAuditMutasiOwner({
         amount: nominalRiil,
         method: 'Transfer',
         kanal: KANAL.BANK,
+        rekeningBank: REKENING_BANK.BSI,
         note: `Transfer Gaji Tentor Bulan ${bulanPilihan} via m-Banking (${rekapTentorBulanIni.totalSesi} sesi)`,
         statusAudit: 'cocok',
-        statusRekonsiliasi: 'cocok',
+        statusRekonsiliasi: 'verified',
         dicatatOleh: 'Owner (Audit Mandiri)',
         createdAt: serverTimestamp(),
       });
@@ -718,9 +777,10 @@ export default function PanelAuditMutasiOwner({
         amount: 1000000,
         method: 'Transfer',
         kanal: KANAL.BANK,
+        rekeningBank: REKENING_BANK.BSI,
         note: `Transfer Gaji Admin Bulan ${bulanPilihan} via m-Banking`,
         statusAudit: 'cocok',
-        statusRekonsiliasi: 'cocok',
+        statusRekonsiliasi: 'verified',
         dicatatOleh: 'Owner (Audit Mandiri)',
         createdAt: serverTimestamp(),
       });
@@ -943,7 +1003,7 @@ export default function PanelAuditMutasiOwner({
       targetLogs.forEach((l, idx) => {
         const isMasuk = l.type === 'Pemasukan' || (l.type === 'Transfer' && l.kanalKe === KANAL.BANK);
         const jenis = isMasuk ? 'Pemasukan (+)' : 'Pengeluaran (-)';
-        const status = (l.statusAudit === 'cocok' || l.statusRekonsiliasi === 'cocok') ? 'Sudah Cocok' : 'Belum Dicocokkan';
+        const status = isTerverifikasiOwner(l) ? 'Sudah Cocok' : 'Belum Dicocokkan';
         const ket = (l.note || '-').replace(/\|/g, '/');
         const siswa = l.namaSiswa ? ` (Siswa: ${l.namaSiswa})` : '';
         const rek = l.refTransfer ? l.refTransfer.replace(/\|/g, '/') : '-';
@@ -969,7 +1029,7 @@ export default function PanelAuditMutasiOwner({
       const bankLabel = l.rekeningBankDari && l.rekeningBankKe
         ? `${l.rekeningBankDari}->${l.rekeningBankKe}`
         : (isBankLog ? (rekeningBankDariLog(l) || 'BSI') : '-');
-      const status = (l.statusAudit === 'cocok' || l.statusRekonsiliasi === 'cocok') ? 'Cocok' : 'Belum';
+      const status = isTerverifikasiOwner(l) ? 'Cocok' : 'Belum';
       const bln = String(l.date || '').slice(0, 7);
       const cleanNote = `"${String(l.note || '').replace(/"/g, '""')}"`;
       const cleanSiswa = `"${String(l.namaSiswa || '').replace(/"/g, '""')}"`;
@@ -1289,25 +1349,27 @@ export default function PanelAuditMutasiOwner({
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 12 }}>
           {/* OPNAME BSI */}
           {(() => {
-            const target = parseInt(saldoRiilBSI, 10) || 0;
-            const sistem = saldoKumulatifSistem.bankBSI;
-            const selisih = target - sistem;
+            const targetTersedia = parseInt(saldoRiilBSI, 10) || 0;
+            const targetBuku = targetTersedia + saldoTertahanBSI;
+            const sistemBuku = saldoKumulatifSistem.bankBSI;
+            const selisih = targetBuku - sistemBuku;
             return (
               <div style={{ background: '#f8fafc', border: '1px solid #bbf7d0', borderRadius: 12, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span style={{ fontSize: 12.5, fontWeight: 800, color: '#166534' }}>🟢 Opname Saldo BSI (7373265521)</span>
                   <span style={{ fontSize: 11, fontWeight: 800, color: selisih === 0 ? '#16a34a' : '#d97706' }}>
-                    {selisih === 0 ? '✅ BALANCE' : `Selisih: ${formatRp(selisih)}`}
+                    {selisih === 0 ? '✅ 100% BALANCE' : `Selisih: ${formatRp(selisih)}`}
                   </span>
                 </div>
-                <div style={{ fontSize: 11.5, color: '#475569' }}>
-                  Saldo Sistem (Kumulatif): <b>{formatRp(sistem)}</b>
+                <div style={{ fontSize: 11.5, color: '#334155', lineHeight: 1.55 }}>
+                  Saldo Layar BYOND (Tersedia): <b style={{ color: '#15803d' }}>{formatRp(saldoTersediaBSISistem)}</b>
+                  <span style={{ color: '#64748b' }}> · Tertahan: {formatRp(saldoTertahanBSI)} · Total Buku: <b>{formatRp(sistemBuku)}</b></span>
                 </div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <InputRupiah
                     value={saldoRiilBSI}
-                    onChange={(e) => setSaldoRiilBSI(e.target.value)}
-                    placeholder="Saldo riil m-Banking BSI"
+                    onChange={(e) => { setOpnameEditedBSI(true); setSaldoRiilBSI(e.target.value); }}
+                    placeholder="Ketik saldo di layar BYOND BSI"
                     style={{ flex: 1, padding: '6px 10px', borderRadius: 8, border: '1px solid #86efac', fontSize: 12.5, fontWeight: 800 }}
                   />
                   <button
@@ -1339,17 +1401,17 @@ export default function PanelAuditMutasiOwner({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span style={{ fontSize: 12.5, fontWeight: 800, color: '#1e3a8a' }}>🔵 Opname Saldo BCA (8620553205)</span>
                   <span style={{ fontSize: 11, fontWeight: 800, color: selisih === 0 ? '#16a34a' : '#d97706' }}>
-                    {selisih === 0 ? '✅ BALANCE' : `Selisih: ${formatRp(selisih)}`}
+                    {selisih === 0 ? '✅ 100% BALANCE' : `Selisih: ${formatRp(selisih)}`}
                   </span>
                 </div>
-                <div style={{ fontSize: 11.5, color: '#475569' }}>
-                  Saldo Sistem (Kumulatif): <b>{formatRp(sistem)}</b>
+                <div style={{ fontSize: 11.5, color: '#334155', lineHeight: 1.55 }}>
+                  Saldo Sistem (Kumulatif): <b style={{ color: '#1d4ed8' }}>{formatRp(sistem)}</b>
                 </div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <InputRupiah
                     value={saldoRiilBCA}
-                    onChange={(e) => setSaldoRiilBCA(e.target.value)}
-                    placeholder="Saldo riil m-Banking BCA"
+                    onChange={(e) => { setOpnameEditedBCA(true); setSaldoRiilBCA(e.target.value); }}
+                    placeholder="Ketik saldo riil m-Banking BCA"
                     style={{ flex: 1, padding: '6px 10px', borderRadius: 8, border: '1px solid #93c5fd', fontSize: 12.5, fontWeight: 800 }}
                   />
                   <button
@@ -2028,7 +2090,7 @@ export default function PanelAuditMutasiOwner({
                   const isMasuk = l.type === 'Pemasukan' || (l.type === 'Transfer' && l.kanalKe === KANAL.BANK);
                   const isBank = l.kanal === KANAL.BANK || l.kanal === KANAL.KAS_OWNER || l.method === 'Transfer';
                   const nominal = parseInt(l.amount || 0, 10) || 0;
-                  const isCocok = l.statusAudit === 'cocok' || l.statusRekonsiliasi === 'cocok';
+                  const isCocok = isTerverifikasiOwner(l);
 
                   return (
                     <tr

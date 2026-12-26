@@ -30,18 +30,22 @@ import {
 } from 'lucide-react';
 import { tanggalLokalHariIni } from './keuanganOwnerUtils';
 import { rp, tanggalPanjang } from '../../../utils/kwitansi';
+import { isTerverifikasiOwner, isPenyesuaianSaldo } from '../../../utils/keuanganAudit';
+import { rekeningBankDariLog } from '../../../utils/kanalUang';
 
 const PanelRekonsiliasi = ({ logs, isMobile }) => {
   const [filterStatus, setFilterStatus] = useState('pending');
   const [busyId, setBusyId] = useState('');
 
-  // Kandidat rekonsiliasi: pemasukan via transfer bank + setoran kas.
+  // Kandidat rekonsiliasi: pemasukan via transfer bank + setoran kas (selaras penuh dengan statusAudit di Mutasi Bank).
   const items = useMemo(() => logs
     .filter(l =>
-      (l.type === 'Pemasukan' && l.methodAsli === 'Transfer') ||
-      l.type === 'Transfer'
+      !isPenyesuaianSaldo(l) && (
+        (l.type === 'Pemasukan' && l.methodAsli === 'Transfer') ||
+        l.type === 'Transfer'
+      )
     )
-    .map(l => ({ ...l, _status: l.statusRekonsiliasi === 'verified' ? 'verified' : 'pending' }))
+    .map(l => ({ ...l, _status: isTerverifikasiOwner(l) ? 'verified' : 'pending' }))
     .sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.createdAtMs - a.createdAtMs)),
   [logs]);
 
@@ -67,6 +71,7 @@ const PanelRekonsiliasi = ({ logs, isMobile }) => {
     try {
       await updateDoc(doc(db, 'finance_logs', item.id), {
         statusRekonsiliasi: status,
+        statusAudit: status === 'verified' ? 'cocok' : 'belum',
         tanggalVerifikasi: status === 'verified' ? tanggalLokalHariIni() : '',
       });
     } catch (e) {
@@ -141,7 +146,13 @@ const PanelRekonsiliasi = ({ logs, isMobile }) => {
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 12.5, fontWeight: 800, color: '#1e293b' }}>
-                  {item.type === 'Transfer' ? 'Setor Kas Admin → Kas Owner' : `Transfer Masuk — ${item.namaSiswa || item.category}`}
+                  {item.type === 'Transfer'
+                    ? (item.kanalKe === 'bankBimbel'
+                      ? `Setor Kas Admin → Bank ${rekeningBankDariLog(item) || 'BSI'}`
+                      : (item.rekeningBankDari && item.rekeningBankKe
+                        ? `Pindah Saldo ${item.rekeningBankDari} → ${item.rekeningBankKe}`
+                        : 'Setor Kas Admin → Kas Owner'))
+                    : `Transfer Masuk (${rekeningBankDariLog(item) || 'BSI'}) — ${item.namaSiswa || item.category}`}
                   <span style={styles.badgeStatus(item._status)}>
                     {item._status === 'verified' ? `✅ VERIFIED ${item.tanggalVerifikasi ? `(${item.tanggalVerifikasi})` : ''}` : '⏳ PENDING'}
                   </span>

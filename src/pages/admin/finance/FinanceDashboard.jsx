@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { db } from '../../../firebase';
-import { saldoKasAdmin, statusPlafon, PLAFON_DEFAULT } from '../../../utils/keuanganAudit';
+import { saldoKasAdmin, statusPlafon, PLAFON_DEFAULT, isPenyesuaianSaldo, isCatatanOwner, isTerverifikasiOwner } from '../../../utils/keuanganAudit';
+import { isOwnerSession } from '../../../utils/roleAkses';
 import { isAkunTrial } from '../../../utils/akunTrialUtils';
 import { bersihkanAkunTrialKadaluarsa } from '../../../utils/bersihkanAkunTrial';
 import { isKeringananAktif } from '../../../utils/statusAkunSiswa';
@@ -25,7 +26,8 @@ const FinanceDashboard = () => {
   // uangnya belum masuk (dan nanti kehitung sekali lagi waktu tiap
   // cicilannya beneran dibayar). Komitmen itu sekarang dipisah ke field
   // `cicilan` dan cuma tampil sebagai keterangan "belum diterima".
-  const [monthStats, setMonthStats] = useState({ pemasukan: 0, pengeluaran: 0, cicilan: 0, setorKas: 0, transferMasukKas: 0 });
+  const [monthStats, setMonthStats] = useState({ pemasukan: 0, pengeluaran: 0, cicilan: 0, setorKas: 0, transferMasukKas: 0, transferPending: 0, transferCocok: 0 });
+  const isOwner = isOwnerSession();
   // 🛡 18 Okt: plafon & saldo awal kas admin (doc finance_settings/umum)
   const [settKeuangan, setSettKeuangan] = useState(null);
   useEffect(() => {
@@ -83,12 +85,9 @@ const FinanceDashboard = () => {
       // kartu "Uang Tunai di Brankas" di bawah harus mengurangkannya.
       let setorKasAdmin = 0;
       let transferMasukKas = 0;
+      let transferPending = 0;
+      let transferCocok = 0;
 
-      // 🔥 BARU (RINCIAN TUNAI vs TRANSFER): pecah total bulan ini per
-      // metode pembayaran. "Lainnya" = penjaga buat data lama yang
-      // field method-nya kosong/aneh -- biar nominalnya gak "hilang"
-      // diam-diam dari rincian (total kartu di atas tetap mencakup
-      // semua, jadi rincian di bawah harus bisa dicocokkan ke total).
       const perMetode = {
         Tunai:    { masuk: 0, keluar: 0, nMasuk: 0, nKeluar: 0 },
         Transfer: { masuk: 0, keluar: 0, nMasuk: 0, nKeluar: 0 },
@@ -99,30 +98,27 @@ const FinanceDashboard = () => {
       snap.forEach(doc => {
         const data = doc.data();
         const amt = parseInt(data.amount || 0);
-        // 🔥 FIX (modul setor kas): log type 'Transfer' (Tutup Kasir) itu
-        // uang PINDAH kantong, bukan pemasukan/pengeluaran. Sebelumnya
-        // (sebelum fitur setor kas ada) type ini tidak pernah muncul; kalau
-        // dibiarkan masuk cabang else, tiap setoran bakal kehitung sebagai
-        // "Pengeluaran Bulan Ini" -- angka belanja admin menggelembung
-        // palsu dan tidak cocok dengan Portal Owner.
+        // Penyesuaian opname saldo bank milik Owner tidak mencemari statistik kasir Admin
+        if (isPenyesuaianSaldo(data)) return;
         if (data.type === 'Transfer') {
           if ((data.kanalDari || 'kasAdmin') === 'kasAdmin') setorKasAdmin += amt;
           if ((data.kanalKe || '') === 'kasAdmin') transferMasukKas += amt;
+          if (isTerverifikasiOwner(data)) transferCocok += 1;
+          else transferPending += 1;
           return;
         }
+        // Catatan bank internal milik Owner (biaya admin bank / prive) tidak dihitung ke aktivitas kasir admin
+        if (isCatatanOwner(data) && data.method === 'Transfer') return;
         const bucket = perMetode[data.method] ? data.method : 'Lainnya';
         if (data.type === 'Pemasukan') {
-          // 🔥 FIX BUG NYATA (pemasukan kembar): Pemasukan ber-method
-          // 'Cicilan' itu KOMITMEN perpanjangan yang uangnya belum diterima
-          // -- tiap cicilannya nanti dicatat LAGI sebagai Pemasukan
-          // Tunai/Transfer saat beneran dibayar. Kalau keduanya dijumlahkan
-          // ke satu angka "Pemasukan Bulan Ini", totalnya gak akan pernah
-          // cocok dengan uang riil maupun dengan rincian tunai/transfer di
-          // bawah (persis kebingungan yang dilaporkan). Sekarang dipisah.
           if (data.method === 'Cicilan') cicilanTercatat += amt;
           else pemasukanDiterima += amt;
           perMetode[bucket].masuk += amt;
           perMetode[bucket].nMasuk += 1;
+          if (data.method === 'Transfer') {
+            if (isTerverifikasiOwner(data)) transferCocok += 1;
+            else transferPending += 1;
+          }
         } else {
           pengeluaranBulanIni += amt;
           perMetode[bucket].keluar += amt;
@@ -130,7 +126,7 @@ const FinanceDashboard = () => {
         }
       });
 
-      setMonthStats({ pemasukan: pemasukanDiterima, pengeluaran: pengeluaranBulanIni, cicilan: cicilanTercatat, setorKas: setorKasAdmin, transferMasukKas });
+      setMonthStats({ pemasukan: pemasukanDiterima, pengeluaran: pengeluaranBulanIni, cicilan: cicilanTercatat, setorKas: setorKasAdmin, transferMasukKas, transferPending, transferCocok });
       setMethodStats(perMetode);
     });
 
@@ -357,16 +353,35 @@ const FinanceDashboard = () => {
         </div>
       )}
 
-      {/* 🔒 BANNER KEBIJAKAN PRIVASI KEUANGAN OWNER */}
-      <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', color: '#334155', padding: '12px 16px', borderRadius: 12, marginBottom: 18, fontSize: 12.5, lineHeight: 1.6 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, color: '#1e293b', marginBottom: 4 }}>
-          <ShieldCheck size={18} color="#2563eb" />
-          Otoritas & Kebijakan Keuangan Bimbel Gemilang
+      {/* 🔒 BANNER KONEKSI REAL-TIME ADMIN -> PORTAL OWNER */}
+      <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', color: '#334155', padding: '12px 16px', borderRadius: 14, marginBottom: 18, fontSize: 12.5, lineHeight: 1.6, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+        <div style={{ flex: '1 1 320px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, color: '#1e293b', marginBottom: 3, flexWrap: 'wrap' }}>
+            <ShieldCheck size={18} color="#2563eb" />
+            <span>Tersinkron Real-Time ke Portal Keuangan Owner</span>
+            <span style={{ fontSize: 10.5, fontWeight: 800, color: monthStats.transferPending > 0 ? '#b45309' : '#15803d', background: monthStats.transferPending > 0 ? '#fef3c7' : '#dcfce7', padding: '2px 9px', borderRadius: 999 }}>
+              {monthStats.transferPending > 0
+                ? `⏳ ${monthStats.transferPending} transfer menunggu cek Owner`
+                : `✅ ${monthStats.transferCocok} transfer cocok dengan m-Banking`}
+            </span>
+          </div>
+          <div style={{ fontSize: 12, color: '#475569' }}>
+            Setiap pembayaran SPP, pemasukan tunai, maupun setor kas brankas yang dicatat di sini otomatis masuk ke buku besar Owner secara langsung tanpa perlu input ulang.
+          </div>
         </div>
-        <div>
-          Dashboard Admin difokuskan khusus untuk kelancaran layanan siswa, absensi, dan administrasi kasir.
-          Seluruh laporan laba-rugi, pembukuan keuangan besar, saldo mutasi bank, dan pencetakan dokumen resmi dikelola secara terpusat oleh <b>Owner di Portal Owner</b>.
-        </div>
+        {isOwner && (
+          <button
+            type="button"
+            onClick={() => navigate('/owner/finance')}
+            style={{
+              background: 'linear-gradient(135deg, #1e3a8a, #2563eb)', color: '#fff', border: 'none',
+              borderRadius: 10, padding: '9px 15px', fontWeight: 800, fontSize: 12, cursor: 'pointer',
+              display: 'inline-flex', alignItems: 'center', gap: 6, boxShadow: '0 4px 12px rgba(37,99,235,0.25)',
+            }}
+          >
+            👑 Buka Dashboard Owner (BSI &amp; BCA) <ArrowRight size={14} />
+          </button>
+        )}
       </div>
 
       {/* === SMART OPERATIONAL CARDS (TANPA NOMINAL UANG) === */}

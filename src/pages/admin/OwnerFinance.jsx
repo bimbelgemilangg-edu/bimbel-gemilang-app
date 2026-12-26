@@ -1,33 +1,17 @@
 // src/pages/admin/OwnerFinance.jsx
-// 🔥 PUSAT KOMANDO KEUANGAN OWNER (rombak besar, permintaan owner:
-// "posisi sekarang bingung, mau lihat seluruh transaksi & keadaan uang
-// realtime, bisa download analisis laporan lengkap, akhir tahun bisa
-// cek neraca detail bisnis").
-//
-// Halaman ini sekarang punya 4 tab, semuanya REAL-TIME (onSnapshot --
-// begitu admin mencatat transaksi, angka owner ikut berubah tanpa
-// refresh):
-//   📡 Posisi Real-time  -> posisi uang sekali lirik + feed transaksi
-//                           live + cicilan yang jatuh tempo
-//   🧾 Semua Transaksi   -> SELURUH riwayat sejak awal usaha, filter
-//                           lengkap, download Excel/CSV
-//   📈 Analisis          -> laba rugi 2 basis (kas & akrual), grafik
-//                           tren 12 bulan, kategori, per siswa
-//   🏦 Neraca & Laporan  -> neraca per tanggal (bisa 31 Des buat tutup
-//                           buku), arus kas tahunan, download laporan
-//                           lengkap PDF/Excel
-//
-// Semua perhitungan hidup di ./owner/keuanganOwnerUtils.js (fungsi
-// murni, satu sumber kebenaran). Aturan main uang dipertahankan dari
-// perbaikan bug saldo kembar: pemasukan ber-metode 'Cicilan' adalah
-// KOMITMEN yang belum diterima -- bukan kas; data lama tanpa metode
-// dihitung ke total tapi ditampilkan terpisah; semua tanggal memakai
-// waktu lokal (WIB), bukan UTC.
+// ============================================================
+// PUSAT KOMANDO KEUANGAN OWNER — Tampilan Modern & Tenang ala My Wallet
+// Semua koleksi dipantau REAL-TIME (onSnapshot) sehingga transaksi apa pun
+// dari kasir/admin langsung tersinkron otomatis ke dashboard Owner.
+// ============================================================
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { db } from '../../firebase';
-import { collection, doc, onSnapshot } from "firebase/firestore";
-import { Crown, LogOut, Eye, EyeOff } from 'lucide-react';
+import { collection, doc, onSnapshot } from 'firebase/firestore';
+import {
+  Crown, LogOut, Eye, EyeOff, LayoutDashboard, CreditCard,
+  Users, Scale, SlidersHorizontal, ChevronDown, ChevronUp, ArrowLeft,
+} from 'lucide-react';
 import {
   normalisasiLog, normalisasiStudent, normalisasiTagihan, normalisasiTeacherLog,
 } from './owner/keuanganOwnerUtils';
@@ -37,7 +21,6 @@ import PanelPosisi from './owner/PanelPosisi';
 import PanelTransaksi from './owner/PanelTransaksi';
 import PanelAnalisis from './owner/PanelAnalisis';
 import PanelNeraca from './owner/PanelNeraca';
-// 🔥 BARU (modul rekonsiliasi + honor tentor & input uang owner):
 import PanelRekonsiliasi from './owner/PanelRekonsiliasi';
 import PanelInputHonor from './owner/PanelInputHonor';
 import PanelAudit from './owner/PanelAudit';
@@ -46,16 +29,16 @@ import PanelSimulasiKelas from './owner/PanelSimulasiKelas';
 import PanelAuditMutasiOwner from './owner/PanelAuditMutasiOwner';
 
 const TABS_UTAMA = [
-  { id: 'posisi', label: '📡 Posisi Kas & Piutang' },
-  { id: 'mutasi', label: '💳 Mutasi Bank & Balance' },
-  { id: 'honor', label: '👩‍🏫 Honor Tentor' },
-  { id: 'simulasi', label: '⚖️ Simulasi Kelas' },
+  { id: 'posisi', label: 'Dashboard Keuangan', ikon: LayoutDashboard },
+  { id: 'mutasi', label: 'Mutasi BSI & BCA', ikon: CreditCard },
+  { id: 'honor', label: 'Honor Tentor', ikon: Users },
+  { id: 'simulasi', label: 'Simulasi Kelas', ikon: Scale },
 ];
 
 const TABS_LANJUTAN = [
   { id: 'analisis', label: '📈 Analisis Laba Rugi' },
   { id: 'transaksi', label: '🧾 Semua Transaksi' },
-  { id: 'rekonsiliasi', label: '✅ Rekonsiliasi' },
+  { id: 'rekonsiliasi', label: '✅ Verifikasi Transfer' },
   { id: 'neraca', label: '🏦 Neraca & Laporan' },
   { id: 'manajemen', label: '🏛️ Ringkasan Eksekutif' },
   { id: 'audit', label: '🔍 Audit & Unduh' },
@@ -65,7 +48,7 @@ const OwnerFinance = () => {
   const navigate = useNavigate();
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [privacyMode, setPrivacyMode] = useState(false);
-  // Dukung deep-link ?tab=...; default jatuh ke 'posisi' (tenang & hanya baca)
+
   const [tab, setTab] = useState(() => {
     const diminta = new URLSearchParams(window.location.search).get('tab');
     const sah = [...TABS_UTAMA, ...TABS_LANJUTAN].map((t) => t.id);
@@ -77,12 +60,12 @@ const OwnerFinance = () => {
   });
   const [terakhirUpdate, setTerakhirUpdate] = useState(null);
 
-  // Data mentah dari listener, lalu dinormalisasi sekali via useMemo.
   const [logsRaw, setLogsRaw] = useState([]);
   const [studentsRaw, setStudentsRaw] = useState([]);
   const [tagihanRaw, setTagihanRaw] = useState([]);
   const [teacherRaw, setTeacherRaw] = useState([]);
   const [settings, setSettings] = useState({});
+  const [financeSettings, setFinanceSettings] = useState({});
   const [siap, setSiap] = useState({ logs: false, students: false, tagihan: false, teacher: false, settings: false });
 
   useEffect(() => {
@@ -91,21 +74,16 @@ const OwnerFinance = () => {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // 🔥 REAL-TIME: sebelumnya halaman ini cuma getDocs sekali saat dibuka
-  // -- kalau admin mencatat transaksi di tab lain, owner harus refresh
-  // manual (dan sering lupa, ujungnya "angkanya beda, bingung").
-  // Sekarang semua koleksi dipantau live. Query tanpa filter where,
-  // jadi tidak butuh composite index dan biayanya sama seperti dulu.
   useEffect(() => {
-    const tandaiSiap = (kunci) => setSiap(prev => ({ ...prev, [kunci]: true }));
+    const tandaiSiap = (kunci) => setSiap((prev) => ({ ...prev, [kunci]: true }));
 
-    const unsubLogs = onSnapshot(collection(db, "finance_logs"), (snap) => {
+    const unsubLogs = onSnapshot(collection(db, 'finance_logs'), (snap) => {
       setLogsRaw(snap.docs);
       setTerakhirUpdate(Date.now());
       tandaiSiap('logs');
     }, () => tandaiSiap('logs'));
 
-    const unsubStudents = onSnapshot(collection(db, "students"), (snap) => {
+    const unsubStudents = onSnapshot(collection(db, 'students'), (snap) => {
       const semua = snap.docs.map(normalisasiStudent);
       bersihkanAkunTrialKadaluarsa(db, semua).catch(() => {});
       setStudentsRaw(snap.docs);
@@ -113,25 +91,29 @@ const OwnerFinance = () => {
       tandaiSiap('students');
     }, () => tandaiSiap('students'));
 
-    const unsubTagihan = onSnapshot(collection(db, "finance_tagihan"), (snap) => {
+    const unsubTagihan = onSnapshot(collection(db, 'finance_tagihan'), (snap) => {
       setTagihanRaw(snap.docs);
       setTerakhirUpdate(Date.now());
       tandaiSiap('tagihan');
     }, () => tandaiSiap('tagihan'));
 
-    const unsubTeacher = onSnapshot(collection(db, "teacher_logs"), (snap) => {
+    const unsubTeacher = onSnapshot(collection(db, 'teacher_logs'), (snap) => {
       setTeacherRaw(snap.docs);
       setTerakhirUpdate(Date.now());
       tandaiSiap('teacher');
     }, () => tandaiSiap('teacher'));
 
-    const unsubSettings = onSnapshot(doc(db, "settings", "global_config"), (snap) => {
+    const unsubSettings = onSnapshot(doc(db, 'settings', 'global_config'), (snap) => {
       setSettings(snap.exists() ? snap.data() : {});
       tandaiSiap('settings');
     }, () => tandaiSiap('settings'));
 
+    const unsubFinSett = onSnapshot(doc(db, 'finance_settings', 'umum'), (snap) => {
+      setFinanceSettings(snap.exists() ? snap.data() : {});
+    }, () => {});
+
     return () => {
-      unsubLogs(); unsubStudents(); unsubTagihan(); unsubTeacher(); unsubSettings();
+      unsubLogs(); unsubStudents(); unsubTagihan(); unsubTeacher(); unsubSettings(); unsubFinSett();
     };
   }, []);
 
@@ -144,96 +126,109 @@ const OwnerFinance = () => {
   const teacherLogs = useMemo(() => teacherRaw.map(normalisasiTeacherLog), [teacherRaw]);
 
   const handleLogout = useCallback(() => {
-    if (window.confirm("Keluar dari Portal Owner?")) {
-      localStorage.removeItem("isOwnerLoggedIn");
-      localStorage.removeItem("role");
-      navigate("/");
+    if (window.confirm('Keluar dari Portal Owner?')) {
+      localStorage.removeItem('isOwnerLoggedIn');
+      localStorage.removeItem('role');
+      navigate('/');
     }
   }, [navigate]);
 
-  const rp = useCallback((num) => privacyMode
-    ? "Rp ••••••••"
-    : "Rp " + Math.round(num || 0).toLocaleString('id-ID'),
-  [privacyMode]);
+  const rp = useCallback((num) => (
+    privacyMode ? 'Rp ••••••••' : 'Rp ' + Math.round(num || 0).toLocaleString('id-ID')
+  ), [privacyMode]);
 
   const semuaSiap = siap.logs && siap.students && siap.tagihan && siap.teacher && siap.settings;
 
   if (!semuaSiap) {
     return (
       <div style={styles.wrapper}>
-        <div style={{ textAlign: 'center', padding: 80, color: '#94a3b8' }}>
-          <div style={styles.spinner}></div>
-          <p>Menyambungkan ke data keuangan real-time...</p>
+        <div style={{ textAlign: 'center', padding: 80, color: '#64748b' }}>
+          <div style={styles.spinner} />
+          <p style={{ fontWeight: 600, fontSize: 13 }}>Menyambungkan ke buku kas &amp; mutasi bank real-time...</p>
         </div>
+        <style>{`@keyframes spin{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}`}</style>
       </div>
     );
   }
 
-  const panelProps = { logs, students, tagihanList, teacherLogs, settings, rp, isMobile };
+  const panelProps = {
+    logs, students, tagihanList, teacherLogs, settings, financeSettings,
+    rp, isMobile, privacyMode, onPindahTab: setTab,
+  };
+
+  const tabLanjutanAktif = TABS_LANJUTAN.some((x) => x.id === tab);
 
   return (
     <div style={styles.wrapper}>
       <div style={styles.mainContent(isMobile)}>
-
-        {/* HEADER PORTAL OWNER */}
-        <div style={styles.ownerTopBar}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={styles.ownerBadge}><Crown size={16} color="#78350f" /></div>
+        {/* TOP HEADER ALA MODERN FINANCIAL DASHBOARD */}
+        <div style={styles.topHeader(isMobile)}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div style={styles.brandIcon}>
+              <Crown size={20} color="#fde047" />
+            </div>
             <div>
-              <div style={{ fontWeight: 800, fontSize: 14, color: '#78350f' }}>Portal Owner</div>
-              <div style={{ fontSize: 10, color: '#92400e' }}>Bimbel Gemilang</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <h1 style={styles.pageTitle(isMobile)}>Keuangan Bimbel Gemilang</h1>
+                <span style={styles.liveChip}>
+                  <span style={styles.liveDot} /> LIVE · Tersambung Admin
+                </span>
+              </div>
+              <p style={styles.subtitle}>
+                Pantau saldo BSI, BCA, kasir admin, arus kas bulanan, dan rekonsiliasi secara real-time.
+              </p>
             </div>
           </div>
-          <button onClick={handleLogout} style={styles.btnLogoutOwner}>
-            <LogOut size={14} /> Keluar
-          </button>
-        </div>
 
-        <div style={styles.ownerTabs}>
-          <div style={styles.ownerTab} onClick={() => navigate('/owner/settings')}>⚙️ Pengaturan</div>
-          <div style={styles.ownerTabActive}>📊 Keuangan</div>
-        </div>
-
-        <div style={styles.headerRow}>
-          <div>
-            <h2 style={styles.pageTitle}>📊 Pusat Komando Keuangan</h2>
-            <p style={styles.subtitle}>
-              Seluruh transaksi & posisi uang dipantau REAL-TIME — perubahan apa pun yang dicatat admin langsung muncul di sini tanpa refresh.
-            </p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" onClick={() => navigate('/admin/dashboard')} style={styles.btnGhost}>
+              <ArrowLeft size={14} /> Dashboard Admin
+            </button>
+            <button type="button" onClick={() => navigate('/owner/settings')} style={styles.btnGhost}>
+              ⚙️ Pengaturan
+            </button>
+            <button type="button" onClick={() => setPrivacyMode((p) => !p)} style={styles.privacyBtn(privacyMode)}>
+              {privacyMode ? <><Eye size={14} /> Tampilkan</> : <><EyeOff size={14} /> Sembunyikan</>}
+            </button>
+            <button type="button" onClick={handleLogout} style={styles.btnLogout}>
+              <LogOut size={14} /> Keluar
+            </button>
           </div>
-          <button onClick={() => setPrivacyMode(!privacyMode)} style={styles.privacyBtn(privacyMode)}>
-            {privacyMode ? <><Eye size={14} /> Tampilkan</> : <><EyeOff size={14} /> Sembunyikan</>}
-          </button>
         </div>
 
-        {/* SUB-TAB UTAMA (4 TAB TENANG) + MENU LANJUTAN */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 18 }}>
-          <div style={{ ...styles.subTabBar, marginBottom: 0 }}>
-            {TABS_UTAMA.map(t => (
-              <button key={t.id} onClick={() => setTab(t.id)} style={styles.subTab(tab === t.id)}>
-                {t.label}
-              </button>
-            ))}
+        {/* NAVIGASI TAB BERSIH & RINGKAS */}
+        <div style={styles.navCard}>
+          <div style={styles.subTabBar}>
+            {TABS_UTAMA.map((t) => {
+              const Icon = t.ikon;
+              const aktif = tab === t.id;
+              return (
+                <button key={t.id} type="button" onClick={() => setTab(t.id)} style={styles.subTab(aktif)}>
+                  <Icon size={15} /> {t.label}
+                </button>
+              );
+            })}
             <button
               type="button"
               onClick={() => setBukaMenuLanjutan((v) => !v)}
               style={{
-                ...styles.subTab(bukaMenuLanjutan || TABS_LANJUTAN.some((x) => x.id === tab)),
-                borderStyle: 'dashed',
-                background: bukaMenuLanjutan ? '#f1f5f9' : '#ffffff',
-                color: '#475569',
+                ...styles.subTab(tabLanjutanAktif),
+                marginLeft: isMobile ? 0 : 'auto',
+                background: tabLanjutanAktif ? '#eff6ff' : '#f8fafc',
+                color: tabLanjutanAktif ? '#1d4ed8' : '#475569',
+                border: tabLanjutanAktif ? '1.5px solid #3b82f6' : '1px dashed #cbd5e1',
               }}
             >
-              {bukaMenuLanjutan ? '▲ Tutup Menu Lanjutan' : '📂 Menu Lanjutan (6)'}
+              <SlidersHorizontal size={14} />
+              Menu Lanjutan
+              {bukaMenuLanjutan ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
           </div>
+
           {bukaMenuLanjutan && (
-            <div style={{
-              display: 'flex', gap: 6, flexWrap: 'wrap',
-              padding: '10px 12px', borderRadius: 12, background: '#f1f5f9', border: '1px solid #e2e8f0',
-            }}>
-              {TABS_LANJUTAN.map(t => (
-                <button key={t.id} onClick={() => setTab(t.id)} style={styles.subTab(tab === t.id)}>
+            <div style={styles.subTabLanjutan}>
+              {TABS_LANJUTAN.map((t) => (
+                <button key={t.id} type="button" onClick={() => setTab(t.id)} style={styles.subTabKecil(tab === t.id)}>
                   {t.label}
                 </button>
               ))}
@@ -242,26 +237,26 @@ const OwnerFinance = () => {
         </div>
 
         {/* PANEL AKTIF */}
+        {tab === 'posisi' && (
+          <PanelPosisi {...panelProps} terakhirUpdate={terakhirUpdate} />
+        )}
         {tab === 'mutasi' && (
           <PanelAuditMutasiOwner {...panelProps} />
         )}
-        {tab === 'manajemen' && (
-          <PanelManajemenEksekutif {...panelProps} onBukaTabSimulasi={() => setTab('simulasi')} />
+        {tab === 'honor' && (
+          <PanelInputHonor {...panelProps} />
         )}
         {tab === 'simulasi' && (
           <PanelSimulasiKelas {...panelProps} />
         )}
-        {tab === 'posisi' && (
-          <PanelPosisi {...panelProps} terakhirUpdate={terakhirUpdate} />
+        {tab === 'manajemen' && (
+          <PanelManajemenEksekutif {...panelProps} onBukaTabSimulasi={() => setTab('simulasi')} />
         )}
         {tab === 'transaksi' && (
           <PanelTransaksi logs={logs} rp={rp} isMobile={isMobile} />
         )}
         {tab === 'rekonsiliasi' && (
           <PanelRekonsiliasi logs={logs} rp={rp} isMobile={isMobile} />
-        )}
-        {tab === 'honor' && (
-          <PanelInputHonor {...panelProps} />
         )}
         {tab === 'audit' && (
           <PanelAudit logs={logs} rp={rp} isMobile={isMobile} />
@@ -272,7 +267,6 @@ const OwnerFinance = () => {
         {tab === 'neraca' && (
           <PanelNeraca {...panelProps} />
         )}
-
       </div>
 
       <style>{`
@@ -284,28 +278,75 @@ const OwnerFinance = () => {
 };
 
 const styles = {
-  wrapper: { background: '#f8fafc', minHeight: '100vh' },
-  mainContent: (m) => ({ padding: m ? '15px' : '30px', width: '100%', maxWidth: 1300, margin: '0 auto', boxSizing: 'border-box' }),
-  spinner: { width: 36, height: 36, border: '4px solid #e2e8f0', borderTop: '4px solid #3b82f6', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 15px' },
+  wrapper: { background: '#f4f7fe', minHeight: '100vh' },
+  mainContent: (m) => ({ padding: m ? '14px 12px 40px' : '22px 28px 48px', width: '100%', maxWidth: 1320, margin: '0 auto', boxSizing: 'border-box' }),
+  spinner: { width: 38, height: 38, border: '4px solid #e2e8f0', borderTop: '4px solid #2563eb', borderRadius: '50%', animation: 'spin 0.9s linear infinite', margin: '0 auto 14px' },
 
-  ownerTopBar: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'linear-gradient(135deg,#fef3c7,#fde68a)', border: '1px solid #fbbf24', padding: '10px 16px', borderRadius: 12, marginBottom: 16 },
-  ownerBadge: { width: 32, height: 32, borderRadius: 10, background: 'rgba(255,255,255,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center' },
-  btnLogoutOwner: { display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', background: 'white', color: '#92400e', border: '1px solid #fbbf24', borderRadius: 8, cursor: 'pointer', fontWeight: 700, fontSize: 12 },
-  ownerTabs: { display: 'flex', gap: 8, marginBottom: 16 },
-  ownerTabActive: { padding: '8px 16px', borderRadius: 8, background: '#1e293b', color: 'white', fontWeight: 700, fontSize: 12, cursor: 'default' },
-  ownerTab: { padding: '8px 16px', borderRadius: 8, background: 'white', color: '#64748b', fontWeight: 700, fontSize: 12, cursor: 'pointer', border: '1px solid #e2e8f0' },
+  topHeader: (m) => ({
+    display: 'flex', justifyContent: 'space-between', alignItems: m ? 'flex-start' : 'center',
+    flexDirection: m ? 'column' : 'row', gap: 14,
+    background: '#ffffff', borderRadius: 20, padding: m ? '16px' : '18px 22px',
+    border: '1px solid #e2e8f0', boxShadow: '0 4px 20px rgba(15, 23, 42, 0.04)',
+    marginBottom: 16,
+  }),
+  brandIcon: {
+    width: 44, height: 44, borderRadius: 14, flexShrink: 0,
+    background: 'linear-gradient(135deg, #0f2557 0%, #2563eb 100%)',
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    boxShadow: '0 4px 12px rgba(37, 99, 235, 0.25)',
+  },
+  pageTitle: (m) => ({ margin: 0, color: '#0f172a', fontSize: m ? 17.5 : 20, fontWeight: 900, letterSpacing: '-0.2px' }),
+  subtitle: { color: '#64748b', fontSize: 12, margin: '3px 0 0', lineHeight: 1.5 },
+  liveChip: {
+    display: 'inline-flex', alignItems: 'center', gap: 6,
+    fontSize: 10.5, fontWeight: 800, color: '#15803d', background: '#dcfce7',
+    padding: '3px 10px', borderRadius: 999,
+  },
+  liveDot: {
+    width: 7, height: 7, borderRadius: '50%', background: '#16a34a',
+    display: 'inline-block', animation: 'pulse-dot 1.8s infinite',
+  },
 
-  headerRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14, flexWrap: 'wrap', gap: 10 },
-  pageTitle: { margin: 0, color: '#1e293b', fontSize: 20 },
-  subtitle: { color: '#94a3b8', fontSize: 12, margin: '4px 0 0', maxWidth: 560, lineHeight: 1.6 },
-  privacyBtn: (on) => ({ padding: '8px 14px', borderRadius: 20, border: '2px solid #1e293b', background: on ? '#1e293b' : 'white', color: on ? 'white' : '#1e293b', cursor: 'pointer', fontWeight: 'bold', fontSize: 11, display: 'flex', alignItems: 'center', gap: 6 }),
+  btnGhost: {
+    display: 'inline-flex', alignItems: 'center', gap: 5, padding: '8px 12px',
+    borderRadius: 10, border: '1px solid #e2e8f0', background: '#f8fafc',
+    color: '#334155', fontSize: 12, fontWeight: 700, cursor: 'pointer',
+  },
+  privacyBtn: (on) => ({
+    display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 13px',
+    borderRadius: 10, border: on ? '1.5px solid #0f172a' : '1px solid #cbd5e1',
+    background: on ? '#0f172a' : '#ffffff', color: on ? '#ffffff' : '#0f172a',
+    cursor: 'pointer', fontWeight: 700, fontSize: 12,
+  }),
+  btnLogout: {
+    display: 'inline-flex', alignItems: 'center', gap: 5, padding: '8px 12px',
+    background: '#fff1f2', color: '#be123c', border: '1px solid #fecdd3',
+    borderRadius: 10, cursor: 'pointer', fontWeight: 700, fontSize: 12,
+  },
 
-  subTabBar: { display: 'flex', gap: 6, marginBottom: 18, flexWrap: 'wrap' },
+  navCard: {
+    background: '#ffffff', borderRadius: 16, padding: '10px 12px',
+    border: '1px solid #e2e8f0', boxShadow: '0 2px 10px rgba(15, 23, 42, 0.03)',
+    marginBottom: 18,
+  },
+  subTabBar: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
   subTab: (aktif) => ({
-    padding: '9px 14px', borderRadius: 10, cursor: 'pointer', fontWeight: 800, fontSize: 11.5, whiteSpace: 'nowrap',
-    border: aktif ? '1.5px solid #0ea5e9' : '1px solid #e2e8f0',
-    background: aktif ? '#e0f2fe' : 'white',
-    color: aktif ? '#0369a1' : '#64748b',
+    display: 'inline-flex', alignItems: 'center', gap: 7,
+    padding: '9px 15px', borderRadius: 12, cursor: 'pointer', fontWeight: 800, fontSize: 12.5, whiteSpace: 'nowrap',
+    border: aktif ? 'none' : '1px solid transparent',
+    background: aktif ? 'linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%)' : 'transparent',
+    color: aktif ? '#ffffff' : '#475569',
+    boxShadow: aktif ? '0 4px 12px rgba(37, 99, 235, 0.25)' : 'none',
+  }),
+  subTabLanjutan: {
+    display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10, paddingTop: 10,
+    borderTop: '1px dashed #e2e8f0',
+  },
+  subTabKecil: (aktif) => ({
+    padding: '7px 12px', borderRadius: 10, cursor: 'pointer', fontWeight: 700, fontSize: 11.5,
+    border: aktif ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
+    background: aktif ? '#eff6ff' : '#f8fafc',
+    color: aktif ? '#1d4ed8' : '#475569',
   }),
 };
 

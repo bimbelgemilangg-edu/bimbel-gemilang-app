@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { db } from '../../../firebase';
-import { collection, addDoc, serverTimestamp } from "firebase/firestore";
+import { collection, addDoc, getDocs, query, where, serverTimestamp } from "firebase/firestore";
 import { bolehCatatAdmin } from '../../../utils/keuanganAudit';
 import { Save, ArrowUpCircle, ArrowDownCircle, Repeat, BookOpen, ExternalLink } from 'lucide-react';
 import { uploadElearningFile } from '../../../services/uploadService';
@@ -105,6 +105,37 @@ const TransactionForm = () => {
 
     setLoading(true);
     try {
+      // 🛡️ ANTI-DUPLIKAT (±3 hari, tipe & nominal sama — mencegah Setor Kas / transaksi tercatat 2x antara Admin & Owner!)
+      const nominalAngka = parseInt(form.amount, 10);
+      try {
+        const snapCek = await getDocs(
+          query(collection(db, 'finance_logs'), where('amount', '==', nominalAngka))
+        );
+        const targetMs = new Date(`${form.date}T00:00:00`).getTime();
+        const mirip = snapCek.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .find((l) => {
+            if (l.type !== form.type) return false;
+            const tMs = l.date ? new Date(`${l.date}T00:00:00`).getTime() : NaN;
+            return Number.isFinite(tMs) && Math.abs(tMs - targetMs) <= 3 * 86400000;
+          });
+        if (mirip) {
+          const lanjut = window.confirm(
+            `⚠️ POTENSI TRANSAKSI GANDA TERDETEKSI!\n\n` +
+            `Sudah ada catatan ${mirip.type} dengan nominal sama (Rp ${nominalAngka.toLocaleString('id-ID')}) di sekitar tanggal ini:\n` +
+            `• Tanggal : ${mirip.date}\n` +
+            `• Kategori: ${mirip.category || '-'}\n` +
+            `• Catatan : ${mirip.note || '-'}\n` +
+            `• Dicatat : ${mirip.dicatatOleh || 'admin'}\n\n` +
+            `Apakah Anda yakin ini transaksi BERBEDA dan tetap ingin menyimpannya?`
+          );
+          if (!lanjut) {
+            setLoading(false);
+            return;
+          }
+        }
+      } catch { /* jika query gagal, lanjut simpan normal */ }
+
       // Upload foto bukti dulu (kalau ada) -- kalau gagal, transaksi tidak
       // disimpan dulu (lebih baik gagal jelas daripada tersimpan tanpa bukti).
       let buktiUrl = '';
@@ -124,15 +155,20 @@ const TransactionForm = () => {
         noKwitansi = await ambilNomorKwitansiBerikutnya(new Date(`${form.date}T00:00:00`));
       }
 
+      const defaultNoteTransfer = (form.tujuanKanal || KANAL.BANK) === KANAL.BANK
+        ? `Setor tunai brankas admin ke Bank ${form.rekeningBank || 'BSI'}`
+        : 'Serah tunai brankas admin ke Owner';
+      const catatanBersih = form.note.trim() || (isTransfer ? defaultNoteTransfer : form.category);
+
       const logPayload = {
         type: form.type,
         date: form.date,
         category: form.category,
-        amount: parseInt(form.amount),
+        amount: nominalAngka,
         method: isTransfer ? 'Tunai' : form.method,
         // Kanal eksplisit: Tunai & Setor Kas berasal dari Kas Admin, Transfer masuk Bank Bimbel
         kanal: isTransfer ? KANAL.KAS_ADMIN : (form.method === 'Transfer' ? KANAL.BANK : KANAL.KAS_ADMIN),
-        note: form.note + (refTransfer.trim() ? ` [Rek: ${refTransfer.trim()}]` : ''),
+        note: catatanBersih + (refTransfer.trim() ? ` [Rek: ${refTransfer.trim()}]` : ''),
         dicatatOleh: 'admin',
         buktiUrl,
         createdAt: serverTimestamp()

@@ -31,8 +31,21 @@ export const KATEGORI_OWNER_BARU = [
   'Investasi Pembangunan (material, pasir, dll)',
 ];
 
-export const isPrive = (t = {}) => t.category === KATEGORI_PRIVE || t.category === KATEGORI_GAJI;
+export const isPrive = (t = {}) => {
+  const kat = String(t.category || '').toLowerCase();
+  return t.category === KATEGORI_PRIVE || t.category === KATEGORI_GAJI || kat.includes('prive') || kat.includes('gaji owner');
+};
 export const isTalanganOwner = (t = {}) => (t.kanal === KANAL.KAS_OWNER);
+export const isPenyesuaianSaldo = (t = {}) => {
+  const kat = String(t.category || '').toLowerCase();
+  return kat.includes('penyesuaian saldo') || kat.includes('opname saldo') || kat.includes('rekonsiliasi');
+};
+export const isCatatanOwner = (t = {}) => String(t.dicatatOleh || '').trim().toLowerCase().startsWith('owner');
+export const isTerverifikasiOwner = (t = {}) => {
+  const s1 = String(t.statusRekonsiliasi || '').toLowerCase();
+  const s2 = String(t.statusAudit || '').toLowerCase();
+  return s1 === 'verified' || s1 === 'cocok' || s1 === 'tidak-perlu' || s2 === 'cocok' || s2 === 'verified';
+};
 
 /** Baris audit ternormalisasi dari satu log finance_logs. */
 export function barisAudit(t = {}) {
@@ -65,6 +78,7 @@ export function ringkasanAudit(logs = []) {
     },
   };
   for (const t of logs) {
+    if ((t.methodAsli || t.method) === 'Cicilan') continue;
     const b = barisAudit(t);
     if (b.tipe === 'Transfer' && b.kantongDari && b.kantongKe) {
       r.transfer += b.nominal;
@@ -78,8 +92,10 @@ export function ringkasanAudit(logs = []) {
     } else if (b.tipe === 'Pengeluaran') {
       r.keluar += b.nominal;
       if (r.perKantong[b.kantong]) { r.perKantong[b.kantong].keluar += b.nominal; r.perKantong[b.kantong].saldo -= b.nominal; }
-      if (t.category === KATEGORI_PRIVE) r.prive += b.nominal;
-      if (t.category === KATEGORI_GAJI) r.gaji += b.nominal;
+      if (isPrive(t)) {
+        if (String(t.category || '').toLowerCase().includes('gaji')) r.gaji += b.nominal;
+        else r.prive += b.nominal;
+      }
       if (isTalanganOwner(t)) r.talangan += b.nominal;
     }
   }
@@ -90,6 +106,8 @@ export function ringkasanAudit(logs = []) {
 export function trenBulanan(logs = []) {
   const m = new Map();
   for (const t of logs) {
+    if ((t.methodAsli || t.method) === 'Cicilan') continue;
+    if (isPenyesuaianSaldo(t)) continue;
     const key = String(t.date || '').slice(0, 7);
     if (!key || key.length !== 7) continue;
     if (!m.has(key)) m.set(key, { bulan: key, masuk: 0, keluar: 0 });
