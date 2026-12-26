@@ -109,8 +109,7 @@ const SidebarSiswa = ({ activeMenu, setActiveMenu, isOpen, setIsOpen }) => {
     {
       label: 'PERFORMA',
       items: [
-        { id: 'smart-rapor', label: 'Smart Raport', icon: <TrendingUp size={18} />, path: '/siswa/smart-rapor', color: '#8b5cf6' },
-        { id: 'rapor', label: 'Nilai & Progres', icon: <BarChart2 size={18} />, path: '/siswa/rapor', color: '#ef4444' },
+        { id: 'smart-rapor', label: 'Rapor & Nilai', icon: <TrendingUp size={18} />, path: '/siswa/smart-rapor', color: '#4f46e5', badge: 'PDF' },
         { id: 'leaderboard', label: 'Papan Peringkat', icon: <Trophy size={18} />, path: '/siswa/leaderboard', color: '#f59e0b' },
       ],
     },
@@ -242,6 +241,7 @@ const SidebarSiswa = ({ activeMenu, setActiveMenu, isOpen, setIsOpen }) => {
               {group.items.map((item) => {
                 const isActive = activeMenu === item.id ||
                   location.pathname === item.path ||
+                  (item.id === 'smart-rapor' && (location.pathname === '/siswa/smart-rapor' || location.pathname === '/siswa/rapor')) ||
                   (item.id === 'elearning' && (location.pathname === '/siswa/elearning' || location.pathname.startsWith('/siswa/materi'))) ||
                   ((item.id === 'pendampingan' || item.id === 'roadmap') && (location.pathname === '/siswa/pendampingan' || location.pathname === '/siswa/roadmap' || location.pathname === '/siswa/jalur-ai'));
                 return (
