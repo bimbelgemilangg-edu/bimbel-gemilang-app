@@ -20,6 +20,7 @@ import { isOwnerSession } from '../../utils/roleAkses';
 import { hitungProyeksiStokMenipis } from '../../utils/mesinTryOutOtomatis';
 import { isAkunTrial } from '../../utils/akunTrialUtils';
 import { bersihkanAkunTrialKadaluarsa } from '../../utils/bersihkanAkunTrial';
+import { petakanCicilanSiswa, buatLinkWaPenagihan } from '../../utils/penagihanCicilan';
 
 const tanggalLokalHariIni = () => {
   const n = new Date();
@@ -172,9 +173,13 @@ const Dashboard = () => {
     try {
       const today = tanggalLokalHariIni();
 
-      // 1. Fetch Students
-      const snapSiswa = await getDocs(collection(db, "students"));
+      // 1. Fetch Students & Jadwal Cicilan (finance_tagihan) secara paralel
+      const [snapSiswa, snapTagihan] = await Promise.all([
+        getDocs(collection(db, "students")),
+        getDocs(collection(db, "finance_tagihan")).catch(() => ({ docs: [] })),
+      ]);
       const siswaRaw = snapSiswa.docs.map(d => ({ id: d.id, ...d.data() }));
+      const tagihanDocs = (snapTagihan.docs || []).map(d => ({ id: d.id, ...d.data() }));
       // 🧹 Bersihkan permanen akun Trial Class yang sudah habis masa berlakunya
       bersihkanAkunTrialKadaluarsa(db, siswaRaw).catch(() => {});
       // Dashboard operasional hanya menghitung siswa reguler/resmi (bukan Trial Class)
@@ -211,23 +216,19 @@ const Dashboard = () => {
 
       await muatRingkasanHariIni();
 
-      // Susun Siswa & Tunggakan
+      // Susun Siswa & Ranking + Pemetaan Jadwal Tenggat Cicilan
       let totalAktif = 0;
-      const tagihanList = [], siswaBaruList = [];
+      const siswaBaruList = [];
       const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-
-      // Leaderboard ranking list
       const rankingList = [];
       
       siswaList.forEach(s => {
         const total = parseInt(s.totalTagihan || 0);
         const bayar = parseInt(s.totalBayar || 0);
-        const sisa = total - bayar;
         const prog = progressMap[s.studentId] || {};
         const xp = prog.xp || s.xp || 0;
         const skorTO = toScoreMap[s.studentId] || s.skorTryout || 85;
         
-        // Simpan ke daftar ranking
         rankingList.push({
           id: s.id,
           nama: s.nama,
@@ -241,26 +242,8 @@ const Dashboard = () => {
           isBlocked: s.isBlocked
         });
 
-        if (sisa > 0) {
-          tagihanList.push({ 
-            id: s.id, 
-            nama: s.nama, 
-            studentId: s.studentId, 
-            jenjang: s.jenjang || 'Reguler',
-            kelas: s.kelasSekolah || s.kelas || 'Umum',
-            hp: s.ortu?.hp || s.noHp || "", 
-            fotoUrl: s.fotoUrl || s.photoURL || s.foto || null,
-            sisa,
-            totalTagihan: total,
-            totalBayar: bayar,
-            isBlocked: s.isBlocked,
-            tenor: s.tenor || 1
-          });
-        }
-
         if (!s.isBlocked) totalAktif++;
         
-        // Siswa baru 7 hari
         const createdAt = s.createdAt?.toDate?.() || new Date(s.tanggalMasuk || today);
         if (createdAt >= sevenDaysAgo && bayar === 0) {
           siswaBaruList.push({ 
@@ -273,12 +256,12 @@ const Dashboard = () => {
         }
       });
 
-      // Urutkan ranking berprestasi (XP dan Skor TO tertinggi)
       rankingList.sort((a, b) => (b.xp + b.skorTO * 10) - (a.xp + a.skorTO * 10));
       setTopStudents(rankingList.slice(0, 5));
 
-      // Urutkan tagihan prioritas
-      setDuePayments(tagihanList.sort((a, b) => b.sisa - a.sisa));
+      // Pemetaan tenggat cicilan lengkap dari `students` + `finance_tagihan` (urut dari yang paling mendesak!)
+      const daftarCicilanLengkap = petakanCicilanSiswa(siswaList, tagihanDocs, today);
+      setDuePayments(daftarCicilanLengkap);
       setNewStudents(siswaBaruList);
 
       setStats({
@@ -954,11 +937,35 @@ const Dashboard = () => {
           <div style={styles.tunggakanHeader}>
             <div>
               <h3 style={styles.tunggakanTitle}>
-                ⚠️ Daftar Tunggakan & Cicilan Siswa ({duePayments.length} Siswa)
+                📅 Pantauan Tenggat Cicilan &amp; Penagihan Siswa ({duePayments.length} Siswa)
               </h3>
               <p style={styles.tunggakanSubtitle}>
-                Pantau siswa dengan cicilan aktif atau jatuh tempo (Geser / scroll ke samping untuk melihat seluruh siswa)
+                Diurutkan otomatis dari yang paling mendesak · lengkap tanggal jatuh tempo, urutan cicilan, &amp; pesan WA hangat
               </p>
+              {duePayments.length > 0 && (() => {
+                const nTelat = duePayments.filter((x) => x.urgensi === 'telat').length;
+                const nSegera = duePayments.filter((x) => x.urgensi === 'hari_ini' || x.urgensi === 'segera').length;
+                const nTerjadwal = duePayments.filter((x) => x.urgensi === 'terjadwal').length;
+                return (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                    {nTelat > 0 && (
+                      <span style={{ fontSize: 11, fontWeight: 800, color: '#b91c1c', background: '#fee2e2', border: '1px solid #fecaca', padding: '3px 10px', borderRadius: 999 }}>
+                        ⛔ {nTelat} Lewat Tenggat
+                      </span>
+                    )}
+                    {nSegera > 0 && (
+                      <span style={{ fontSize: 11, fontWeight: 800, color: '#b45309', background: '#fef3c7', border: '1px solid #fde68a', padding: '3px 10px', borderRadius: 999 }}>
+                        ⏰ {nSegera} Jatuh Tempo ≤7 Hari
+                      </span>
+                    )}
+                    {nTerjadwal > 0 && (
+                      <span style={{ fontSize: 11, fontWeight: 800, color: '#1d4ed8', background: '#dbeafe', border: '1px solid #bfdbfe', padding: '3px 10px', borderRadius: 999 }}>
+                        📆 {nTerjadwal} Terjadwal
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <div style={styles.arrowBtnGroup}>
@@ -998,12 +1005,41 @@ const Dashboard = () => {
           ) : (
             <div ref={tunggakanScrollRef} style={styles.tunggakanScrollWrapper} className="custom-scrollbar">
               {duePayments.map((s) => {
-                const pesanWa = `Halo Ayah/Bunda dari ${s.nama}, kami dari Bimbel Gemilang menginformasikan terkait administrasi bimbingan belajar ananda dengan sisa tagihan sebesar Rp ${s.sisa.toLocaleString('id-ID')}. Mohon konfirmasinya ya Ayah/Bunda. Terima kasih.`;
-                const noHpBersih = (s.hp || '').replace(/\D/g, '');
-                const waLink = noHpBersih ? `https://wa.me/${noHpBersih.startsWith('0') ? '62' + noHpBersih.slice(1) : noHpBersih}?text=${encodeURIComponent(pesanWa)}` : null;
+                const waLink = buatLinkWaPenagihan(s);
+                const cb = s.cicilanBerikutnya;
+                const badgeStyle = s.urgensi === 'telat'
+                  ? { bg: '#fee2e2', color: '#b91c1c', border: '#fca5a5', ikon: '⛔' }
+                  : (s.urgensi === 'hari_ini' || s.urgensi === 'segera')
+                  ? { bg: '#fef3c7', color: '#b45309', border: '#fcd34d', ikon: '⏰' }
+                  : s.urgensi === 'terjadwal'
+                  ? { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe', ikon: '📅' }
+                  : { bg: '#f1f5f9', color: '#475569', border: '#cbd5e1', ikon: '📋' };
 
                 return (
-                  <div key={s.id} style={styles.tunggakanItemCard}>
+                  <div
+                    key={s.id}
+                    style={{
+                      ...styles.tunggakanItemCard,
+                      minWidth: 285,
+                      maxWidth: 300,
+                      borderColor: s.urgensi === 'telat' ? '#fca5a5' : (s.urgensi === 'hari_ini' || s.urgensi === 'segera') ? '#fcd34d' : '#e2e8f0',
+                    }}
+                  >
+                    {/* Badge Urgensi Tenggat di atas kartu */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 10 }}>
+                      <span style={{
+                        fontSize: 10.5, fontWeight: 800, padding: '3px 9px', borderRadius: 999,
+                        background: badgeStyle.bg, color: badgeStyle.color, border: `1px solid ${badgeStyle.border}`,
+                      }}>
+                        {badgeStyle.ikon} {s.labelTenggat}
+                      </span>
+                      {(s.durasiBulan > 0 || s.totalCicilan > 0) && (
+                        <span style={{ fontSize: 10, fontWeight: 700, color: '#475569', background: '#f8fafc', border: '1px solid #e2e8f0', padding: '2px 7px', borderRadius: 999 }}>
+                          {s.durasiBulan > 0 ? `Paket ${s.durasiBulan} Bln` : 'Cicilan'}{s.totalCicilan > 0 ? ` · ${s.sudahLunasCount}/${s.totalCicilan} Lunas` : ''}
+                        </span>
+                      )}
+                    </div>
+
                     <div style={styles.tunggakanItemTop}>
                       {/* Foto Siswa */}
                       <div style={styles.tunggakanAvatar}>
@@ -1019,9 +1055,58 @@ const Dashboard = () => {
                       </div>
                     </div>
 
-                    <div style={styles.tunggakanNominalBox}>
-                      <span style={styles.tunggakanLabel}>Sisa Tagihan:</span>
-                      <span style={styles.tunggakanRupiah}>Rp {s.sisa.toLocaleString('id-ID')}</span>
+                    {/* Kotak Tanggal Jatuh Tempo & Nominal Cicilan */}
+                    <div style={{
+                      background: s.urgensi === 'telat' ? '#fef2f2' : '#f8fafc',
+                      border: `1px solid ${s.urgensi === 'telat' ? '#fecaca' : '#e2e8f0'}`,
+                      borderRadius: 10, padding: '9px 11px', margin: '10px 0 8px',
+                    }}>
+                      {cb ? (
+                        <>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: '#475569', marginBottom: 3 }}>
+                            <span style={{ fontWeight: 700 }}>
+                              Cicilan ke-{cb.bulanKe}{s.totalCicilan > 0 ? `/${s.totalCicilan}` : ''}
+                            </span>
+                            <b style={{ color: s.urgensi === 'telat' ? '#b91c1c' : '#1e3a8a' }}>
+                              📅 {cb.jatuhTempoLabel}
+                            </b>
+                          </div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                            <span style={{ fontSize: 10.5, color: '#64748b' }}>Nominal tagihan:</span>
+                            <span style={{ fontSize: 15.5, fontWeight: 900, color: s.urgensi === 'telat' ? '#dc2626' : '#0f172a' }}>
+                              Rp {(cb.nominal || s.sisa).toLocaleString('id-ID')}
+                            </span>
+                          </div>
+                          {s.sisa > (cb.nominal || 0) && (
+                            <div style={{ fontSize: 10, color: '#64748b', marginTop: 4, paddingTop: 4, borderTop: '1px dashed #cbd5e1', display: 'flex', justifyContent: 'space-between' }}>
+                              <span>Total sisa ({s.belumLunasList.length}x lagi):</span>
+                              <b>Rp {s.sisa.toLocaleString('id-ID')}</b>
+                            </div>
+                          )}
+                          {s.belumLunasList.length > 1 && (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 5 }}>
+                              {s.belumLunasList.map((c) => (
+                                <span
+                                  key={c.bulanKe}
+                                  style={{
+                                    fontSize: 9.5, fontWeight: 700, padding: '1px 6px', borderRadius: 6,
+                                    background: c.isTelat ? '#fee2e2' : '#ffffff',
+                                    color: c.isTelat ? '#b91c1c' : '#475569',
+                                    border: `1px solid ${c.isTelat ? '#fca5a5' : '#cbd5e1'}`,
+                                  }}
+                                >
+                                  #{c.bulanKe}: {c.jatuhTempoPendek}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span style={styles.tunggakanLabel}>Sisa Tagihan:</span>
+                          <span style={styles.tunggakanRupiah}>Rp {s.sisa.toLocaleString('id-ID')}</span>
+                        </div>
+                      )}
                     </div>
 
                     <div style={styles.tunggakanActions}>
@@ -1029,17 +1114,17 @@ const Dashboard = () => {
                         onClick={() => navigate(`/admin/students/finance/${s.id}`)} 
                         style={styles.btnDetailBayar}
                       >
-                        💳 Detail & Bayar
+                        💳 Detail &amp; Bayar
                       </button>
                       {waLink && (
                         <a 
                           href={waLink} 
                           target="_blank" 
-                          rel="noreferrer" 
+                          rel="noopener noreferrer" 
                           style={styles.btnWaOrtu}
-                          title="Kirim WhatsApp ke Orang Tua"
+                          title="Kirim Pengingat WhatsApp Profesional ke Orang Tua"
                         >
-                          <MessageCircle size={13} /> WA
+                          <MessageCircle size={13} /> Kirim WA
                         </a>
                       )}
                     </div>

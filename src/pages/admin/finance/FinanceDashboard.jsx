@@ -6,6 +6,7 @@ import { isOwnerSession } from '../../../utils/roleAkses';
 import { isAkunTrial } from '../../../utils/akunTrialUtils';
 import { bersihkanAkunTrialKadaluarsa } from '../../../utils/bersihkanAkunTrial';
 import { isKeringananAktif } from '../../../utils/statusAkunSiswa';
+import { petakanCicilanSiswa, buatLinkWaPenagihan, buatLinkWaPerpanjangan } from '../../../utils/penagihanCicilan';
 import { collection, query, onSnapshot, getDocs, where , doc, getDoc} from "firebase/firestore";
 import { 
   Eye, EyeOff, TrendingUp, TrendingDown,
@@ -133,10 +134,12 @@ const FinanceDashboard = () => {
     // Fetch piutang & siswa baru & audit radar kebocoran
     const fetchDebtsAndNew = async () => {
       try {
-        const [snap, logsSnap] = await Promise.all([
+        const [snap, logsSnap, tagihanSnap] = await Promise.all([
           getDocs(collection(db, "students")),
-          getDocs(query(collection(db, "finance_logs"), where("type", "==", "Pemasukan"))).catch(() => ({ docs: [] }))
+          getDocs(query(collection(db, "finance_logs"), where("type", "==", "Pemasukan"))).catch(() => ({ docs: [] })),
+          getDocs(collection(db, "finance_tagihan")).catch(() => ({ docs: [] })),
         ]);
+        const tagihanDocs = (tagihanSnap.docs || []).map((d) => ({ id: d.id, ...d.data() }));
 
         // Map akumulasi uang riil kasir/bank per siswa dari buku besar
         const logsMapById = {};
@@ -270,8 +273,11 @@ const FinanceDashboard = () => {
           }
         });
         
+        const siswaResmiList = semuaSiswaRaw.filter((s) => !isAkunTrial(s));
+        const hariIniLokal = `${todayForExpiry.getFullYear()}-${String(todayForExpiry.getMonth() + 1).padStart(2, '0')}-${String(todayForExpiry.getDate()).padStart(2, '0')}`;
+        const daftarCicilanTerpetakan = petakanCicilanSiswa(siswaResmiList, tagihanDocs, hariIniLokal);
         setTotalPiutang(totalHutang);
-        setDebtors(listNunggak.sort((a, b) => b.sisa - a.sisa).slice(0, 5));
+        setDebtors(daftarCicilanTerpetakan);
         setNewStudents(listBaru);
         // Urutkan yang paling mendesak dulu (sudah lewat paling lama, baru yang mau habis)
         setExpiringStudents(listHabisMasa.sort((a, b) => a.diffDays - b.diffDays));
@@ -299,23 +305,7 @@ const FinanceDashboard = () => {
   // device), dengan nomor orang tua & draft pesan udah keisi otomatis.
   // Admin TETAP yang review & tekan kirim di WhatsApp-nya sendiri -- bukan
   // sistem yang otomatis ngirim tanpa sepengetahuan admin.
-  const buildWaLink = (s) => {
-    if (!s.noHp) return null;
-    const pesan = s.sudahHabis
-      ? `Halo, kami dari Bimbel Gemilang ingin menginformasikan bahwa masa aktif paket belajar ananda ${s.nama} sudah berakhir sejak ${new Date(s.tanggalSelesai).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}. Mohon segera melakukan perpanjangan agar ananda dapat tetap mengikuti kegiatan belajar. Terima kasih 🙏`
-      : `Halo, kami dari Bimbel Gemilang ingin mengingatkan bahwa masa aktif paket belajar ananda ${s.nama} akan berakhir pada ${new Date(s.tanggalSelesai).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} (${s.diffDays} hari lagi). Mohon kesediaannya untuk melakukan perpanjangan sebelum tanggal tersebut. Terima kasih 🙏`;
-    // 🔥 FIX BUG NYATA: sebelumnya pakai format link "wa.me/{nomor}?text=..."
-    // -- format ini didesain awalnya buat deep-link ke APLIKASI WhatsApp
-    // (mobile/desktop app), dan pas dibuka dari BROWSER DESKTOP (kasus
-    // admin yang makai WA Web), redirect-nya ke web.whatsapp.com KADANG
-    // GAK STABIL -- parameter nomor & pesannya bisa "ilang" di tengah
-    // proses redirect, jadi WA Web kebuka KOSONG tanpa nomor/pesan
-    // ke-isi (persis laporan "tombol ijo blank"). Sekarang pakai format
-    // "api.whatsapp.com/send" -- ini format resmi dari Meta yang memang
-    // ditujukan buat alur WEB (bukan app deep-link), jauh lebih stabil
-    // buat kasus admin yang bukanya lewat WA Web di browser.
-    return `https://api.whatsapp.com/send?phone=${s.noHp}&text=${encodeURIComponent(pesan)}`;
-  };
+  const buildWaLink = (s) => buatLinkWaPerpanjangan(s);
 
   const saldoBrankas = saldoKasAdmin({
     saldoAwal: settKeuangan?.saldoAwalKas || 0,
@@ -635,27 +625,123 @@ const FinanceDashboard = () => {
         </div>
       )}
 
-      {/* === TOP 5 TUNGGAKAN === */}
+      {/* === PANTAUAN JADWAL & TENGGAT CICILAN SISWA === */}
       {debtors.length > 0 && (
         <div style={styles.debtBox}>
-          <h3 style={styles.debtTitle}>📋 Siswa Dalam Jalur Cicilan</h3>
-          <div style={styles.debtList}>
-            {debtors.map((d, i) => (
-              <div key={i} style={styles.debtItem}>
-                <div style={styles.debtRank(i)}>#{i + 1}</div>
-                <div style={{flex: 1}}>
-                  <strong>{d.nama}</strong>
-                  <span style={{fontSize: 10, color: '#94a3b8', marginLeft: 6}}>{d.kelas}</span>
-                </div>
-                <span style={{fontWeight: 'bold', color: '#f59e0b', fontSize: 12}}>Cicilan Berjalan</span>
-                <button 
-                  onClick={() => navigate(`/admin/students/finance/${d.id}`)}
-                  style={styles.debtBtn}
-                >
-                  <CreditCard size={12} />
-                </button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+            <div>
+              <h3 style={{ ...styles.debtTitle, margin: 0 }}>📅 Pantauan Tenggat Cicilan Siswa ({debtors.length} Siswa)</h3>
+              <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
+                Urut otomatis dari yang melewati tenggat &amp; mendekati jatuh tempo — lengkap jadwal cicilan &amp; tombol WA pengingat ramah.
               </div>
-            ))}
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {debtors.filter((x) => x.urgensi === 'telat').length > 0 && (
+                <span style={{ fontSize: 11, fontWeight: 800, color: '#b91c1c', background: '#fee2e2', border: '1px solid #fecaca', padding: '3px 9px', borderRadius: 999 }}>
+                  ⛔ {debtors.filter((x) => x.urgensi === 'telat').length} Lewat Tenggat
+                </span>
+              )}
+              {debtors.filter((x) => x.urgensi === 'hari_ini' || x.urgensi === 'segera').length > 0 && (
+                <span style={{ fontSize: 11, fontWeight: 800, color: '#b45309', background: '#fef3c7', border: '1px solid #fde68a', padding: '3px 9px', borderRadius: 999 }}>
+                  ⏰ {debtors.filter((x) => x.urgensi === 'hari_ini' || x.urgensi === 'segera').length} ≤7 Hari
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div style={styles.debtList}>
+            {debtors.map((d, i) => {
+              const cb = d.cicilanBerikutnya;
+              const waLink = buatLinkWaPenagihan(d);
+              const isTelat = d.urgensi === 'telat';
+              const isSegera = d.urgensi === 'hari_ini' || d.urgensi === 'segera';
+              return (
+                <div
+                  key={d.id || i}
+                  style={{
+                    ...styles.debtItem,
+                    flexWrap: 'wrap',
+                    background: isTelat ? '#fef2f2' : isSegera ? '#fffbeb' : '#f8fafc',
+                    border: `1px solid ${isTelat ? '#fecaca' : isSegera ? '#fde68a' : '#e2e8f0'}`,
+                  }}
+                >
+                  <div style={{
+                    ...styles.debtRank(i),
+                    background: isTelat ? '#dc2626' : isSegera ? '#d97706' : '#2563eb',
+                  }}>
+                    #{i + 1}
+                  </div>
+
+                  <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <strong style={{ fontSize: 13, color: '#0f172a' }}>{d.nama}</strong>
+                      <span style={{ fontSize: 10.5, color: '#64748b' }}>{d.kelas}</span>
+                      {(d.durasiBulan > 0 || d.totalCicilan > 0) && (
+                        <span style={{ fontSize: 10, fontWeight: 700, color: '#334155', background: '#ffffff', border: '1px solid #cbd5e1', padding: '1px 7px', borderRadius: 999 }}>
+                          {d.durasiBulan > 0 ? `Paket ${d.durasiBulan} Bln` : 'Cicilan'}{d.totalCicilan > 0 ? ` · ${d.sudahLunasCount}/${d.totalCicilan} Lunas` : ''}
+                        </span>
+                      )}
+                    </div>
+
+                    <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <span style={{
+                        fontSize: 10.5, fontWeight: 800, padding: '2px 8px', borderRadius: 999,
+                        background: isTelat ? '#fee2e2' : isSegera ? '#fef3c7' : '#dbeafe',
+                        color: isTelat ? '#b91c1c' : isSegera ? '#b45309' : '#1d4ed8',
+                      }}>
+                        {isTelat ? '⛔' : isSegera ? '⏰' : '📅'} {d.labelTenggat}
+                      </span>
+                      {cb ? (
+                        <span>
+                          Cicilan ke-<b>{cb.bulanKe}{d.totalCicilan > 0 ? `/${d.totalCicilan}` : ''}</b> · Jatuh tempo <b>{cb.jatuhTempoLabel}</b> · <b>Rp {(cb.nominal || d.sisa).toLocaleString('id-ID')}</b>
+                        </span>
+                      ) : (
+                        <span>Sisa tagihan: <b>Rp {d.sisa.toLocaleString('id-ID')}</b> (belum ada tanggal cicilan)</span>
+                      )}
+                    </div>
+
+                    {d.belumLunasList && d.belumLunasList.length > 1 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 5 }}>
+                        {d.belumLunasList.map((c) => (
+                          <span
+                            key={c.bulanKe}
+                            style={{
+                              fontSize: 10, fontWeight: 700, padding: '1px 7px', borderRadius: 6,
+                              background: c.isTelat ? '#fee2e2' : '#ffffff',
+                              color: c.isTelat ? '#b91c1c' : '#475569',
+                              border: `1px solid ${c.isTelat ? '#fca5a5' : '#cbd5e1'}`,
+                            }}
+                          >
+                            Cicilan #{c.bulanKe}: {c.jatuhTempoPendek} (Rp {c.nominal.toLocaleString('id-ID')})
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                    {waLink && (
+                      <a
+                        href={waLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={styles.waBtn}
+                        title="Kirim pengingat WhatsApp hangat & profesional ke orang tua"
+                      >
+                        <MessageCircle size={12} /> WA Pengingat
+                      </a>
+                    )}
+                    <button
+                      onClick={() => navigate(`/admin/students/finance/${d.id}`)}
+                      style={{ ...styles.debtBtn, background: '#1e3a8a', padding: '6px 11px', gap: 5, fontSize: 11, fontWeight: 700 }}
+                      title="Buka halaman pembayaran cicilan siswa"
+                    >
+                      <CreditCard size={12} /> Catat Bayar
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
