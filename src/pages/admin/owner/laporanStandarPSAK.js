@@ -108,6 +108,7 @@ export const klasifikasikanLogPSAK = (l) => {
     if (kat.includes('perpanjangan')) return [{ coa: COA.PERPANJANGAN, nominal: amt, tipe: 'masuk' }];
     if (kat.includes('pendaftaran')) return [{ coa: COA.PENDAFTARAN, nominal: amt, tipe: 'masuk' }];
     if (kat.includes('spp') || kat.includes('cicilan')) return [{ coa: COA.SPP_CICILAN, nominal: amt, tipe: 'masuk' }];
+    if (kat.includes('program khusus') || kat.includes('ec/tsp')) return [{ coa: COA.PROGRAM_KHUSUS, nominal: amt, tipe: 'masuk' }];
     if (kat.includes('modul') || kat.includes('buku') || kat.includes('seragam') || kat.includes('kantin') || kat.includes('snack')) {
       return [{ coa: COA.MODUL_KANTIN, nominal: amt, tipe: 'masuk' }];
     }
