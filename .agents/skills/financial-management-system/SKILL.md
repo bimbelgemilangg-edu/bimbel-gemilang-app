@@ -32,6 +32,7 @@ description: >-
      - `kasOwner` — Uang tunai / talangan pribadi di tangan Owner.
    - Perpindahan uang antar kantong (`Setor Brankas → BSI`, `Setor Brankas → Kas Owner`, `BCA → BSI`) **WAJIB** bertipe `Transfer` (bukan `Pemasukan` dan bukan `Pengeluaran`) agar omzet dan biaya tidak pernah terhitung ganda.
    - Biaya admin bank (`Rp 2.500` BI-FAST, `Rp 6.500` transfer online, `Rp 10.000` admin bulanan BCA) **WAJIB** dicatat sebagai baris `Pengeluaran` terpisah kategori `Biaya Admin Bank / Transfer` pada bank yang terpotong, tertaut via `idPembayaranInduk` jika menyertai transfer.
+   - **Dana Salah Transfer / Titipan Lewat (Pass-Through Funds):** Uang pihak lain/pribadi yang salah masuk ke rekening bimbel lalu diteruskan keluar dengan nominal yang sama **TIDAK BOLEH** dicatat sebagai `Pemasukan` (Omzet) maupun `Pengeluaran` (Biaya) bimbel agar Laba Rugi tidak terdistorsi. Cukup dokumentasikan sebagai catatan audit pada transaksi terkait (atau memo), dan **catat hanya biaya admin bank riil** (mis. `Rp 2.500` BI-FAST) yang benar-benar memotong saldo rekening bimbel.
 
 5. **JEJAK AUDIT GAJI KOLEKTIF (VIA BANK PERANTARA / SEABANK):**
    - Jika Owner mentransfer 1 nominal kolektif dari BSI ke rekening perantara (mis. Seabank) untuk dibagi ke beberapa tentor + admin:
