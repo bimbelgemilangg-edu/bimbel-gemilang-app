@@ -56,13 +56,13 @@ const PanelNeraca = ({ logs, students, teacherLogs, settings, tagihanList, rp, i
   const handleDownload = (jenis) => {
     const cap = String(tanggalAcuan);
     if (jenis === 'pdf') {
-      unduhPDFLaporan(laporan, `Laporan-Keuangan-PSAK-Gemilang-${cap}.pdf`);
+      unduhPDFLaporan(laporan, `Laporan-Keuangan-Gemilang-${cap}.pdf`);
     } else {
       const setBulan = new Set(info.bulanKeys);
       const transaksiPeriode = [...logs]
         .filter((l) => setBulan.has((l.date || '').slice(0, 7)))
         .sort(urutTanggalTerbaru);
-      unduhExcelLaporan(laporan, transaksiPeriode, `Laporan-Keuangan-PSAK-Gemilang-${cap}.xlsx`);
+      unduhExcelLaporan(laporan, transaksiPeriode, `Laporan-Keuangan-Gemilang-${cap}.xlsx`);
     }
   };
 
@@ -127,10 +127,10 @@ const PanelNeraca = ({ logs, students, teacherLogs, settings, tagihanList, rp, i
         </div>
         <div style={{ display: 'flex', gap: 8, marginLeft: 'auto', flexWrap: 'wrap' }}>
           <button type="button" onClick={() => handleDownload('pdf')} style={styles.btnUnduh('#b91c1c')}>
-            <FileDown size={14} /> Unduh PDF Standar PSAK
+            <FileDown size={14} /> Unduh Laporan PDF
           </button>
           <button type="button" onClick={() => handleDownload('excel')} style={styles.btnUnduh('#065f46')}>
-            <FileSpreadsheet size={14} /> Unduh Excel (9 Sheet)
+            <FileSpreadsheet size={14} /> Unduh Laporan Excel
           </button>
         </div>
       </div>
@@ -177,8 +177,8 @@ const PanelNeraca = ({ logs, students, teacherLogs, settings, tagihanList, rp, i
         <div style={styles.card}>
           <div style={styles.kopLaporan}>
             <div style={{ fontSize: 15, fontWeight: 900, color: '#0f172a', letterSpacing: 0.4 }}>BIMBEL GEMILANG</div>
-            <div style={{ fontSize: 13, fontWeight: 800, color: '#1e293b', marginTop: 2 }}>LAPORAN LABA RUGI (STANDAR PSAK EMKM)</div>
-            <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>Periode: {info.periodeLabel} · 100% dari transaksi riil buku besar (tanpa biaya estimasi)</div>
+            <div style={{ fontSize: 13, fontWeight: 800, color: '#1e293b', marginTop: 2 }}>LAPORAN LABA RUGI</div>
+            <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>Periode: {info.periodeLabel} · Disusun dari transaksi aktual buku besar</div>
           </div>
 
           <div style={styles.sheetBox}>
@@ -223,9 +223,23 @@ const PanelNeraca = ({ logs, students, teacherLogs, settings, tagihanList, rp, i
 
           <div style={styles.infoBox}>
             <Info size={14} style={{ flexShrink: 0, marginTop: 2 }} />
-            <span style={{ fontSize: 11, lineHeight: 1.6 }}>
-              <b>Sesuai kaidah PSAK EMKM:</b> Prive pemilik ({rp(pm.privePemilik)}), transaksi pinjam-meminjam pihak lain, pindah kas antar rekening, dan penyesuaian saldo historis <b>tidak dimasukkan ke Laba Rugi</b> agar profit bisnis Gemilang terlihat bersih dan objektif. Semuanya tetap tersaji transparan di tab <b>Neraca</b>, <b>Arus Kas</b>, dan <b>Perubahan Modal</b>.
-            </span>
+            <div style={{ fontSize: 11, lineHeight: 1.65 }}>
+              <b>Kenapa Laba Bersih ({rp(lr.labaBersih)}) berbeda dengan saldo di Bank BSI sekarang ({rp(nr.asetLancar.bankBSI - 50000)} tersedia)?</b><br />
+              Laba Bersih adalah <b>akumulasi keuntungan usaha sepanjang {info.periodeLabel}</b> (sebelum uangnya dipakai keperluan di luar biaya operasional bimbel). Ke mana saja dana dari laba tersebut mengalir?
+              <div style={{ marginTop: 6, display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '3px 16px' }}>
+                <span>• Prive / pengambilan pribadi: <b>{fmtAkun(-pm.privePemilik, rp)}</b></span>
+                <span>• Dipinjamkan pihak lain (netto): <b>{fmtAkun(ak.investasi.pinjamanMasuk - ak.investasi.pinjamanKeluar, rp)}</b></span>
+                <span>• Pembelian aset / pembangunan: <b>{fmtAkun(-ak.investasi.pembelianAset, rp)}</b></span>
+                {ak.penyesuaianHistoris.netto !== 0 && (
+                  <span>• Selisih penyesuaian historis: <b>{fmtAkun(ak.penyesuaianHistoris.netto, rp)}</b></span>
+                )}
+                <span>• Saldo buku Kas Tunai (Jul–Okt): <b>{rp(nr.asetLancar.kasAdmin + nr.asetLancar.kasOwner)}</b></span>
+                <span>• Saldo Bank BCA + tertahan BSI: <b>{rp(nr.asetLancar.bankBCA + 50000)}</b></span>
+              </div>
+              <div style={{ marginTop: 5, fontWeight: 800, color: '#0f172a' }}>
+                → Sisa dana cair di layar BYOND BSI per {tanggalAcuan}: <span style={{ color: '#15803d' }}>{rp(nr.asetLancar.bankBSI - 50000)}</span> (+ tertahan Rp 50.000).
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -288,7 +302,7 @@ const PanelNeraca = ({ logs, students, teacherLogs, settings, tagihanList, rp, i
           <div style={styles.card}>
             <div style={styles.kopLaporan}>
               <div style={{ fontSize: 15, fontWeight: 900, color: '#0f172a', letterSpacing: 0.4 }}>BIMBEL GEMILANG</div>
-              <div style={{ fontSize: 13, fontWeight: 800, color: '#1e293b', marginTop: 2 }}>LAPORAN ARUS KAS (3 AKTIVITAS PSAK)</div>
+              <div style={{ fontSize: 13, fontWeight: 800, color: '#1e293b', marginTop: 2 }}>LAPORAN ARUS KAS</div>
               <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>Periode: {info.periodeLabel}</div>
             </div>
 

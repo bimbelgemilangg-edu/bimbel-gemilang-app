@@ -1155,9 +1155,9 @@ export const unduhExcelLaporan = (lap, transaksiLogs, namaFile) => {
   const ak = psak.arusKas;
   const pm = psak.perubahanModal;
 
-  // Sheet 1: Laporan Laba Rugi (Standar PSAK EMKM — 100% dari Buku Besar Riil)
+  // Sheet 1: Laporan Laba Rugi (100% dari Buku Besar Riil)
   const sLr = [
-    ['BIMBEL GEMILANG — LAPORAN LABA RUGI (STANDAR PSAK EMKM)'],
+    ['BIMBEL GEMILANG — LAPORAN LABA RUGI'],
     ['Periode', info.periodeLabel],
     ['Dibuat pada', info.dibuatPada],
     [],
@@ -1224,9 +1224,9 @@ export const unduhExcelLaporan = (lap, transaksiLogs, namaFile) => {
   setLebarKolom(wsNr, [10, 50, 22]);
   XLSX.utils.book_append_sheet(wb, wsNr, '2. Neraca');
 
-  // Sheet 3: Laporan Arus Kas (3 Aktivitas PSAK)
+  // Sheet 3: Laporan Arus Kas
   const sAk = [
-    ['BIMBEL GEMILANG — LAPORAN ARUS KAS (3 AKTIVITAS)'],
+    ['BIMBEL GEMILANG — LAPORAN ARUS KAS'],
     ['Periode', info.periodeLabel],
     [],
     ['Aktivitas / Pos', 'Jumlah (Rp)'],
@@ -1424,7 +1424,7 @@ export const unduhPDFLaporan = (lap, namaFile) => {
   };
 
   // ==================== HALAMAN 1: LAPORAN LABA RUGI ====================
-  let y = gambarKop('LAPORAN LABA RUGI', `PERIODE: ${String(info.periodeLabel || '').toUpperCase()}   (Disajikan dalam Rupiah — Basis Buku Besar Riil)`);
+  let y = gambarKop('LAPORAN LABA RUGI', `PERIODE: ${String(info.periodeLabel || '').toUpperCase()}   (Disajikan dalam Rupiah)`);
   const rowsLR = [
     { jenis: 'seksi', label: 'PENDAPATAN USAHA', nilai: '' },
     ...(lr.pendapatanUsaha.length > 0
@@ -1459,8 +1459,8 @@ export const unduhPDFLaporan = (lap, namaFile) => {
   doc.setFontSize(7.5);
   doc.setTextColor(100, 116, 139);
   const catatanLR = doc.splitTextToSize(
-    'Catatan PSAK: Laporan Laba Rugi ini disusun 100% dari transaksi aktual buku besar (bukan biaya estimasi). ' +
-    'Prive pemilik, transaksi pinjam-meminjam, setor pindah kas antar rekening, dan penyesuaian saldo historis dikeluarkan dari Laba Rugi dan disajikan di Laporan Arus Kas / Neraca / Perubahan Modal.',
+    'Catatan: Laporan Laba Rugi ini disusun 100% dari transaksi aktual buku besar (bukan biaya estimasi). ' +
+    'Prive pemilik, transaksi pinjam-meminjam, setor pindah kas antar rekening, dan penyesuaian saldo historis tidak masuk Laba Rugi dan disajikan terpisah di Neraca, Arus Kas, & Perubahan Modal.',
     LEBAR
   );
   doc.text(catatanLR, KIRI, y + 5);
@@ -1503,7 +1503,7 @@ export const unduhPDFLaporan = (lap, namaFile) => {
 
   // ==================== HALAMAN 3: LAPORAN ARUS KAS ====================
   doc.addPage();
-  y = gambarKop('LAPORAN ARUS KAS', `PERIODE: ${String(info.periodeLabel || '').toUpperCase()}   (Metode Langsung — 3 Aktivitas PSAK)`);
+  y = gambarKop('LAPORAN ARUS KAS', `PERIODE: ${String(info.periodeLabel || '').toUpperCase()}   (Disajikan dalam Rupiah)`);
   const rowsAK = [
     { jenis: 'seksi', label: 'AKTIVITAS OPERASI', nilai: '' },
     { jenis: 'subseksi', label: 'Arus Kas Masuk Operasi', nilai: '' },
@@ -1654,10 +1654,10 @@ export const unduhPDFLaporan = (lap, namaFile) => {
   doc.setFontSize(7.6);
   doc.setTextColor(71, 85, 105);
   const calkLines = doc.splitTextToSize([
-    '1. Basis Penyusunan: Laporan Laba Rugi, Neraca, Arus Kas, dan Perubahan Modal disusun mengikuti kerangka PSAK EMKM berdasarkan transaksi aktual buku besar (finance_logs). Tidak menggunakan biaya tetap estimasi/tebakan.',
-    '2. Pemisahan Non-Operasional: Transaksi Prive Pemilik, Suntikan Modal, Pinjam-Meminjam Pihak Lain, Transfer Pindah Kas antar kantong, dan Penyesuaian Saldo Historis dikeluarkan dari Laba Rugi agar kinerja operasional bimbel terlihat objektif.',
+    '1. Basis Penyusunan: Laporan Laba Rugi, Neraca, Arus Kas, dan Perubahan Modal disusun 100% berdasarkan transaksi aktual buku besar (finance_logs), tanpa menggunakan biaya tetap estimasi/tebakan.',
+    '2. Pemisahan Non-Operasional: Prive Pemilik, Suntikan Modal, Pinjam-Meminjam Pihak Lain, Transfer Pindah Kas antar kantong, dan Penyesuaian Saldo Historis dipisahkan dari Laba Rugi agar kinerja operasional bimbel terlihat objektif.',
     '3. Pendapatan Diterima di Muka (Titipan Siswa - Akun 2110): Dihitung ketat hanya dari uang yang BENAR-BENAR SUDAH DIBAYAR di muka oleh siswa aktif untuk sisa bulan belajar yang belum berjalan (maksimal sebesar uang yang telah dibayarkan).',
-    '4. Utang Honor Tentor (Akun 2120): Mencerminkan sesi mengajar tentor yang telah divalidasi namun belum dibayarkan per tanggal neraca.',
+    '4. Utang Honor Tentor (Akun 2120): Mencerminkan sesi mengajar tentor yang telah divalidasi namun belum dibayarkan per tanggal neraca (mulai periode pelacakan pelunasan November 2026).',
     '5. Piutang & Jadwal Cicilan: Dihitung dari data siswa aktif terbaru. Angka dalam tanda kurung (xxx) menunjukkan nilai pengurang atau arus keluar.',
   ].join('\n'), LEBAR);
   doc.text(calkLines, KIRI, y + 4.5);
@@ -1672,7 +1672,7 @@ export const unduhPDFLaporan = (lap, namaFile) => {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.5);
     doc.setTextColor(148, 163, 184);
-    doc.text('Bimbel Gemilang — Laporan Keuangan Standar PSAK EMKM', KIRI, 291);
+    doc.text('Bimbel Gemilang — Laporan Keuangan Resmi', KIRI, 291);
     doc.text(`Halaman ${i} dari ${totalHal}  |  Dicetak ${info.dibuatPada}`, KIRI + LEBAR, 291, { align: 'right' });
   }
 

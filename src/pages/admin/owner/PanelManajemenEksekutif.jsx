@@ -1,117 +1,112 @@
 // src/pages/admin/owner/PanelManajemenEksekutif.jsx
 // ============================================================
-// PANEL MANAJEMEN EKSEKUTIF (KHUSUS DASHBOARD OWNER)
-// 1. Audit Finansial Riil (Omzet, Pengeluaran Komprehensif, Net Profit Sebenarnya)
-// 2. Deteksi & Sinkronisasi 1-Klik Honor Tentor 2 Bulan yang Belum Dibukukan
-// 3. Unduh Laporan Besar Multi-Sheet (.xlsx) & Salin Briefing AI untuk Diskusi
+// RINGKASAN EKSEKUTIF OWNER (100% SINKRON DENGAN BUKU BESAR & LAPORAN RESMI)
+// - Menghapus total tombol berbahaya "1-Klik Bukukan Honor 30jt" yg rawan
+//   membukukan dobel sesi-sesi lama Jan–Okt 2026 yg dulu sudah dibayar manual.
+// - Seluruh angka Omzet, Beban, Laba Bersih, Saldo Bank, & Utang Honor Aktif
+//   (sejak Nov 2026) diambil dari satu sumber kebenaran: `bangunLaporan`.
 // ============================================================
 
 import React, { useState, useMemo } from 'react';
-import { db } from '../../../firebase';
-import { collection, doc, writeBatch, serverTimestamp } from 'firebase/firestore';
 import {
-  Crown, Download, Copy, CheckCircle2, AlertTriangle, RefreshCw,
-  FileSpreadsheet, Sparkles, AlertCircle, HelpCircle, ArrowRight, ShieldCheck,
-  Wallet, DollarSign, Users, Scale, ExternalLink
+  Download, Copy, CheckCircle2, AlertTriangle, Sparkles, ArrowRight,
+  ShieldCheck, Wallet, DollarSign, Scale, Users, Landmark,
 } from 'lucide-react';
-
 import {
   rp as defaultRp,
-  hitungFinansialRiil,
   hitungKapasitasSemuaKelas,
   unduhLaporanBesarExcel,
   buatPromptKonsultasiAi,
 } from '../manajemen/manajemenUtils';
+import {
+  tanggalLokalHariIni, keyBulanIni, daftarBulanTahun, namaBulanDariKey,
+  bangunLaporan, STATUS_SESI_VALID,
+} from './keuanganOwnerUtils';
+
+// Fitur tombol pelunasan otomatis di teacher_logs mulai aktif per 1 Nov 2026.
+// Sesi sebelum tanggal ini sudah dibayarkan secara manual & tercatat di finance_logs.
+const MULAI_PELACAKAN_LUNAS = '2026-11-01';
 
 export default function PanelManajemenEksekutif({
   logs = [],
   teacherLogs = [],
   students = [],
+  tagihanList = [],
   settings = {},
   rp: rpProp,
   isMobile = false,
   onBukaTabSimulasi,
+  onPindahTab,
 }) {
   const formatRp = rpProp || defaultRp;
-  const [submittingHonor, setSubmittingHonor] = useState(false);
   const [copySuccess, setCopySuccess] = useState(false);
 
-  // Perhitungan Finansial Riil
-  const finansialRiil = useMemo(() => {
-    return hitungFinansialRiil(logs, teacherLogs);
-  }, [logs, teacherLogs]);
+  const tahunIni = new Date().getFullYear();
+  const hariIni = tanggalLokalHariIni();
 
-  // Kapasitas Kelas
-  const kapasitasKelasList = useMemo(() => {
-    return hitungKapasitasSemuaKelas(students, 11);
-  }, [students]);
+  const laporan = useMemo(() => {
+    const bulanKeys = daftarBulanTahun(String(tahunIni), keyBulanIni());
+    return bangunLaporan({
+      logs, students, teacherLogs, settings, tagihanList,
+      tanggalAcuan: hariIni,
+      periodeLabel: `Tahun ${tahunIni} (s.d. ${namaBulanDariKey(keyBulanIni())})`,
+      bulanKeys,
+    });
+  }, [logs, students, teacherLogs, settings, tagihanList, tahunIni, hariIni]);
 
-  // 1-Klik: Sinkronkan dan Bukukan Gaji Tentor 2 Bulan ke Pengeluaran finance_logs
-  const handleBukukanHonorMassal = async () => {
-    const audit = finansialRiil.auditHonor;
-    if (!audit.adaKebocoranPengeluaran) {
-      alert('Semua honor tentor sudah tercatat lunas di sistem!');
-      return;
+  // Honor tentor belum dibayar yang VALID & AKTIF sejak Nov 2026 (bukan 1.156 sesi lama Jan–Okt yg sudah dibayar manual!)
+  const honorAktifBelumDibayar = useMemo(() => {
+    const perGuru = new Map();
+    let totalNominal = 0;
+    let totalSesi = 0;
+    for (const t of teacherLogs) {
+      if (t.statusDibayar === 'Lunas') continue;
+      if (t.status !== STATUS_SESI_VALID) continue;
+      if (!t.tanggal || t.tanggal < MULAI_PELACAKAN_LUNAS) continue;
+      const nom = Number(t.nominal) || 0;
+      totalNominal += nom;
+      totalSesi += 1;
+      const nama = t.namaGuru || 'Tentor';
+      const prev = perGuru.get(nama) || { namaGuru: nama, totalNominal: 0, totalSesi: 0 };
+      prev.totalNominal += nom;
+      prev.totalSesi += 1;
+      perGuru.set(nama, prev);
     }
+    return {
+      totalNominal,
+      totalSesi,
+      daftarPerGuru: [...perGuru.values()].sort((a, b) => b.totalNominal - a.totalNominal),
+    };
+  }, [teacherLogs]);
 
-    const konfirmasi = window.confirm(
-      `⚠️ KONFIRMASI PEMBUKUAN GAJI TENTOR ⚠️\n\n` +
-      `Sistem mendeteksi ${audit.totalSesiBelumDibayar} sesi mengajar tentor dengan total ${formatRp(audit.totalHutangHonor)} ` +
-      `yang belum pernah dimasukkan ke pengeluaran finance_logs.\n\n` +
-      `Tindakan ini akan:\n` +
-      `1. Membuat entri pengeluaran kas resmi "Gaji Guru/Staf" di finance_logs.\n` +
-      `2. Mengubah status ${audit.totalSesiBelumDibayar} sesi tentor menjadi "Lunas".\n` +
-      `3. Memperbaiki angka Net Profit menjadi akurat dan tidak mengarang lagi.\n\n` +
-      `Lanjutkan pembukuan sekarang?`
-    );
+  const kapasitasKelasList = useMemo(() => hitungKapasitasSemuaKelas(students, 11), [students]);
 
-    if (!konfirmasi) return;
+  const lr = laporan.psak.labaRugi;
+  const nr = laporan.psak.neraca;
+  const pm = laporan.psak.perubahanModal;
+  const bsiTersedia = nr.asetLancar.bankBSI - 50000;
 
-    setSubmittingHonor(true);
-    try {
-      const today = new Date().toISOString().slice(0, 10);
-      const batch = writeBatch(db);
+  // Ringkasan bersih untuk ekspor Excel & Prompt AI (selaras 100% dengan Laporan Resmi!)
+  const ringkasanEkspor = useMemo(() => ({
+    kasMasuk: lr.totalPendapatanUsaha + lr.totalPendapatanLain,
+    kasKeluarTerbuku: lr.totalHpp + lr.totalBebanOperasional,
+    honorBelumDibukukan: honorAktifBelumDibayar.totalNominal,
+    sesiHonorBelumDibukukan: honorAktifBelumDibayar.totalSesi,
+    pengeluaranRiilKomprehensif: lr.totalHpp + lr.totalBebanOperasional + honorAktifBelumDibayar.totalNominal,
+    netProfitRiil: lr.labaBersih - honorAktifBelumDibayar.totalNominal,
+    netProfitMargin: lr.marginBersihPersen,
+    auditHonor: {
+      adaKebocoranPengeluaran: honorAktifBelumDibayar.totalNominal > 0,
+      totalHutangHonor: honorAktifBelumDibayar.totalNominal,
+      totalSesiBelumDibayar: honorAktifBelumDibayar.totalSesi,
+      daftarPerGuru: honorAktifBelumDibayar.daftarPerGuru,
+      daftarBelumDibayar: [],
+    },
+  }), [lr, honorAktifBelumDibayar]);
 
-      // Buat pengeluaran per guru yang belum dibayar
-      audit.daftarPerGuru.forEach((g) => {
-        if (g.totalNominal <= 0) return;
-        const logRef = doc(collection(db, 'finance_logs'));
-        batch.set(logRef, {
-          type: 'Pengeluaran',
-          date: today,
-          category: 'Gaji Guru/Staf',
-          amount: g.totalNominal,
-          method: 'Transfer',
-          note: `Pembukuan Honor Tentor: ${g.namaGuru} (${g.totalSesi} sesi - ${g.daftarBulan.join(', ')})`,
-          kanalKe: 'kasOwner',
-          statusRekonsiliasi: 'lunas_manajemen',
-          createdAt: serverTimestamp(),
-        });
-      });
-
-      // Tandai seluruh sesi teacher_logs menjadi Lunas
-      audit.daftarBelumDibayar.forEach((t) => {
-        if (!t.id) return;
-        batch.update(doc(db, 'teacher_logs', t.id), {
-          statusDibayar: 'Lunas',
-          tanggalDibayar: today,
-        });
-      });
-
-      await batch.commit();
-      alert(`✅ BERHASIL! Seluruh honor tentor sebesar ${formatRp(audit.totalHutangHonor)} telah resmi dibukukan ke pengeluaran finance_logs.`);
-    } catch (err) {
-      console.error('Gagal bukukan honor:', err);
-      alert('Gagal membukukan honor: ' + err.message);
-    } finally {
-      setSubmittingHonor(false);
-    }
-  };
-
-  // Unduh Laporan Besar Excel (.xlsx)
   const handleUnduhExcel = () => {
     unduhLaporanBesarExcel({
-      finansialRiil,
+      finansialRiil: ringkasanEkspor,
       kapasitasKelas: kapasitasKelasList,
       guruList: [],
       teacherLogs,
@@ -119,10 +114,9 @@ export default function PanelManajemenEksekutif({
     });
   };
 
-  // Salin Prompt AI
   const handleSalinPromptAi = () => {
     const teks = buatPromptKonsultasiAi({
-      finansialRiil,
+      finansialRiil: ringkasanEkspor,
       kapasitasKelas: kapasitasKelasList,
       kelasTargetCrowded: 'Kelas 7 SMP',
     });
@@ -132,25 +126,24 @@ export default function PanelManajemenEksekutif({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       {/* ACTION BAR: DOWNLOAD EXCEL & PROMPT AI */}
       <div style={{
         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
         background: '#ffffff', padding: '16px 20px', borderRadius: 16,
         border: '1px solid #e2e8f0', flexWrap: 'wrap', gap: 12,
-        boxShadow: '0 2px 8px rgba(0,0,0,0.03)',
       }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 13, fontWeight: 800, color: '#0f172a' }}>
-              🏛️ Laporan Eksekutif & Bahan Diskusi
+            <span style={{ fontSize: 14, fontWeight: 800, color: '#0f172a' }}>
+              🏛️ Ringkasan Eksekutif — {laporan.info.periodeLabel}
             </span>
-            <span style={{ fontSize: 11, background: '#fef3c7', color: '#92400e', padding: '2px 8px', borderRadius: 20, fontWeight: 700 }}>
-              Khusus Owner
+            <span style={{ fontSize: 11, background: '#dcfce7', color: '#166534', padding: '2px 8px', borderRadius: 20, fontWeight: 800 }}>
+              Tersinkron Laporan Resmi
             </span>
           </div>
           <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>
-            Ekspor rekap menyeluruh (Guru, Gaji, Siswa, Kapasitas) atau salin prompt AI untuk konsultasi strategis.
+            Posisi per {hariIni}. Ekspor rekap menyeluruh atau salin ringkasan untuk diskusi strategis.
           </p>
         </div>
 
@@ -161,11 +154,10 @@ export default function PanelManajemenEksekutif({
             style={{
               display: 'inline-flex', alignItems: 'center', gap: 8,
               background: '#059669', color: '#ffffff', border: 'none',
-              padding: '9px 15px', borderRadius: 10, fontSize: 12.5, fontWeight: 700,
-              cursor: 'pointer', boxShadow: '0 2px 4px rgba(5,150,105,0.2)',
+              padding: '9px 15px', borderRadius: 10, fontSize: 12.5, fontWeight: 700, cursor: 'pointer',
             }}
           >
-            <Download size={15} /> Unduh Laporan Besar (.xlsx)
+            <Download size={15} /> Unduh Rekap Eksekutif (.xlsx)
           </button>
 
           <button
@@ -173,235 +165,156 @@ export default function PanelManajemenEksekutif({
             onClick={handleSalinPromptAi}
             style={{
               display: 'inline-flex', alignItems: 'center', gap: 8,
-              background: copySuccess ? '#16a34a' : '#4f46e5',
-              color: '#ffffff', border: 'none',
-              padding: '9px 15px', borderRadius: 10, fontSize: 12.5, fontWeight: 700,
-              cursor: 'pointer', transition: '0.2s',
+              background: copySuccess ? '#16a34a' : '#4f46e5', color: '#ffffff', border: 'none',
+              padding: '9px 15px', borderRadius: 10, fontSize: 12.5, fontWeight: 700, cursor: 'pointer',
             }}
           >
             {copySuccess ? <CheckCircle2 size={15} /> : <Sparkles size={15} />}
-            {copySuccess ? 'Tersalin ke Clipboard!' : 'Salin Briefing untuk AI'}
+            {copySuccess ? 'Tersalin ke Clipboard!' : 'Salin Ringkasan Diskusi'}
           </button>
         </div>
       </div>
 
-      {/* BANNER DARURAT: HONOR TENTOR 2 BULAN BELUM DIBUKUKAN */}
-      {finansialRiil.honorBelumDibukukan > 0 && (
+      {/* STATUS HONOR TENTOR AKTIF (MULAI NOV 2026 — TANPA TOMBOL BUKUKAN MASSAL BERBAHAYA!) */}
+      {honorAktifBelumDibayar.totalNominal > 0 ? (
         <div style={{
-          background: 'linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%)',
-          border: '2px solid #fb923c', borderRadius: 16, padding: '20px',
-          boxShadow: '0 4px 12px rgba(234,88,12,0.1)',
+          background: '#fffbeb', border: '1.5px solid #f59e0b', borderRadius: 16, padding: '16px 20px',
+          display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14,
         }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
-            <div style={{ display: 'flex', gap: 14 }}>
-              <div style={{
-                width: 44, height: 44, borderRadius: 12, background: '#ea580c',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                color: '#ffffff', flexShrink: 0,
-              }}>
-                <AlertTriangle size={24} />
-              </div>
-              <div>
-                <h4 style={{ margin: '0 0 4px', fontSize: 16, fontWeight: 800, color: '#9a3412' }}>
-                  Deteksi Honor Tentor Belum Dibukukan ke Pengeluaran ({finansialRiil.sesiHonorBelumDibukukan} Sesi)
-                </h4>
-                <p style={{ margin: '0 0 10px', fontSize: 13, color: '#7c2d12', lineHeight: 1.5, maxWidth: 840 }}>
-                  Ditemukan kewajiban honor mengajar sebesar <b>{formatRp(finansialRiil.honorBelumDibukukan)}</b> dari <b>{finansialRiil.auditHonor.daftarPerGuru.length} tentor</b> yang belum pernah dicatatkan ke kas keluar kasir. Inilah yang menyebabkan perhitungan profit di dasbor tampak tinggi semu ("mengarang").
-                </p>
-
-                {/* Preview rincian guru belum dibayar */}
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  {finansialRiil.auditHonor.daftarPerGuru.slice(0, 5).map((g, idx) => (
-                    <span key={idx} style={{
-                      background: 'rgba(255,255,255,0.8)', border: '1px solid #fdba74',
-                      color: '#9a3412', padding: '3px 10px', borderRadius: 8, fontSize: 11.5, fontWeight: 600,
-                    }}>
-                      {g.namaGuru}: {formatRp(g.totalNominal)} ({g.totalSesi} sesi)
-                    </span>
-                  ))}
-                  {finansialRiil.auditHonor.daftarPerGuru.length > 5 && (
-                    <span style={{ fontSize: 11.5, color: '#9a3412', alignSelf: 'center', fontWeight: 600 }}>
-                      +{finansialRiil.auditHonor.daftarPerGuru.length - 5} tentor lainnya...
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleBukukanHonorMassal}
-              disabled={submittingHonor}
-              style={{
-                background: '#ea580c', color: '#ffffff', border: 'none',
-                padding: '12px 20px', borderRadius: 10, fontSize: 13, fontWeight: 800,
-                cursor: submittingHonor ? 'wait' : 'pointer',
-                display: 'inline-flex', alignItems: 'center', gap: 8,
-                boxShadow: '0 4px 6px rgba(234,88,12,0.25)',
-              }}
-            >
-              <RefreshCw size={16} className={submittingHonor ? 'animate-spin' : ''} />
-              {submittingHonor ? 'Memproses Pembukuan...' : '⚡ 1-Klik: Bukukan ke Pengeluaran'}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 4 REAL METRIC CARDS */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: isMobile ? '1fr' : 'repeat(4, 1fr)',
-        gap: 16,
-      }}>
-        {/* Card 1: Kas Masuk Riil */}
-        <div style={{ background: '#ffffff', borderRadius: 16, padding: '20px', border: '1px solid #e2e8f0', boxShadow: '0 2px 4px rgba(0,0,0,0.02)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-              Total Kas Masuk Riil
-            </span>
-            <div style={{ width: 32, height: 32, borderRadius: 8, background: '#f0fdf4', color: '#16a34a', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <DollarSign size={16} />
-            </div>
-          </div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginBottom: 4 }}>
-            {formatRp(finansialRiil.kasMasuk)}
-          </div>
-          <div style={{ fontSize: 11, color: '#16a34a', fontWeight: 600 }}>
-            Dari pembayaran SPP, registrasi, & modul
-          </div>
-        </div>
-
-        {/* Card 2: Pengeluaran Terbuku Kasir */}
-        <div style={{ background: '#ffffff', borderRadius: 16, padding: '20px', border: '1px solid #e2e8f0', boxShadow: '0 2px 4px rgba(0,0,0,0.02)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-              Pengeluaran Terbuku Kasir
-            </span>
-            <div style={{ width: 32, height: 32, borderRadius: 8, background: '#fef2f2', color: '#dc2626', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Wallet size={16} />
-            </div>
-          </div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#dc2626', marginBottom: 4 }}>
-            {formatRp(finansialRiil.kasKeluarTerbuku)}
-          </div>
-          <div style={{ fontSize: 11, color: '#64748b' }}>
-            Operasional yang sudah tercatat kasir
-          </div>
-        </div>
-
-        {/* Card 3: Honor Belum Dibukukan */}
-        <div style={{
-          background: finansialRiil.honorBelumDibukukan > 0 ? '#fff1f2' : '#ffffff',
-          borderRadius: 16, padding: '20px',
-          border: finansialRiil.honorBelumDibukukan > 0 ? '1px solid #fecdd3' : '1px solid #e2e8f0',
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 11, fontWeight: 700, color: '#e11d48', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-              Honor Belum Dibukukan
-            </span>
-            <div style={{ width: 32, height: 32, borderRadius: 8, background: '#ffe4e6', color: '#e11d48', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <AlertTriangle size={16} />
-            </div>
-          </div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#e11d48', marginBottom: 4 }}>
-            {formatRp(finansialRiil.honorBelumDibukukan)}
-          </div>
-          <div style={{ fontSize: 11, color: '#be123c', fontWeight: 600 }}>
-            {finansialRiil.sesiHonorBelumDibukukan} sesi valid menunggu pembukuan
-          </div>
-        </div>
-
-        {/* Card 4: Net Profit Bersih Sebenarnya */}
-        <div style={{
-          background: finansialRiil.netProfitRiil >= 0 ? '#f8fafc' : '#fef2f2',
-          borderRadius: 16, padding: '20px',
-          border: finansialRiil.netProfitRiil >= 0 ? '2px solid #3b82f6' : '2px solid #ef4444',
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 11, fontWeight: 800, color: finansialRiil.netProfitRiil >= 0 ? '#1d4ed8' : '#b91c1c', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-              Net Profit Bersih Sebenarnya
-            </span>
-            <div style={{ width: 32, height: 32, borderRadius: 8, background: '#eff6ff', color: '#2563eb', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <ShieldCheck size={16} />
-            </div>
-          </div>
-          <div style={{ fontSize: 22, fontWeight: 900, color: finansialRiil.netProfitRiil >= 0 ? '#1d4ed8' : '#dc2626', marginBottom: 4 }}>
-            {formatRp(finansialRiil.netProfitRiil)}
-          </div>
-          <div style={{ fontSize: 11, color: '#475569', fontWeight: 700 }}>
-            Margin Bersih Riil: {finansialRiil.netProfitMargin}%
-          </div>
-        </div>
-      </div>
-
-      {/* PENJELASAN AUDIT KEUANGAN RIIL */}
-      <div style={{ background: '#ffffff', borderRadius: 16, padding: '24px', border: '1px solid #e2e8f0' }}>
-        <h3 style={{ fontSize: 16, fontWeight: 800, color: '#0f172a', margin: '0 0 8px' }}>
-          Mengapa Profit Sebelumnya Terasa "Mengarang"?
-        </h3>
-        <p style={{ color: '#475569', fontSize: 13, lineHeight: 1.6, margin: '0 0 16px' }}>
-          Sebelumnya, laba dihitung hanya dari selisih kas masuk dikurangi pengeluaran kasir. Karena gaji guru selama 2 bulan belum dibukukan ke kasir, biaya operasional terbesar bimbel belum memotong laba kas, sehingga angka laba terlihat surplus besar di atas kertas namun uang fisiknya tidak ada.
-        </p>
-
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(3, 1fr)', gap: 14 }}>
-          <div style={{ padding: '14px', borderRadius: 12, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', marginBottom: 4 }}>1. Uang Masuk Kas Bimbel</div>
-            <div style={{ fontSize: 16, fontWeight: 800, color: '#0f172a' }}>{formatRp(finansialRiil.kasMasuk)}</div>
-            <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>Total riil pembayaran sah siswa yang sudah disetor ke kasir/bank.</div>
-          </div>
-
-          <div style={{ padding: '14px', borderRadius: 12, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', marginBottom: 4 }}>2. Total Beban Operasional Riil</div>
-            <div style={{ fontSize: 16, fontWeight: 800, color: '#dc2626' }}>
-              {formatRp(finansialRiil.pengeluaranRiilKomprehensif)}
-            </div>
-            <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
-              {formatRp(finansialRiil.kasKeluarTerbuku)} (operasional) + {formatRp(finansialRiil.honorBelumDibukukan)} (honor guru terhutang).
-            </div>
-          </div>
-
-          <div style={{ padding: '14px', borderRadius: 12, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', marginBottom: 4 }}>3. Dana Bersih Riil (Aman Diambil)</div>
-            <div style={{ fontSize: 16, fontWeight: 800, color: finansialRiil.netProfitRiil >= 0 ? '#16a34a' : '#dc2626' }}>
-              {formatRp(finansialRiil.netProfitRiil)}
-            </div>
-            <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
-              Sisa dana setelah seluruh hak honor mengajar tentor diselesaikan secara utuh.
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* QUICK CARD: SIMULASI PECAH KELAS */}
-      {onBukaTabSimulasi && (
-        <div style={{
-          display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-          background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-          border: '1px solid #93c5fd', borderRadius: 16, padding: '18px 24px',
-          cursor: 'pointer',
-        }} onClick={onBukaTabSimulasi}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <div style={{ width: 40, height: 40, borderRadius: 10, background: '#2563eb', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Scale size={20} />
+          <div style={{ display: 'flex', gap: 12, flex: 1, minWidth: 240 }}>
+            <div style={{
+              width: 40, height: 40, borderRadius: 10, background: '#d97706',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', flexShrink: 0,
+            }}>
+              <AlertTriangle size={20} />
             </div>
             <div>
-              <h4 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#1e3a8a' }}>
-                Decision Engine: Simulasi Pecah Kelas Crowded (Kasus Kelas 7 SMP)
+              <h4 style={{ margin: '0 0 3px', fontSize: 14.5, fontWeight: 800, color: '#92400e' }}>
+                Ada {honorAktifBelumDibayar.totalSesi} Sesi Mengajar Belum Bertanda Lunas ({formatRp(honorAktifBelumDibayar.totalNominal)})
               </h4>
-              <p style={{ margin: '2px 0 0', fontSize: 12, color: '#1d4ed8' }}>
-                Kapasitas ideal 11 anak. Hitung dampak penambahan jam guru terhadap profit dan estimasi BEP pendaftar baru.
+              <p style={{ margin: '0 0 8px', fontSize: 12, color: '#78350f', lineHeight: 1.5 }}>
+                Tercatat sejak periode pelacakan otomatis (Nov–Des {tahunIni}). Pembayaran dan penandaan lunas dilakukan melalui satu pintu resmi di tab <b>Honor Tentor</b> agar tidak terjadi pencatatan ganda.
               </p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {honorAktifBelumDibayar.daftarPerGuru.map((g) => (
+                  <span key={g.namaGuru} style={{
+                    background: '#ffffff', border: '1px solid #fcd34d', color: '#92400e',
+                    padding: '2px 9px', borderRadius: 8, fontSize: 11, fontWeight: 700,
+                  }}>
+                    {g.namaGuru}: {formatRp(g.totalNominal)} ({g.totalSesi} sesi)
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
-          <button style={{
-            background: '#2563eb', color: 'white', border: 'none',
-            padding: '8px 16px', borderRadius: 8, fontSize: 12, fontWeight: 700,
-            cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6,
-          }}>
-            Buka Simulator <ArrowRight size={14} />
-          </button>
+          {typeof onPindahTab === 'function' && (
+            <button
+              type="button"
+              onClick={() => onPindahTab('honor')}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 6, padding: '10px 16px',
+                borderRadius: 10, border: 'none', background: '#d97706', color: '#ffffff',
+                fontSize: 12.5, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap',
+              }}
+            >
+              <Users size={15} /> Cek di Honor Tentor →
+            </button>
+          )}
+        </div>
+      ) : (
+        <div style={{
+          background: '#f0fdf4', border: '1.5px solid #86efac', borderRadius: 14, padding: '14px 18px',
+          display: 'flex', alignItems: 'center', gap: 10, color: '#166534', fontSize: 12.5, fontWeight: 700,
+        }}>
+          <CheckCircle2 size={18} color="#16a34a" />
+          Seluruh sesi mengajar tentor periode aktif sudah bertanda LUNAS 100%.
         </div>
       )}
+
+      {/* 4 KARTU METRIK UTAMA (SINKRON 100% DENGAN LAPORAN RESMI) */}
+      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(4, 1fr)', gap: 14 }}>
+        <div style={{ background: '#ffffff', borderRadius: 16, padding: '18px 20px', border: '1px solid #e2e8f0' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+            <span style={{ fontSize: 10.5, fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>Pendapatan Usaha ({tahunIni})</span>
+            <DollarSign size={16} color="#16a34a" />
+          </div>
+          <div style={{ fontSize: 21, fontWeight: 900, color: '#0f172a' }}>{formatRp(lr.totalPendapatanUsaha)}</div>
+          <div style={{ fontSize: 11, color: '#16a34a', fontWeight: 600, marginTop: 4 }}>Murni SPP, pendaftaran, &amp; modul</div>
+        </div>
+
+        <div style={{ background: '#ffffff', borderRadius: 16, padding: '18px 20px', border: '1px solid #e2e8f0' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+            <span style={{ fontSize: 10.5, fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>Total Beban Usaha ({tahunIni})</span>
+            <Wallet size={16} color="#dc2626" />
+          </div>
+          <div style={{ fontSize: 21, fontWeight: 900, color: '#dc2626' }}>{formatRp(lr.totalHpp + lr.totalBebanOperasional)}</div>
+          <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>Honor tentor {formatRp(lr.totalHpp)} + ops {formatRp(lr.totalBebanOperasional)}</div>
+        </div>
+
+        <div style={{ background: '#f0fdf4', borderRadius: 16, padding: '18px 20px', border: '2px solid #22c55e' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+            <span style={{ fontSize: 10.5, fontWeight: 800, color: '#166534', textTransform: 'uppercase' }}>Laba Bersih ({tahunIni})</span>
+            <ShieldCheck size={16} color="#16a34a" />
+          </div>
+          <div style={{ fontSize: 21, fontWeight: 900, color: lr.labaBersih >= 0 ? '#15803d' : '#dc2626' }}>{formatRp(lr.labaBersih)}</div>
+          <div style={{ fontSize: 11, color: '#166534', fontWeight: 700, marginTop: 4 }}>Margin Bersih: {lr.marginBersihPersen}% · Prive: {formatRp(pm.privePemilik)}</div>
+        </div>
+
+        <div style={{ background: '#eff6ff', borderRadius: 16, padding: '18px 20px', border: '2px solid #3b82f6' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+            <span style={{ fontSize: 10.5, fontWeight: 800, color: '#1e40af', textTransform: 'uppercase' }}>Saldo Cair Bank BSI</span>
+            <Landmark size={16} color="#2563eb" />
+          </div>
+          <div style={{ fontSize: 21, fontWeight: 900, color: '#1d4ed8' }}>{formatRp(bsiTersedia)}</div>
+          <div style={{ fontSize: 11, color: '#1e40af', marginTop: 4 }}>+ tertahan Rp 50.000 · BCA {formatRp(nr.asetLancar.bankBCA)}</div>
+        </div>
+      </div>
+
+      {/* PINTASAN SIMULASI KELAS & LAPORAN LENGKAP */}
+      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 14 }}>
+        {typeof onPindahTab === 'function' && (
+          <div
+            onClick={() => onPindahTab('neraca')}
+            style={{
+              display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12,
+              background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 16, padding: '16px 20px', cursor: 'pointer',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{ width: 38, height: 38, borderRadius: 10, background: '#0f172a', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Landmark size={18} />
+              </div>
+              <div>
+                <h4 style={{ margin: 0, fontSize: 14, fontWeight: 800, color: '#0f172a' }}>Buka Laporan Keuangan Lengkap</h4>
+                <p style={{ margin: '2px 0 0', fontSize: 11.5, color: '#64748b' }}>Laba Rugi, Neraca, Arus Kas, Perubahan Modal &amp; PDF resmi.</p>
+              </div>
+            </div>
+            <ArrowRight size={16} color="#0f172a" />
+          </div>
+        )}
+
+        {onBukaTabSimulasi && (
+          <div
+            onClick={onBukaTabSimulasi}
+            style={{
+              display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12,
+              background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
+              border: '1px solid #93c5fd', borderRadius: 16, padding: '16px 20px', cursor: 'pointer',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{ width: 38, height: 38, borderRadius: 10, background: '#2563eb', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Scale size={18} />
+              </div>
+              <div>
+                <h4 style={{ margin: 0, fontSize: 14, fontWeight: 800, color: '#1e3a8a' }}>Simulasi Pecah Kelas &amp; BEP</h4>
+                <p style={{ margin: '2px 0 0', fontSize: 11.5, color: '#1d4ed8' }}>Hitung dampak penambahan jam tentor terhadap profit bimbel.</p>
+              </div>
+            </div>
+            <ArrowRight size={16} color="#1d4ed8" />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

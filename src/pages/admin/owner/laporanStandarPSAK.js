@@ -61,10 +61,20 @@ const isTransaksiPinjaman = (l) => {
 };
 
 // Deteksi pola Prive / Pengambilan Pribadi Pemilik (dikeluarkan dari Laba Rugi -> masuk Perubahan Modal & Pendanaan)
+// Catatan: jika kategori sudah eksplisit operasional resmi (Listrik & Air, Operasional Lainnya, dll.),
+// kategori resmi diprioritaskan dan TIDAK ditimpa oleh regex catatan lama.
+const KATEGORI_OPS_EKSPLISIT = [
+  'listrik', 'air', 'internet', 'wifi', 'sewa', 'atk', 'perlengkapan', 'modul',
+  'marketing', 'iklan', 'konsumsi', 'snack', 'maintenance', 'service',
+  'biaya admin', 'gaji guru', 'gaji admin', 'kolektif', 'kegiatan sosial', 'csr',
+  'operasional lainnya', 'pembelian aset', 'inventaris',
+];
+
 const isTransaksiPrivePemilik = (l) => {
   const kat = String(l.category || '').toLowerCase();
   const note = String(l.note || '').toLowerCase();
   if (kat.includes('prive') || kat.includes('gaji owner') || kat.includes('ambil profit')) return true;
+  if (KATEGORI_OPS_EKSPLISIT.some((k) => kat.includes(k))) return false;
   if (note.includes('(pribadi)') || note.includes('prive')) return true;
   if (/^(uang ke wildan|tf ke wildan|tf wildan|pengeluaran wildan)/.test(note.trim())) return true;
   return false;
@@ -302,11 +312,16 @@ export const bangunLaporanPSAK = ({
   const asetTetapDariSettings = (settings?.assets || []).reduce((s, a) => s + (parseInt(a.purchasePrice, 10) || 0), 0);
   const asetTetapBruto = asetTetapDariSettings > 0 ? asetTetapDariSettings : kumulatifBeliAset;
 
-  // Utang honor tentor yang sudah disetujui admin tapi belum dibayar (sampai tanggalAcuan)
+  // Utang honor tentor yang sudah disetujui admin tapi belum dibayar (sampai tanggalAcuan).
+  // Fitur statusDibayar='Lunas' baru mulai berjalan November 2026 (sesi Jan–Okt 2026
+  // sudah dibayarkan secara manual & tercatat di finance_logs, sehingga tidak boleh
+  // dihitung ulang sebagai utang honor aktif).
+  const MULAI_PELACAKAN_LUNAS = '2026-11-01';
   const utangHonorTentor = (teacherLogs || []).reduce((s, t) => {
     if (t.statusDibayar === 'Lunas') return s;
     if (t.status !== STATUS_SESI_VALID) return s;
-    if (tanggalAcuan && t.tanggal && t.tanggal > tanggalAcuan) return s;
+    if (!t.tanggal || t.tanggal < MULAI_PELACAKAN_LUNAS) return s;
+    if (tanggalAcuan && t.tanggal > tanggalAcuan) return s;
     return s + (Number(t.nominal) || 0);
   }, 0);
 
