@@ -27,7 +27,7 @@ import { hitungSaldo } from './keuanganOwnerUtils';
 import { rp as defaultRp } from '../manajemen/manajemenUtils';
 import InputRupiah from '../../../components/InputRupiah';
 import { hapusLogDanSinkronkanSiswa } from '../../../utils/sinkronKeuanganSiswa';
-import { isTerverifikasiOwner } from '../../../utils/keuanganAudit';
+import { isTerverifikasiOwner, isPenyesuaianSaldo } from '../../../utils/keuanganAudit';
 
 const DAFTAR_BULAN_2026 = (() => {
   const now = new Date();
@@ -348,6 +348,90 @@ export default function PanelAuditMutasiOwner({
     const persen = total > 0 ? Math.round((cocok / total) * 100) : 100;
     return { total, cocok, persen, sisa: total - cocok };
   }, [bankLogsBulanIni]);
+
+  // 6B. RADAR KEJANGGALAN & AUDIT FORENSIK OTOMATIS (100% READ-ONLY — MERAH = WAJIB CROSS-CHECK!)
+  const radarKejanggalan = useMemo(() => {
+    // (1) Transfer SPP siswa (seluruh periode) yang BELUM diverifikasi Owner di m-Banking (Anti-kecurangan / belum masuk mutasi)
+    const transferSppPending = logs
+      .filter((l) =>
+        !isPenyesuaianSaldo(l) &&
+        l.type === 'Pemasukan' &&
+        (l.methodAsli === 'Transfer' || l.method === 'Transfer') &&
+        !isTerverifikasiOwner(l)
+      )
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+
+    // (2) Gaji / Honor di bulan terpilih yang tercatat di Kas Tunai / Kas Owner (BUKAN Bank BSI/BCA) -> rawan bikin saldo bank aplikasi lebih tinggi!
+    const gajiSalahKanal = logs
+      .filter((l) => {
+        if (!String(l.date || '').startsWith(bulanPilihan)) return false;
+        if (l.type !== 'Pengeluaran' || isPenyesuaianSaldo(l)) return false;
+        const kat = String(l.category || '').toLowerCase();
+        const isGaji = kat.includes('gaji') || kat.includes('honor');
+        if (!isGaji) return false;
+        const kanalEfektif = l.kanal || (l.method === 'Transfer' ? KANAL.BANK : KANAL.KAS_ADMIN);
+        return kanalEfektif !== KANAL.BANK;
+      })
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+
+    // (3) Setor Brankas Admin -> Bank (seluruh periode) yang belum dikonfirmasi masuk mutasi m-Banking
+    const setorBankPending = logs
+      .filter((l) =>
+        l.type === 'Transfer' &&
+        l.kanalKe === KANAL.BANK &&
+        !isTerverifikasiOwner(l)
+      )
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+
+    // (4) Potensi transaksi dobel pada bulan terpilih (tipe & nominal sama dalam rentang ±3 hari, kecuali biaya admin bank rutin)
+    const logsBulan = logs.filter((l) =>
+      String(l.date || '').startsWith(bulanPilihan) &&
+      !isPenyesuaianSaldo(l) &&
+      !String(l.category || '').toLowerCase().includes('biaya admin') &&
+      Number(l.amount || 0) > 0
+    );
+    const potensiDobel = [];
+    const seenPair = new Set();
+    for (let i = 0; i < logsBulan.length; i += 1) {
+      for (let j = i + 1; j < logsBulan.length; j += 1) {
+        const a = logsBulan[i];
+        const b = logsBulan[j];
+        if (a.type !== b.type || Number(a.amount) !== Number(b.amount)) continue;
+        const msA = new Date(`${a.date}T00:00:00`).getTime();
+        const msB = new Date(`${b.date}T00:00:00`).getTime();
+        if (!Number.isFinite(msA) || !Number.isFinite(msB)) continue;
+        if (Math.abs(msA - msB) > 3 * 86400000) continue;
+        // Abaikan jika 2 siswa berbeda jelas membayar nominal SPP yang sama
+        const namaA = String(a.namaSiswa || '').trim().toLowerCase();
+        const namaB = String(b.namaSiswa || '').trim().toLowerCase();
+        if (namaA && namaB && namaA !== namaB) continue;
+        const pairKey = [a.id, b.id].sort().join('::');
+        if (seenPair.has(pairKey)) continue;
+        seenPair.add(pairKey);
+        potensiDobel.push({ a, b });
+      }
+    }
+
+    // (5) Catatan Penyesuaian Saldo Historis (bukan mutasi m-Banking riil) — tetap ditampilkan transparan agar tidak pernah tersembunyi
+    const penyesuaianLama = logs
+      .filter((l) => isPenyesuaianSaldo(l))
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+
+    const totalKritis =
+      transferSppPending.length +
+      gajiSalahKanal.length +
+      setorBankPending.length +
+      potensiDobel.length;
+
+    return {
+      transferSppPending,
+      gajiSalahKanal,
+      setorBankPending,
+      potensiDobel,
+      penyesuaianLama,
+      totalKritis,
+    };
+  }, [logs, bulanPilihan]);
 
   // AKSI 1: Simpan Transaksi Baru yang Belum Tercatat
   const handleSimpanTransaksiManual = async (e) => {
@@ -1310,6 +1394,204 @@ export default function PanelAuditMutasiOwner({
             );
           })()}
         </div>
+      </div>
+
+      {/* 2D. RADAR KEJANGGALAN & AUDIT FORENSIK OTOMATIS (MERAH = WAJIB CROSS-CHECK, ANTI-CURANG) */}
+      <div style={{
+        background: radarKejanggalan.totalKritis > 0 ? '#fef2f2' : '#f0fdf4',
+        border: `2px solid ${radarKejanggalan.totalKritis > 0 ? '#ef4444' : '#86efac'}`,
+        borderRadius: 16, padding: '18px 20px',
+        display: 'flex', flexDirection: 'column', gap: 12,
+      }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{
+              width: 34, height: 34, borderRadius: 10, flexShrink: 0,
+              background: radarKejanggalan.totalKritis > 0 ? '#dc2626' : '#16a34a',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+              {radarKejanggalan.totalKritis > 0
+                ? <AlertTriangle size={18} color="#ffffff" />
+                : <ShieldCheck size={18} color="#ffffff" />}
+            </div>
+            <div>
+              <h4 style={{ margin: 0, fontSize: 14.5, fontWeight: 900, color: radarKejanggalan.totalKritis > 0 ? '#991b1b' : '#166534' }}>
+                {radarKejanggalan.totalKritis > 0
+                  ? `🚨 Radar Kejanggalan Pembukuan — ${radarKejanggalan.totalKritis} Item Wajib Cross-Check`
+                  : '✅ Radar Kejanggalan Bersih — Semua Mutasi & Kanal Sudah Terpantau'}
+              </h4>
+              <p style={{ margin: '2px 0 0', fontSize: 11.5, color: radarKejanggalan.totalKritis > 0 ? '#7f1d1d' : '#15803d', lineHeight: 1.45 }}>
+                {radarKejanggalan.totalKritis > 0
+                  ? 'Item bertanda MERAH di bawah berpotensi bikin saldo bank tidak cocok atau ada transfer orang tua yang belum dicek di mutasi m-Banking asli. Sistem hanya menandai (TIDAK mengubah data otomatis).'
+                  : 'Tidak ditemukan transfer SPP belum dicek, gaji salah kantong, setor brankas pending, atau transaksi dobel pada periode ini.'}
+              </p>
+            </div>
+          </div>
+          {radarKejanggalan.totalKritis > 0 && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {radarKejanggalan.transferSppPending.length > 0 && (
+                <span style={{ fontSize: 11, fontWeight: 800, padding: '4px 10px', borderRadius: 999, background: '#dc2626', color: '#ffffff' }}>
+                  💳 {radarKejanggalan.transferSppPending.length} SPP Transfer Belum Dicek
+                </span>
+              )}
+              {radarKejanggalan.gajiSalahKanal.length > 0 && (
+                <span style={{ fontSize: 11, fontWeight: 800, padding: '4px 10px', borderRadius: 999, background: '#b91c1c', color: '#ffffff' }}>
+                  🏦 {radarKejanggalan.gajiSalahKanal.length} Gaji di Non-Bank
+                </span>
+              )}
+              {radarKejanggalan.setorBankPending.length > 0 && (
+                <span style={{ fontSize: 11, fontWeight: 800, padding: '4px 10px', borderRadius: 999, background: '#d97706', color: '#ffffff' }}>
+                  💵 {radarKejanggalan.setorBankPending.length} Setor Bank Pending
+                </span>
+              )}
+              {radarKejanggalan.potensiDobel.length > 0 && (
+                <span style={{ fontSize: 11, fontWeight: 800, padding: '4px 10px', borderRadius: 999, background: '#991b1b', color: '#ffffff' }}>
+                  ⚠️ {radarKejanggalan.potensiDobel.length} Potensi Dobel
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* 1. TRANSFER SPP SISWA BELUM DIVERIFIKASI (ANTI-CURANG ORANG TUA) */}
+        {radarKejanggalan.transferSppPending.length > 0 && (
+          <div style={{ background: '#ffffff', border: '1.5px solid #fca5a5', borderRadius: 12, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 900, color: '#b91c1c' }}>
+              🔴 1. Transfer SPP Siswa Belum Cocok m-Banking ({radarKejanggalan.transferSppPending.length} baris — Waspada Transfer Fiktif / Nama Pengirim Beda)
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {radarKejanggalan.transferSppPending.slice(0, 10).map((item) => (
+                <div key={item.id} style={{
+                  display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8,
+                  padding: '8px 10px', borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca',
+                }}>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ fontSize: 12, fontWeight: 800, color: '#7f1d1d' }}>
+                      {item.date} · {item.namaSiswa || item.category} — <span>{formatRp(item.amount)}</span>
+                      <span style={{ marginLeft: 6, fontSize: 10, padding: '1px 6px', borderRadius: 4, background: '#fee2e2', color: '#991b1b' }}>
+                        {rekeningBankDariLog(item) || 'BSI'}
+                      </span>
+                      {!item.refTransfer && !item.buktiUrl && (
+                        <span style={{ marginLeft: 6, fontSize: 10, padding: '1px 6px', borderRadius: 4, background: '#dc2626', color: '#ffffff' }}>
+                          ⚠️ TANPA BUKTI/REF
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: 11, color: '#991b1b', marginTop: 2 }}>
+                      {item.note || '-'} {item.refTransfer ? `· Ref: ${item.refTransfer}` : ''}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm(`Pastikan Anda SUDAH melihat uang ${formatRp(item.amount)} (${item.namaSiswa || item.note}) benar-benar MASUK di mutasi m-Banking asli.\n\nTandai SUDAH COCOK sekarang?`)) {
+                        handleToggleAudit(item.id, false);
+                      }
+                    }}
+                    style={{
+                      padding: '6px 10px', borderRadius: 8, border: 'none', background: '#16a34a',
+                      color: '#ffffff', fontSize: 11, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap',
+                    }}
+                  >
+                    ✓ Sudah Masuk m-Banking
+                  </button>
+                </div>
+              ))}
+              {radarKejanggalan.transferSppPending.length > 10 && (
+                <div style={{ fontSize: 11, color: '#991b1b', fontWeight: 700 }}>
+                  ...dan {radarKejanggalan.transferSppPending.length - 10} baris transfer SPP pending lainnya (buka tab Checklist Verifikasi untuk melihat semua).
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 2. GAJI / HONOR TERCATAT DI KAS TUNAI / KAS OWNER (SALAH KANAL) */}
+        {radarKejanggalan.gajiSalahKanal.length > 0 && (
+          <div style={{ background: '#ffffff', border: '1.5px solid #fca5a5', borderRadius: 12, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 900, color: '#b91c1c' }}>
+              🔴 2. Gaji / Honor Tercatat di Kas Tunai / Kas Owner — Tidak Memotong Saldo Bank ({radarKejanggalan.gajiSalahKanal.length} baris)
+            </div>
+            {radarKejanggalan.gajiSalahKanal.map((item) => (
+              <div key={item.id} style={{
+                padding: '8px 10px', borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca',
+                fontSize: 11.5, color: '#7f1d1d', lineHeight: 1.5,
+              }}>
+                <b>{item.date} · {formatRp(item.amount)}</b> — {item.note || item.category}
+                <div style={{ fontSize: 11, color: '#991b1b', marginTop: 2 }}>
+                  Tercatat di kantong <b>{item.kanal === KANAL.KAS_OWNER ? 'Kas Owner (Tunai)' : 'Kas Admin (Tunai)'}</b>, bukan Bank BSI/BCA. Jika gaji ini sebenarnya ikut ditransfer lewat BSI/Seabank, inilah penyebab saldo BSI aplikasi lebih tinggi <b>{formatRp(item.amount)}</b> dari layar BYOND!
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* 3. SETOR BRANKAS KE BANK BELUM DIKONFIRMASI MASUK MUTASI */}
+        {radarKejanggalan.setorBankPending.length > 0 && (
+          <div style={{ background: '#ffffff', border: '1.5px solid #fcd34d', borderRadius: 12, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 900, color: '#b45309' }}>
+              🔴 3. Setoran Brankas Admin → Bank Belum Dikonfirmasi Masuk m-Banking ({radarKejanggalan.setorBankPending.length} baris)
+            </div>
+            {radarKejanggalan.setorBankPending.map((item) => (
+              <div key={item.id} style={{
+                display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8,
+                padding: '8px 10px', borderRadius: 8, background: '#fffbeb', border: '1px solid #fde68a',
+              }}>
+                <div style={{ flex: 1, minWidth: 0, fontSize: 11.5, color: '#78350f', lineHeight: 1.5 }}>
+                  <b>{item.date} · +{formatRp(item.amount)}</b> → Bank <b>{rekeningBankDariLog(item) || 'BSI'}</b> ({item.note || item.category})
+                  <div style={{ fontSize: 11, color: '#92400e', marginTop: 2 }}>
+                    Dicatat oleh <b>{item.dicatatOleh || 'admin'}</b>. Cek mutasi {rekeningBankDariLog(item) || 'BSI'}: apakah uang ini benar sudah disetor ke rekening bank, atau masih dipegang tunai?
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (window.confirm(`Konfirmasi bahwa uang setoran ${formatRp(item.amount)} (${item.note || '-'}) BENAR-BENAR sudah masuk ke mutasi ${rekeningBankDariLog(item) || 'BSI'}?`)) {
+                      handleToggleAudit(item.id, false);
+                    }
+                  }}
+                  style={{
+                    padding: '6px 10px', borderRadius: 8, border: 'none', background: '#16a34a',
+                    color: '#ffffff', fontSize: 11, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap',
+                  }}
+                >
+                  ✓ Sudah Masuk Bank
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* 4. POTENSI TRANSAKSI DOBEL (±3 HARI) */}
+        {radarKejanggalan.potensiDobel.length > 0 && (
+          <div style={{ background: '#ffffff', border: '1.5px solid #fca5a5', borderRadius: 12, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 900, color: '#b91c1c' }}>
+              🔴 4. Potensi Transaksi Dobel di Bulan {bulanPilihan} ({radarKejanggalan.potensiDobel.length} pasang)
+            </div>
+            {radarKejanggalan.potensiDobel.map(({ a, b }, idx) => (
+              <div key={idx} style={{
+                padding: '8px 10px', borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca',
+                fontSize: 11, color: '#7f1d1d', lineHeight: 1.5,
+              }}>
+                Nominal sama <b>{formatRp(a.amount)} ({a.type})</b>:<br />
+                • <b>{a.date}</b>: {a.note || a.category} ({a.dicatatOleh || 'admin'})<br />
+                • <b>{b.date}</b>: {b.note || b.category} ({b.dicatatOleh || 'admin'})
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* 5. TRANSPARANSI BARIS PENYESUAIAN LAMA (JIKA MASIH ADA DI DATABASE) */}
+        {radarKejanggalan.penyesuaianLama.length > 0 && (
+          <div style={{
+            background: '#ffffff', border: '1px dashed #f59e0b', borderRadius: 10, padding: '9px 12px',
+            fontSize: 11, color: '#92400e', lineHeight: 1.55,
+          }}>
+            <b>ℹ️ Info Audit Transparan:</b> Masih terdapat <b>{radarKejanggalan.penyesuaianLama.length} catatan penyesuaian lama</b> di riwayat database (
+            {radarKejanggalan.penyesuaianLama.map((p) => `${p.date} ${rekeningBankDariLog(p) || 'BSI'} ${p.type === 'Pemasukan' ? '+' : '-'}${formatRp(p.amount)}`).join(' · ')}
+            ). Baris ini tidak disembunyikan dan tetap terlihat di buku besar agar bisa diaudit kapan saja.
+          </div>
+        )}
       </div>
 
       {/* 3. AUDIT KILAT GAJI TENTOR & ADMIN BULAN TERPILIH */}
