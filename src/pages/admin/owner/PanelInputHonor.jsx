@@ -87,6 +87,8 @@ const BagianInput = ({ rpFmt }) => {
     namaSiswa: '',
     note: '',
     refTransfer: '',
+    adaBiayaAdmin: false,
+    biayaAdmin: '2500',
     mintaKwitansi: false,
   });
   const [buktiFile, setBuktiFile] = useState(null);
@@ -141,13 +143,41 @@ const BagianInput = ({ rpFmt }) => {
         dicatatOleh: 'owner',
         createdAt: serverTimestamp(),
       };
-      await addDoc(collection(db, 'finance_logs'), dataLog);
+      const feeAngka = (form.kanal === KANAL.BANK && form.type === 'Pengeluaran' && form.adaBiayaAdmin && form.category !== 'Biaya Admin Bank / Transfer')
+        ? (parseInt(form.biayaAdmin, 10) || 0)
+        : 0;
 
-      setPesan(`✅ ${form.type} ${rpFmt(nominal)} tercatat di ${form.kanal === KANAL.BANK ? `Bank ${form.rekeningBank || 'BSI'}` : LABEL_KANAL_PENDEK[form.kanal]}.`);
+      if (feeAngka > 0) {
+        const batch = writeBatch(db);
+        const mainRef = doc(collection(db, 'finance_logs'));
+        batch.set(mainRef, { ...dataLog, biayaAdminTransfer: feeAngka });
+        const feeRef = doc(collection(db, 'finance_logs'));
+        batch.set(feeRef, {
+          type: 'Pengeluaran',
+          date: form.date,
+          category: 'Biaya Admin Bank / Transfer',
+          amount: feeAngka,
+          method: 'Transfer',
+          kanal: KANAL.BANK,
+          rekeningBank: form.rekeningBank || REKENING_BANK.BSI,
+          refTransfer: form.refTransfer.trim(),
+          note: `Biaya Admin Transfer — ${form.note.trim() || form.category}`,
+          idPembayaranInduk: mainRef.id,
+          statusAudit: 'cocok',
+          statusRekonsiliasi: 'verified',
+          dicatatOleh: 'owner',
+          createdAt: serverTimestamp(),
+        });
+        await batch.commit();
+      } else {
+        await addDoc(collection(db, 'finance_logs'), dataLog);
+      }
+
+      setPesan(`✅ ${form.type} ${rpFmt(nominal)}${feeAngka > 0 ? ` + Admin Bank ${rpFmt(feeAngka)}` : ''} tercatat di ${form.kanal === KANAL.BANK ? `Bank ${form.rekeningBank || 'BSI'}` : LABEL_KANAL_PENDEK[form.kanal]}.`);
       const dataCetak = noKwitansi
         ? { nomor: noKwitansi, tanggal: form.date, diterimaDari: form.namaSiswa || 'Pembayaran Umum', jumlah: nominal, keperluan: form.note || form.category, metode: method, refTransfer: form.refTransfer, penandaTangan: 'Owner' }
         : null;
-      setForm((p) => ({ ...p, amount: '', note: '', category: '', namaSiswa: '', refTransfer: '', mintaKwitansi: false }));
+      setForm((p) => ({ ...p, amount: '', note: '', category: '', namaSiswa: '', refTransfer: '', adaBiayaAdmin: false, mintaKwitansi: false }));
       setBuktiFile(null);
       if (dataCetak && window.confirm('Kwitansi bernomor sudah dibuat. Cetak sekarang?')) cetakKwitansi(dataCetak);
     } catch (err) {
@@ -227,6 +257,29 @@ const BagianInput = ({ rpFmt }) => {
                 <input type="file" accept="image/*" onChange={(e) => setBuktiFile(e.target.files?.[0] || null)} style={{ ...styles.input, padding: 8, background: 'white' }} />
               </div>
             </div>
+            {form.type === 'Pengeluaran' && form.category !== 'Biaya Admin Bank / Transfer' && (
+              <div style={{ borderTop: '1px dashed #93c5fd', paddingTop: 10, paddingBottom: 10, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 11.5, fontWeight: 800, color: '#1e3a8a' }}>💳 Apakah ada biaya admin transfer?</span>
+                <div style={{ display: 'inline-flex', background: '#dbeafe', borderRadius: 8, padding: 2, gap: 2 }}>
+                  <button type="button" onClick={() => update('adaBiayaAdmin', false)} style={{ border: 'none', borderRadius: 6, padding: '4px 10px', fontSize: 11, fontWeight: 800, cursor: 'pointer', background: !form.adaBiayaAdmin ? '#fff' : 'transparent', color: !form.adaBiayaAdmin ? '#0f172a' : '#475569' }}>
+                    Tidak (Rp 0)
+                  </button>
+                  <button type="button" onClick={() => update('adaBiayaAdmin', true)} style={{ border: 'none', borderRadius: 6, padding: '4px 10px', fontSize: 11, fontWeight: 800, cursor: 'pointer', background: form.adaBiayaAdmin ? '#d97706' : 'transparent', color: form.adaBiayaAdmin ? '#fff' : '#475569' }}>
+                    Ya, Ada Biaya Admin
+                  </button>
+                </div>
+                {form.adaBiayaAdmin && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    {[{ v: '2500', l: '2.500 (BI-FAST)' }, { v: '6500', l: '6.500 (Online)' }].map((o) => (
+                      <button key={o.v} type="button" onClick={() => update('biayaAdmin', o.v)} style={{ padding: '4px 9px', borderRadius: 6, fontSize: 11, fontWeight: 800, cursor: 'pointer', border: form.biayaAdmin === o.v ? '1.5px solid #d97706' : '1px solid #cbd5e1', background: form.biayaAdmin === o.v ? '#fef3c7' : '#fff', color: form.biayaAdmin === o.v ? '#92400e' : '#475569' }}>
+                        {o.l}
+                      </button>
+                    ))}
+                    <InputRupiah value={form.biayaAdmin} onChange={(e) => update('biayaAdmin', e.target.value)} style={{ width: 110, padding: '5px 8px', borderRadius: 6, border: '1.5px solid #f59e0b', background: '#fffbeb', fontSize: 12, fontWeight: 800, color: '#92400e' }} />
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 

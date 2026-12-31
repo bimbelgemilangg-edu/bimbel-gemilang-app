@@ -64,6 +64,7 @@ export default function PanelAuditMutasiOwner({
   financeSettings = {},
   rp: rpProp,
   isMobile = false,
+  onPindahTab = null,
 }) {
   const formatRp = rpProp || defaultRp;
 
@@ -87,6 +88,8 @@ export default function PanelAuditMutasiOwner({
   const [formKeterangan, setFormKeterangan] = useState('');
   const [formRekening, setFormRekening] = useState('');
   const [formRekeningBank, setFormRekeningBank] = useState(REKENING_BANK.BSI);
+  const [adaBiayaAdmin, setAdaBiayaAdmin] = useState(false);
+  const [formBiayaAdmin, setFormBiayaAdmin] = useState('2500');
   const [savingLog, setSavingLog] = useState(false);
 
   // State 1-Klik Pembukuan Gaji
@@ -462,12 +465,49 @@ export default function PanelAuditMutasiOwner({
         };
       }
 
-      await addDoc(collection(db, 'finance_logs'), payload);
+      const nominalBiayaAdmin = (
+        adaBiayaAdmin &&
+        (formMetode === 'Transfer' || isPindahAntarBank) &&
+        (formTipe === 'Pengeluaran' || isPindahAntarBank) &&
+        formKategori !== 'Biaya Admin Bank / Transfer'
+      ) ? (parseInt(formBiayaAdmin, 10) || 0) : 0;
+
+      const bankBiaya = isPindahAntarBank ? REKENING_BANK.BCA : (formRekeningBank || REKENING_BANK.BSI);
+
+      if (nominalBiayaAdmin > 0) {
+        const batch = writeBatch(db);
+        const mainRef = doc(collection(db, 'finance_logs'));
+        batch.set(mainRef, { ...payload, biayaAdminTransfer: nominalBiayaAdmin });
+        const feeRef = doc(collection(db, 'finance_logs'));
+        batch.set(feeRef, {
+          type: 'Pengeluaran',
+          date: formTanggal,
+          category: 'Biaya Admin Bank / Transfer',
+          amount: nominalBiayaAdmin,
+          method: 'Transfer',
+          kanal: KANAL.BANK,
+          rekeningBank: bankBiaya,
+          refTransfer: namaRek || `Admin Transfer ${bankBiaya}`,
+          note: `Biaya Admin Transfer — ${formKeterangan.trim() || formKategori}`,
+          idPembayaranInduk: mainRef.id,
+          statusAudit: 'cocok',
+          statusRekonsiliasi: 'verified',
+          dicatatOleh: 'Owner (Audit Mandiri)',
+          createdAt: serverTimestamp(),
+        });
+        await batch.commit();
+      } else {
+        await addDoc(collection(db, 'finance_logs'), payload);
+      }
 
       setFormNominal('');
       setFormKeterangan('');
       setFormRekening('');
-      alert(`✅ Berhasil! Transaksi ${formKategori} sebesar ${formatRp(nominal)} berhasil dicatat & ditandai Cocok.`);
+      setAdaBiayaAdmin(false);
+      alert(
+        `✅ Berhasil! Transaksi ${formKategori} sebesar ${formatRp(nominal)}` +
+        `${nominalBiayaAdmin > 0 ? ` + Biaya Admin Bank ${formatRp(nominalBiayaAdmin)}` : ''} berhasil dicatat & ditandai Cocok.`
+      );
     } catch (err) {
       console.error('Gagal mencatat mutasi:', err);
       alert('Gagal menyimpan transaksi: ' + err.message);
@@ -1680,38 +1720,132 @@ export default function PanelAuditMutasiOwner({
             </div>
           </div>
 
-          {/* Baris Tambahan Khusus Transfer: Pilih Bank (BSI vs BCA) & Nama Pemilik Rekening */}
-          {(formMetode === 'Transfer' || formKategori === 'Setor Kas dari Brankas') && (
-            <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 8, padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              {formKategori === 'Pindah Saldo Antar Bank (BCA -> BSI)' ? (
-                <span style={{ fontSize: 11.5, fontWeight: 800, color: '#0f766e', background: '#ccfbf1', padding: '4px 10px', borderRadius: 6 }}>
-                  🔁 Pindah Kas Internal: 🔵 BCA → 🟢 BSI (Tidak dihitung omzet/biaya)
-                </span>
-              ) : (
-                <>
-                  <span style={{ fontSize: 11, fontWeight: 800, color: '#0f172a', whiteSpace: 'nowrap' }}>
-                    🏦 Rekening Bank:
-                  </span>
-                  <select
-                    value={formRekeningBank}
-                    onChange={(e) => setFormRekeningBank(e.target.value)}
-                    style={{ padding: '6px 10px', borderRadius: 6, border: '1.5px solid #2563eb', background: '#ffffff', fontSize: 12, fontWeight: 800, color: '#1e3a8a' }}
-                  >
-                    <option value={REKENING_BANK.BSI}>🟢 BSI — Utama Bimbel (7373265521)</option>
-                    <option value={REKENING_BANK.BCA}>🔵 BCA — Operasional/Pribadi (8620553205)</option>
-                  </select>
-                </>
-              )}
-              <span style={{ fontSize: 11, fontWeight: 800, color: '#1e40af', whiteSpace: 'nowrap' }}>
-                Atas Nama di Mutasi:
+          {/* Pengingat ramah jika pilih Gaji Tentor di Form Cepat */}
+          {formKategori === 'Gaji Guru/Staf' && (
+            <div style={{
+              background: '#f0fdfa', border: '1.5px solid #5eead4', borderRadius: 10, padding: '10px 14px',
+              display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8,
+            }}>
+              <span style={{ fontSize: 12, color: '#0f766e', lineHeight: 1.5 }}>
+                💡 <b>Mau bayar gaji tentor (+ gabung admin) 1× transfer via Seabank agar sesi tentor otomatis LUNAS &amp; ada rincian per orang?</b> Gunakan tab <b>Honor Tentor</b>!
               </span>
-              <input
-                type="text"
-                placeholder={formTipe === 'Pemasukan' ? "Contoh: BCA a.n. Ibu Astatik / BSI a.n. Orang Tua" : "Contoh: BSI a.n. Rani / Jeremy / Listrik"}
-                value={formRekening}
-                onChange={(e) => setFormRekening(e.target.value)}
-                style={{ flex: 1, minWidth: 200, padding: '6px 10px', borderRadius: 6, border: '1px solid #93c5fd', background: '#eff6ff', fontSize: 12, fontWeight: 700 }}
-              />
+              {typeof onPindahTab === 'function' && (
+                <button
+                  type="button"
+                  onClick={() => onPindahTab('honor')}
+                  style={{
+                    background: '#0f766e', color: '#ffffff', border: 'none', borderRadius: 8,
+                    padding: '6px 12px', fontSize: 11.5, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap',
+                  }}
+                >
+                  Pindah ke Tab Honor Tentor →
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Baris Tambahan Khusus Transfer: Pilih Bank (BSI vs BCA), Nama Pemilik Rekening, & Pertanyaan Biaya Admin */}
+          {(formMetode === 'Transfer' || formKategori === 'Setor Kas dari Brankas') && (
+            <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 10, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                {formKategori === 'Pindah Saldo Antar Bank (BCA -> BSI)' ? (
+                  <span style={{ fontSize: 11.5, fontWeight: 800, color: '#0f766e', background: '#ccfbf1', padding: '4px 10px', borderRadius: 6 }}>
+                    🔁 Pindah Kas Internal: 🔵 BCA → 🟢 BSI (Tidak dihitung omzet/biaya)
+                  </span>
+                ) : (
+                  <>
+                    <span style={{ fontSize: 11, fontWeight: 800, color: '#0f172a', whiteSpace: 'nowrap' }}>
+                      🏦 Rekening Bank:
+                    </span>
+                    <select
+                      value={formRekeningBank}
+                      onChange={(e) => setFormRekeningBank(e.target.value)}
+                      style={{ padding: '6px 10px', borderRadius: 6, border: '1.5px solid #2563eb', background: '#ffffff', fontSize: 12, fontWeight: 800, color: '#1e3a8a' }}
+                    >
+                      <option value={REKENING_BANK.BSI}>🟢 BSI — Utama Bimbel (7373265521)</option>
+                      <option value={REKENING_BANK.BCA}>🔵 BCA — Operasional/Pribadi (8620553205)</option>
+                    </select>
+                  </>
+                )}
+                <span style={{ fontSize: 11, fontWeight: 800, color: '#1e40af', whiteSpace: 'nowrap' }}>
+                  Atas Nama di Mutasi:
+                </span>
+                <input
+                  type="text"
+                  placeholder={formTipe === 'Pemasukan' ? "Contoh: BCA a.n. Ibu Astatik / BSI a.n. Orang Tua" : "Contoh: Seabank — Wildan Bima Prakusya"}
+                  value={formRekening}
+                  onChange={(e) => setFormRekening(e.target.value)}
+                  style={{ flex: 1, minWidth: 200, padding: '6px 10px', borderRadius: 6, border: '1px solid #93c5fd', background: '#eff6ff', fontSize: 12, fontWeight: 700 }}
+                />
+              </div>
+
+              {/* Pertanyaan: Apakah ada biaya admin transfer? */}
+              {(formTipe === 'Pengeluaran' || formKategori === 'Pindah Saldo Antar Bank (BCA -> BSI)') && formKategori !== 'Biaya Admin Bank / Transfer' && formKategori !== 'Setor Kas dari Brankas' && (
+                <div style={{
+                  borderTop: '1px dashed #cbd5e1', paddingTop: 9,
+                  display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
+                }}>
+                  <span style={{ fontSize: 11.5, fontWeight: 800, color: '#334155' }}>
+                    💳 Apakah ada biaya admin transfer?
+                  </span>
+                  <div style={{ display: 'inline-flex', background: '#e2e8f0', borderRadius: 8, padding: 2, gap: 2 }}>
+                    <button
+                      type="button"
+                      onClick={() => setAdaBiayaAdmin(false)}
+                      style={{
+                        border: 'none', borderRadius: 6, padding: '4px 10px', fontSize: 11, fontWeight: 800, cursor: 'pointer',
+                        background: !adaBiayaAdmin ? '#ffffff' : 'transparent',
+                        color: !adaBiayaAdmin ? '#0f172a' : '#64748b',
+                      }}
+                    >
+                      Tidak (Rp 0)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAdaBiayaAdmin(true)}
+                      style={{
+                        border: 'none', borderRadius: 6, padding: '4px 10px', fontSize: 11, fontWeight: 800, cursor: 'pointer',
+                        background: adaBiayaAdmin ? '#d97706' : 'transparent',
+                        color: adaBiayaAdmin ? '#ffffff' : '#64748b',
+                      }}
+                    >
+                      Ya, Ada Biaya Admin
+                    </button>
+                  </div>
+
+                  {adaBiayaAdmin && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      {[
+                        { v: '2500', l: 'Rp 2.500 (BI-FAST)' },
+                        { v: '6500', l: 'Rp 6.500 (Online)' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.v}
+                          type="button"
+                          onClick={() => setFormBiayaAdmin(opt.v)}
+                          style={{
+                            padding: '4px 9px', borderRadius: 6, fontSize: 11, fontWeight: 800, cursor: 'pointer',
+                            border: formBiayaAdmin === opt.v ? '1.5px solid #d97706' : '1px solid #cbd5e1',
+                            background: formBiayaAdmin === opt.v ? '#fef3c7' : '#ffffff',
+                            color: formBiayaAdmin === opt.v ? '#92400e' : '#475569',
+                          }}
+                        >
+                          {opt.l}
+                        </button>
+                      ))}
+                      <InputRupiah
+                        value={formBiayaAdmin}
+                        onChange={(e) => setFormBiayaAdmin(e.target.value)}
+                        placeholder="Nominal admin"
+                        style={{ width: 115, padding: '5px 8px', borderRadius: 6, border: '1.5px solid #f59e0b', background: '#fffbeb', fontSize: 12, fontWeight: 800, color: '#92400e' }}
+                      />
+                      <span style={{ fontSize: 10.5, color: '#64748b' }}>
+                        (dicatat otomatis sebagai baris Biaya Admin Bank terpisah)
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </form>
