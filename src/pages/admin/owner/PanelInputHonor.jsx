@@ -23,7 +23,7 @@ import {
   collection, doc, writeBatch, serverTimestamp,
 } from 'firebase/firestore';
 import {
-  Users, Download, CheckCircle2, Loader2, PlusCircle,
+  Users, Wallet, Download, CheckCircle2, Loader2, PlusCircle,
   Building2, ShieldCheck, Calendar,
   ChevronDown, ChevronUp, ExternalLink, Send, X,
 } from 'lucide-react';
