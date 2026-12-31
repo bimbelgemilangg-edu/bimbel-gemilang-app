@@ -9,18 +9,16 @@
 // ============================================================
 import React, { useMemo, useState } from 'react';
 import { db } from '../../../firebase';
-import { collection, addDoc, serverTimestamp, doc, setDoc } from 'firebase/firestore';
+import { serverTimestamp, doc, setDoc } from 'firebase/firestore';
 import { Download, FileSpreadsheet, Plus, Search } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { KANAL, LABEL_KANAL, REKENING_BANK } from '../../../utils/kanalUang';
+import { KANAL, LABEL_KANAL } from '../../../utils/kanalUang';
 import {
-  KATEGORI_PRIVE, KATEGORI_GAJI, KATEGORI_SERAH, KATEGORI_OWNER_BARU,
   barisAudit, ringkasanAudit, trenBulanan, keCsvAudit, statusPlafon, PLAFON_DEFAULT, isCatatanOwner,
 } from '../../../utils/keuanganAudit';
 import { hitungSaldo } from './keuanganOwnerUtils';
-import InputRupiah from '../../../components/InputRupiah';
 
 const st = {
   kartu: { background: '#fff', border: '1px solid #e5e7eb', borderRadius: 14, padding: 14, marginBottom: 12 },
@@ -35,14 +33,13 @@ const st = {
   }),
 };
 
-export default function PanelAudit({ logs = [], rp = (n) => String(n), isMobile = false }) {
+export default function PanelAudit({ logs = [], rp = (n) => String(n), isMobile = false, onPindahTab = null }) {
   const kini = new Date();
   const [fBulan, setFBulan] = useState(`${kini.getFullYear()}-${String(kini.getMonth() + 1).padStart(2, '0')}`);
   const [fKantong, setFKantong] = useState('');
   const [fKategori, setFKategori] = useState('');
   const [fPencatat, setFPencatat] = useState('');
   const [cari, setCari] = useState('');
-  const [formBuka, setFormBuka] = useState(false);
   const [pesan, setPesan] = useState('');
   const [sett, setSett] = useState(null);
   const [formSett, setFormSett] = useState({ plafonKasAdmin: '', saldoAwalKas: '' });
@@ -55,11 +52,6 @@ export default function PanelAudit({ logs = [], rp = (n) => String(n), isMobile 
       });
     });
   }, []);
-  const [form, setForm] = useState({
-    type: 'Pengeluaran', date: `${fBulan}-${String(kini.getDate()).padStart(2, '0')}`,
-    category: KATEGORI_PRIVE, amount: '', note: '', memoOwner: '',
-    method: 'Tunai', kanalDari: KANAL.KAS_ADMIN, kanalKe: KANAL.BANK, rekeningBank: REKENING_BANK.BSI,
-  });
 
   const terpilah = useMemo(() => logs.filter((t) => {
     const b = barisAudit(t);
@@ -106,37 +98,6 @@ export default function PanelAudit({ logs = [], rp = (n) => String(n), isMobile 
     setPesan(`✓ PDF terunduh (${terpilah.length} baris).`);
   };
 
-  const simpan = async () => {
-    const nominal = parseInt(form.amount, 10);
-    if (!nominal || nominal <= 0) { setPesan('⚠ Nominal wajib diisi angka positif.'); return; }
-    try {
-      const dasar = {
-        type: form.type, date: form.date, category: form.category, amount: nominal,
-        note: form.note || form.category, memoOwner: form.memoOwner || '',
-        dicatatOleh: 'owner', createdAt: serverTimestamp(),
-        statusAudit: 'cocok', statusRekonsiliasi: 'verified',
-      };
-      if (form.type === 'Transfer') {
-        const pakaiBank = form.kanalDari === KANAL.BANK || form.kanalKe === KANAL.BANK;
-        await addDoc(collection(db, 'finance_logs'), {
-          ...dasar, method: 'Transfer', kanal: form.kanalDari,
-          kanalDari: form.kanalDari, kanalKe: form.kanalKe,
-          rekeningBank: pakaiBank ? (form.rekeningBank || REKENING_BANK.BSI) : '',
-        });
-      } else {
-        const kanal = form.method === 'Transfer' ? KANAL.BANK : form.method === 'Talangan pribadi (Mandiri owner)' ? KANAL.KAS_OWNER : KANAL.KAS_ADMIN;
-        await addDoc(collection(db, 'finance_logs'), {
-          ...dasar, method: form.method, kanal,
-          rekeningBank: kanal === KANAL.BANK ? (form.rekeningBank || REKENING_BANK.BSI) : '',
-        });
-      }
-      setPesan('✓ Transaksi owner tercatat & otomatis tersinkron ke saldo BSI/BCA.');
-      setForm((f) => ({ ...f, amount: '', note: '', memoOwner: '' }));
-    } catch (e) {
-      setPesan(`✗ Gagal mencatat: ${e?.message || e}`);
-    }
-  };
-
   return (
     <div>
       <div style={st.kartu}>
@@ -175,68 +136,13 @@ export default function PanelAudit({ logs = [], rp = (n) => String(n), isMobile 
         <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
           <button style={st.tombol(false)} onClick={unduhCsv}><FileSpreadsheet size={14} /> Unduh CSV</button>
           <button style={st.tombol(false)} onClick={unduhPdf}><Download size={14} /> Unduh PDF lengkap</button>
-          <button style={{ ...st.tombol(false), background: formBuka ? '#b45309' : '#5B2ECC' }} onClick={() => setFormBuka((v) => !v)}><Plus size={14} /> Catat transaksi owner</button>
+          {typeof onPindahTab === 'function' && (
+            <button style={{ ...st.tombol(false), background: '#2563eb' }} onClick={() => onPindahTab('catat')}><Plus size={14} /> Catat di Pintu Utama →</button>
+          )}
           <button style={{ ...st.tombol(false), background: '#f1f5f9', color: '#334155' }} onClick={() => { setFBulan(''); setFKantong(''); setFKategori(''); setFPencatat(''); setCari(''); }}>bersihkan filter</button>
         </div>
         {pesan && <div style={{ fontSize: 12, marginTop: 8, color: pesan.startsWith('✗') || pesan.startsWith('⚠') ? '#991b1b' : '#166534' }}>{pesan}</div>}
       </div>
-
-      {formBuka && (
-        <div style={st.kartu}>
-          <div style={st.label}>INPUT OWNER (dicatatOleh = owner; admin melihat badge, bukan memo pribadimu)</div>
-          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(4, 1fr)', gap: 8 }}>
-            <label style={st.label}>Tipe
-              <select style={st.input} value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
-                <option>Pengeluaran</option><option>Pemasukan</option><option>Transfer</option>
-              </select>
-            </label>
-            <label style={st.label}>Tanggal<input style={st.input} type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></label>
-            <label style={st.label}>Nominal (Rp)<InputRupiah style={st.input} value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="Contoh: 2.000.000" /></label>
-            <label style={st.label}>Kategori
-              <select style={st.input} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-                {[...KATEGORI_OWNER_BARU, ...daftarKategori.filter((k) => !KATEGORI_OWNER_BARU.includes(k))].map((k) => <option key={k}>{k}</option>)}
-              </select>
-            </label>
-            {form.type !== 'Transfer' && (
-              <label style={st.label}>Kantong uang
-                <select style={st.input} value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}>
-                  <option>Tunai</option><option>Transfer</option><option>Talangan pribadi (Mandiri owner)</option>
-                </select>
-              </label>
-            )}
-            {form.type === 'Transfer' && (
-              <>
-                <label style={st.label}>Dari kantong
-                  <select style={st.input} value={form.kanalDari} onChange={(e) => setForm({ ...form, kanalDari: e.target.value })}>
-                    {Object.values(KANAL).map((k) => <option key={k} value={k}>{LABEL_KANAL[k] || k}</option>)}
-                  </select>
-                </label>
-                <label style={st.label}>Ke kantong
-                  <select style={st.input} value={form.kanalKe} onChange={(e) => setForm({ ...form, kanalKe: e.target.value })}>
-                    {Object.values(KANAL).map((k) => <option key={k} value={k}>{LABEL_KANAL[k] || k}</option>)}
-                  </select>
-                </label>
-              </>
-            )}
-            {(form.method === 'Transfer' || (form.type === 'Transfer' && (form.kanalDari === KANAL.BANK || form.kanalKe === KANAL.BANK))) && (
-              <label style={st.label}>Rekening Bank
-                <select style={st.input} value={form.rekeningBank || REKENING_BANK.BSI} onChange={(e) => setForm({ ...form, rekeningBank: e.target.value })}>
-                  <option value={REKENING_BANK.BSI}>🟢 BSI (7373265521)</option>
-                  <option value={REKENING_BANK.BCA}>🔵 BCA (8620553205)</option>
-                </select>
-              </label>
-            )}
-            <label style={st.label}>Keterangan (terlihat admin)<input style={st.input} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="mis. serah kas Oktober / prive bulanan" /></label>
-            <label style={{ ...st.label, gridColumn: isMobile ? 'auto' : 'span 2' }}>Memo pribadi owner (TIDAK tampil di admin)<input style={st.input} value={form.memoOwner} onChange={(e) => setForm({ ...form, memoOwner: e.target.value })} placeholder="mis. 2jt utk orang tua, 1jt gajiku" /></label>
-          </div>
-          {form.category === KATEGORI_SERAH && form.type !== 'Transfer' && (
-            <div style={{ fontSize: 11.5, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '6px 10px', marginTop: 8 }}>
-              💡 Serah tunai akhir bulan lebih tepat dicatat sebagai <b>Transfer</b> kas admin → kas owner (uang pindah kantong, bukan pengeluaran) supaya analisis tidak bohong.
-            </div>
-          )}
-          <button style={{ ...st.tombol(false), marginTop: 10 }} onClick={simpan}>Simpan catatan owner</button>
-        </div>
-      )}
 
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(6, 1fr)', gap: 8 }}>
         {[
@@ -263,9 +169,11 @@ export default function PanelAudit({ logs = [], rp = (n) => String(n), isMobile 
               <div style={st.label}>🤝 SERAH TUNAI ADMIN → BANK / OWNER ({fBulan || 'semua'})</div>
               <div style={st.angka('#1d4ed8')}>{rp(totalSerah)}</div>
               <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 4 }}>{serahBulan.length} kali setor · uang pindah kantong, BUKAN pengeluaran.</div>
-              <button style={{ ...st.tombol(false), marginTop: 8, background: '#5B2ECC' }} onClick={() => { setFormBuka(true); setForm({ type: 'Transfer', date: `${fBulan || `${kini.getFullYear()}-${String(kini.getMonth() + 1).padStart(2, '0')}`}-${String(kini.getDate()).padStart(2, '0')}`, category: KATEGORI_SERAH, amount: '', note: 'Serah tunai kas admin ke Bank BSI', memoOwner: '', method: 'Transfer', kanalDari: KANAL.KAS_ADMIN, kanalKe: KANAL.BANK, rekeningBank: REKENING_BANK.BSI }); }}>
-                <Plus size={14} /> Catat serah tunai sekarang
-              </button>
+              {typeof onPindahTab === 'function' && (
+                <button style={{ ...st.tombol(false), marginTop: 8, background: '#2563eb' }} onClick={() => onPindahTab('catat')}>
+                  <Plus size={14} /> Catat di Pintu Utama →
+                </button>
+              )}
             </div>
             <div style={st.kartu}>
               <div style={st.label}>🏦 SALDO REKENING BANK RIIL (KUMULATIF)</div>

@@ -20,27 +20,22 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { db } from '../../../firebase';
 import {
-  collection, addDoc, doc, writeBatch, serverTimestamp,
+  collection, doc, writeBatch, serverTimestamp,
 } from 'firebase/firestore';
 import {
-  Crown, Save, Users, Wallet, Download, CheckCircle2, Loader2,
-  Receipt as ReceiptIcon, Building2, ShieldCheck, Calendar,
+  Users, Download, CheckCircle2, Loader2, PlusCircle,
+  Building2, ShieldCheck, Calendar,
   ChevronDown, ChevronUp, ExternalLink, Send, X,
 } from 'lucide-react';
 import { uploadElearningFile } from '../../../services/uploadService';
-import { KANAL, LABEL_KANAL_PENDEK, REKENING_BANK } from '../../../utils/kanalUang';
-import {
-  ambilNomorKwitansiBerikutnya, cetakKwitansi, rp,
-} from '../../../utils/kwitansi';
+import { KANAL, REKENING_BANK } from '../../../utils/kanalUang';
+import { rp } from '../../../utils/kwitansi';
 import {
   tanggalLokalHariIni, namaBulanDariKey, keyBulanIni,
   STATUS_SESI_VALID,
   deteksiKejanggalanSesi, deteksiTumpangTindih, LABEL_KEJANGGALAN,
 } from './keuanganOwnerUtils';
 import InputRupiah from '../../../components/InputRupiah';
-
-const KATEGORI_MASUK = ['Penjualan Modul/Buku', 'Penjualan Seragam', 'Kantin/Snack', 'Hibah/Donasi', 'Suntikan Modal Owner', 'Lainnya'];
-const KATEGORI_KELUAR = ['Gaji Guru/Staf', 'Gaji Admin', 'Gaji Owner (Prive)', 'Listrik & Air', 'Sewa Tempat', 'ATK & Perlengkapan', 'Internet/WiFi', 'Marketing/Iklan', 'Konsumsi', 'Biaya Admin Bank / Transfer', 'Maintenance/Service', 'Pembelian Aset', 'Lainnya'];
 
 const SUMBER_DANA_OPSI = [
   { id: 'BSI', label: '🟢 Bank BSI — Utama Bimbel (7373265521)', kanal: KANAL.BANK, rekeningBank: REKENING_BANK.BSI, method: 'Transfer' },
@@ -51,256 +46,39 @@ const SUMBER_DANA_OPSI = [
 
 const infoSumber = (id) => SUMBER_DANA_OPSI.find((x) => x.id === id) || SUMBER_DANA_OPSI[0];
 
-const methodDariKanal = (kanal) => (kanal === KANAL.BANK ? 'Transfer' : 'Tunai');
-
-const PanelInputHonor = ({ logs = [], teacherLogs = [], rp: rpProp, isMobile = false }) => {
+const PanelInputHonor = ({ logs = [], teacherLogs = [], rp: rpProp, isMobile = false, onPindahTab = null }) => {
   const rpFmt = rpProp || rp;
-  const [subTab, setSubTab] = useState('honor'); // 'honor' | 'input'
 
   return (
     <div>
-      <div style={styles.subTabRow}>
-        <button type="button" onClick={() => setSubTab('honor')} style={styles.subTab(subTab === 'honor')}>
-          <Users size={14} /> Pembayaran Gaji &amp; Honor
-        </button>
-        <button type="button" onClick={() => setSubTab('input')} style={styles.subTab(subTab === 'input')}>
-          <Wallet size={14} /> Input Transaksi Owner
-        </button>
-      </div>
-      {subTab === 'honor' && <BagianHonor logs={logs} teacherLogs={teacherLogs} rpFmt={rpFmt} isMobile={isMobile} />}
-      {subTab === 'input' && <BagianInput rpFmt={rpFmt} />}
+      {typeof onPindahTab === 'function' && (
+        <div style={{
+          display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10,
+          background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 12, padding: '10px 14px', marginBottom: 14,
+        }}>
+          <span style={{ fontSize: 12, color: '#334155', lineHeight: 1.45 }}>
+            <b>Pintu Khusus Pembayaran Gaji Tentor &amp; Admin.</b> Untuk mencatat transaksi operasional lain (listrik, WiFi, sewa, prive, pindah kas antar bank), gunakan satu pintu <b>Catat Transaksi</b>.
+          </span>
+          <button
+            type="button"
+            onClick={() => onPindahTab('catat')}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 12px',
+              borderRadius: 9, border: 'none', background: '#0f172a', color: '#ffffff',
+              fontSize: 11.5, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap',
+            }}
+          >
+            <PlusCircle size={13} /> Buka Catat Transaksi →
+          </button>
+        </div>
+      )}
+      <BagianHonor logs={logs} teacherLogs={teacherLogs} rpFmt={rpFmt} isMobile={isMobile} />
     </div>
   );
 };
 
 // ============================================================
-// A. INPUT TRANSAKSI OWNER
-// ============================================================
-const BagianInput = ({ rpFmt }) => {
-  const [form, setForm] = useState({
-    type: 'Pengeluaran',
-    date: tanggalLokalHariIni(),
-    category: '',
-    amount: '',
-    kanal: KANAL.BANK,
-    rekeningBank: REKENING_BANK.BSI,
-    namaSiswa: '',
-    note: '',
-    refTransfer: '',
-    adaBiayaAdmin: false,
-    biayaAdmin: '2500',
-    mintaKwitansi: false,
-  });
-  const [buktiFile, setBuktiFile] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [pesan, setPesan] = useState(null);
-
-  const update = (k, v) => setForm((p) => ({ ...p, [k]: v }));
-  const kategori = form.type === 'Pemasukan' ? KATEGORI_MASUK : KATEGORI_KELUAR;
-  const method = methodDariKanal(form.kanal);
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    const nominal = parseInt(form.amount, 10) || 0;
-    if (nominal <= 0) return setPesan('⚠️ Nominal harus diisi!');
-    if (!form.category) return setPesan('⚠️ Pilih kategori!');
-    if (!form.date) return setPesan('⚠️ Tanggal harus diisi!');
-    if (form.kanal === KANAL.BANK && form.type === 'Pemasukan' && !form.refTransfer.trim() && !buktiFile) {
-      return setPesan('⛔ Pemasukan via bank wajib diisi nomor referensi ATAU upload foto struk (buat rekonsiliasi).');
-    }
-
-    setBusy(true);
-    setPesan(null);
-    try {
-      let buktiUrl = '';
-      if (buktiFile) {
-        const hasil = await uploadElearningFile(buktiFile, `bukti_transfer/${form.date.replace(/-/g, '')}`);
-        if (hasil?.success && hasil.downloadURL) buktiUrl = hasil.downloadURL;
-        else throw new Error('Upload bukti gagal: ' + (hasil?.error || 'tidak ada URL'));
-      }
-
-      let noKwitansi = '';
-      if (form.type === 'Pemasukan' && form.mintaKwitansi) {
-        noKwitansi = await ambilNomorKwitansiBerikutnya(new Date(`${form.date}T00:00:00`));
-      }
-
-      const dataLog = {
-        type: form.type,
-        date: form.date,
-        category: form.category,
-        amount: nominal,
-        method,
-        kanal: form.kanal,
-        rekeningBank: form.kanal === KANAL.BANK ? (form.rekeningBank || REKENING_BANK.BSI) : '',
-        note: form.note.trim() || `${form.category} (input owner)`,
-        namaSiswa: form.namaSiswa.trim(),
-        studentId: '',
-        refTransfer: form.refTransfer.trim(),
-        buktiUrl,
-        noKwitansi,
-        statusAudit: 'cocok',
-        statusRekonsiliasi: 'verified',
-        dicatatOleh: 'owner',
-        createdAt: serverTimestamp(),
-      };
-      const feeAngka = (form.kanal === KANAL.BANK && form.type === 'Pengeluaran' && form.adaBiayaAdmin && form.category !== 'Biaya Admin Bank / Transfer')
-        ? (parseInt(form.biayaAdmin, 10) || 0)
-        : 0;
-
-      if (feeAngka > 0) {
-        const batch = writeBatch(db);
-        const mainRef = doc(collection(db, 'finance_logs'));
-        batch.set(mainRef, { ...dataLog, biayaAdminTransfer: feeAngka });
-        const feeRef = doc(collection(db, 'finance_logs'));
-        batch.set(feeRef, {
-          type: 'Pengeluaran',
-          date: form.date,
-          category: 'Biaya Admin Bank / Transfer',
-          amount: feeAngka,
-          method: 'Transfer',
-          kanal: KANAL.BANK,
-          rekeningBank: form.rekeningBank || REKENING_BANK.BSI,
-          refTransfer: form.refTransfer.trim(),
-          note: `Biaya Admin Transfer — ${form.note.trim() || form.category}`,
-          idPembayaranInduk: mainRef.id,
-          statusAudit: 'cocok',
-          statusRekonsiliasi: 'verified',
-          dicatatOleh: 'owner',
-          createdAt: serverTimestamp(),
-        });
-        await batch.commit();
-      } else {
-        await addDoc(collection(db, 'finance_logs'), dataLog);
-      }
-
-      setPesan(`✅ ${form.type} ${rpFmt(nominal)}${feeAngka > 0 ? ` + Admin Bank ${rpFmt(feeAngka)}` : ''} tercatat di ${form.kanal === KANAL.BANK ? `Bank ${form.rekeningBank || 'BSI'}` : LABEL_KANAL_PENDEK[form.kanal]}.`);
-      const dataCetak = noKwitansi
-        ? { nomor: noKwitansi, tanggal: form.date, diterimaDari: form.namaSiswa || 'Pembayaran Umum', jumlah: nominal, keperluan: form.note || form.category, metode: method, refTransfer: form.refTransfer, penandaTangan: 'Owner' }
-        : null;
-      setForm((p) => ({ ...p, amount: '', note: '', category: '', namaSiswa: '', refTransfer: '', adaBiayaAdmin: false, mintaKwitansi: false }));
-      setBuktiFile(null);
-      if (dataCetak && window.confirm('Kwitansi bernomor sudah dibuat. Cetak sekarang?')) cetakKwitansi(dataCetak);
-    } catch (err) {
-      setPesan('❌ Gagal menyimpan: ' + err.message);
-    }
-    setBusy(false);
-  };
-
-  return (
-    <div style={styles.card}>
-      <h3 style={styles.cardTitle}><Crown size={16} color="#b45309" /> Input Transaksi Owner</h3>
-      <p style={styles.ket}>
-        Catat pengeluaran/pemasukan di luar kas harian admin (sewa, listrik, WiFi, pembelian aset, prive, dll.) lengkap dengan rekening bank dan foto struk bukti transfer.
-      </p>
-
-      {pesan && <div style={styles.pesanBox}>{pesan}</div>}
-
-      <form onSubmit={handleSubmit}>
-        <div style={styles.grid2}>
-          <div style={styles.inputGroup}>
-            <label style={styles.label}>Jenis</label>
-            <div style={{ display: 'flex', gap: 6 }}>
-              <button type="button" onClick={() => update('type', 'Pemasukan')} style={styles.toggle(form.type === 'Pemasukan', '#10b981')}>💰 Pemasukan</button>
-              <button type="button" onClick={() => update('type', 'Pengeluaran')} style={styles.toggle(form.type === 'Pengeluaran', '#ef4444')}>📤 Pengeluaran</button>
-            </div>
-          </div>
-          <div style={styles.inputGroup}>
-            <label style={styles.label}>Tanggal Transaksi</label>
-            <input type="date" value={form.date} max="2999-12-31" onChange={(e) => update('date', e.target.value)} style={styles.input} required />
-          </div>
-          <div style={styles.inputGroup}>
-            <label style={styles.label}>Kategori</label>
-            <select value={form.category} onChange={(e) => update('category', e.target.value)} style={styles.input}>
-              <option value="">-- Pilih Kategori --</option>
-              {kategori.map((k) => <option key={k} value={k}>{k}</option>)}
-            </select>
-          </div>
-          <div style={styles.inputGroup}>
-            <label style={styles.label}>Nominal (Rp)</label>
-            <InputRupiah value={form.amount} onChange={(e) => update('amount', e.target.value)} placeholder="Contoh: 500.000" style={{ ...styles.input, fontSize: 16, fontWeight: 800 }} required />
-          </div>
-          <div style={styles.inputGroup}>
-            <label style={styles.label}>Kanal Uang</label>
-            <select value={form.kanal} onChange={(e) => update('kanal', e.target.value)} style={styles.input}>
-              <option value={KANAL.BANK}>🏦 Rekening Bank Bimbel (BSI / BCA)</option>
-              <option value={KANAL.KAS_OWNER}>🏠 Kas Owner (tunai di tangan owner)</option>
-              <option value={KANAL.KAS_ADMIN}>💵 Kas Tunai di Admin (brankas kasir)</option>
-            </select>
-          </div>
-          <div style={styles.inputGroup}>
-            <label style={styles.label}>Nama Pihak Terkait (opsional)</label>
-            <input type="text" value={form.namaSiswa} onChange={(e) => update('namaSiswa', e.target.value)} placeholder="Contoh: PLN / Indihome / Toko ATK" style={styles.input} />
-          </div>
-        </div>
-
-        <div style={styles.inputGroup}>
-          <label style={styles.label}>Keterangan</label>
-          <textarea value={form.note} onChange={(e) => update('note', e.target.value)} placeholder="Contoh: Bayar token listrik & WiFi Desember" style={{ ...styles.input, height: 60, resize: 'vertical' }} />
-        </div>
-
-        {form.kanal === KANAL.BANK && (
-          <div style={styles.buktiBox}>
-            <div style={styles.inputGroup}>
-              <label style={styles.label}>Rekening Bank</label>
-              <select value={form.rekeningBank || REKENING_BANK.BSI} onChange={(e) => update('rekeningBank', e.target.value)} style={styles.input}>
-                <option value="BSI">🟢 BSI — Rekening Utama Bimbel (7373265521)</option>
-                <option value="BCA">🔵 BCA — Rekening Operasional/Pribadi (8620553205)</option>
-              </select>
-            </div>
-            <div style={styles.grid2}>
-              <div style={styles.inputGroup}>
-                <label style={styles.label}>No. Referensi / Struk Bank {form.type === 'Pemasukan' && <span style={{ color: '#ef4444' }}>*wajib (jika tanpa foto)</span>}</label>
-                <input type="text" value={form.refTransfer} onChange={(e) => update('refTransfer', e.target.value)} placeholder="Contoh: FT26365..." style={styles.input} />
-              </div>
-              <div style={styles.inputGroup}>
-                <label style={styles.label}>Foto Struk / Bukti Transfer</label>
-                <input type="file" accept="image/*" onChange={(e) => setBuktiFile(e.target.files?.[0] || null)} style={{ ...styles.input, padding: 8, background: 'white' }} />
-              </div>
-            </div>
-            {form.type === 'Pengeluaran' && form.category !== 'Biaya Admin Bank / Transfer' && (
-              <div style={{ borderTop: '1px dashed #93c5fd', paddingTop: 10, paddingBottom: 10, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 11.5, fontWeight: 800, color: '#1e3a8a' }}>💳 Apakah ada biaya admin transfer?</span>
-                <div style={{ display: 'inline-flex', background: '#dbeafe', borderRadius: 8, padding: 2, gap: 2 }}>
-                  <button type="button" onClick={() => update('adaBiayaAdmin', false)} style={{ border: 'none', borderRadius: 6, padding: '4px 10px', fontSize: 11, fontWeight: 800, cursor: 'pointer', background: !form.adaBiayaAdmin ? '#fff' : 'transparent', color: !form.adaBiayaAdmin ? '#0f172a' : '#475569' }}>
-                    Tidak (Rp 0)
-                  </button>
-                  <button type="button" onClick={() => update('adaBiayaAdmin', true)} style={{ border: 'none', borderRadius: 6, padding: '4px 10px', fontSize: 11, fontWeight: 800, cursor: 'pointer', background: form.adaBiayaAdmin ? '#d97706' : 'transparent', color: form.adaBiayaAdmin ? '#fff' : '#475569' }}>
-                    Ya, Ada Biaya Admin
-                  </button>
-                </div>
-                {form.adaBiayaAdmin && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    {[{ v: '2500', l: '2.500 (BI-FAST)' }, { v: '6500', l: '6.500 (Online)' }].map((o) => (
-                      <button key={o.v} type="button" onClick={() => update('biayaAdmin', o.v)} style={{ padding: '4px 9px', borderRadius: 6, fontSize: 11, fontWeight: 800, cursor: 'pointer', border: form.biayaAdmin === o.v ? '1.5px solid #d97706' : '1px solid #cbd5e1', background: form.biayaAdmin === o.v ? '#fef3c7' : '#fff', color: form.biayaAdmin === o.v ? '#92400e' : '#475569' }}>
-                        {o.l}
-                      </button>
-                    ))}
-                    <InputRupiah value={form.biayaAdmin} onChange={(e) => update('biayaAdmin', e.target.value)} style={{ width: 110, padding: '5px 8px', borderRadius: 6, border: '1.5px solid #f59e0b', background: '#fffbeb', fontSize: 12, fontWeight: 800, color: '#92400e' }} />
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {form.type === 'Pemasukan' && (
-          <label style={styles.checkboxRow}>
-            <input type="checkbox" checked={form.mintaKwitansi} onChange={(e) => update('mintaKwitansi', e.target.checked)} />
-            <ReceiptIcon size={13} color="#7c3aed" /> Buatkan nomor kwitansi resmi (KWT-...) — bisa langsung dicetak
-          </label>
-        )}
-
-        <button type="submit" disabled={busy} style={styles.btnSubmit(busy)}>
-          {busy ? <Loader2 size={15} className="spin" /> : <Save size={15} />}
-          {busy ? 'Menyimpan...' : `Simpan ${form.type}`}
-        </button>
-      </form>
-    </div>
-  );
-};
-
-// ============================================================
-// B. REKAP & PEMBAYARAN GAJI KOLEKTIF (1 TRANSFER BANK VIA SEABANK)
+// REKAP & PEMBAYARAN GAJI KOLEKTIF (1 TRANSFER BANK VIA SEABANK)
 // ============================================================
 const BagianHonor = ({ logs = [], teacherLogs = [], rpFmt, isMobile = false }) => {
   const [bulan, setBulan] = useState(keyBulanIni());

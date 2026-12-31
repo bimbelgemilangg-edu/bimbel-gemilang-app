@@ -10,7 +10,7 @@ import { db } from '../../firebase';
 import { collection, doc, onSnapshot } from 'firebase/firestore';
 import {
   Crown, LogOut, Eye, EyeOff, LayoutDashboard, CreditCard,
-  Users, Scale, SlidersHorizontal, ChevronDown, ChevronUp, ArrowLeft,
+  Users, Scale, SlidersHorizontal, ChevronDown, ChevronUp, ArrowLeft, PlusCircle,
 } from 'lucide-react';
 import {
   normalisasiLog, normalisasiStudent, normalisasiTagihan, normalisasiTeacherLog,
@@ -23,6 +23,7 @@ import PanelAnalisis from './owner/PanelAnalisis';
 import PanelNeraca from './owner/PanelNeraca';
 import PanelRekonsiliasi from './owner/PanelRekonsiliasi';
 import PanelInputHonor from './owner/PanelInputHonor';
+import FormTransaksiOwnerSatuPintu from './owner/FormTransaksiOwnerSatuPintu';
 import PanelAudit from './owner/PanelAudit';
 import PanelManajemenEksekutif from './owner/PanelManajemenEksekutif';
 import PanelSimulasiKelas from './owner/PanelSimulasiKelas';
@@ -30,6 +31,7 @@ import PanelAuditMutasiOwner from './owner/PanelAuditMutasiOwner';
 
 const TABS_UTAMA = [
   { id: 'posisi', label: 'Dashboard Keuangan', ikon: LayoutDashboard },
+  { id: 'catat', label: 'Catat Transaksi', ikon: PlusCircle },
   { id: 'mutasi', label: 'Mutasi BSI & BCA', ikon: CreditCard },
   { id: 'honor', label: 'Honor Tentor', ikon: Users },
   { id: 'simulasi', label: 'Simulasi Kelas', ikon: Scale },
@@ -240,6 +242,9 @@ const OwnerFinance = () => {
         {tab === 'posisi' && (
           <PanelPosisi {...panelProps} terakhirUpdate={terakhirUpdate} />
         )}
+        {tab === 'catat' && (
+          <FormTransaksiOwnerSatuPintu logs={logs} rp={rp} isMobile={isMobile} onPindahTab={setTab} />
+        )}
         {tab === 'mutasi' && (
           <PanelAuditMutasiOwner {...panelProps} />
         )}
@@ -259,7 +264,7 @@ const OwnerFinance = () => {
           <PanelRekonsiliasi logs={logs} rp={rp} isMobile={isMobile} />
         )}
         {tab === 'audit' && (
-          <PanelAudit logs={logs} rp={rp} isMobile={isMobile} />
+          <PanelAudit logs={logs} rp={rp} isMobile={isMobile} onPindahTab={setTab} />
         )}
         {tab === 'analisis' && (
           <PanelAnalisis {...panelProps} privacyMode={privacyMode} />

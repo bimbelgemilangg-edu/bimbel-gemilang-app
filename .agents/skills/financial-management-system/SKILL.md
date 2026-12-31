@@ -41,6 +41,13 @@ description: >-
      - Catat biaya admin transfer secara terpisah (`Biaya Admin Bank / Transfer`) jika ada.
      - Tandai sesi mengajar tentor terkait di `teacher_logs` sebagai `Lunas` secara atomik (`writeBatch`).
 
+6. **PRINSIP SATU PINTU PENCATATAN (SINGLE ENTRY POINT):**
+   - **DILARANG** membuat form input transaksi duplikat yang tersebar di banyak tab (yang membuat pengguna bingung & bukti struk tidak seragam).
+   - Di Portal Owner, pencatatan transaksi **WAJIB** satu pintu terpusat:
+     - **Transaksi Non-Gaji** (Pengeluaran, Pemasukan, Pindah Kas/Antar Bank) → 1 pintu di tab **`Catat Transaksi`** (`FormTransaksiOwnerSatuPintu.jsx`) lengkap dengan foto struk, no. ref, pihak terkait, biaya admin, memo pribadi, dan cek anti-duplikat.
+     - **Pembayaran Gaji Tentor & Admin** → 1 pintu khusus di tab **`Honor Tentor`** (`PanelInputHonor.jsx`).
+     - Tab **Mutasi BSI & BCA** & **Audit** murni untuk pemantauan, cek selisih, radar kejanggalan merah, dan verifikasi (hanya menyediakan tombol pintas ke pintu utama).
+
 ---
 
 ## Prosedur Audit Forensik Saat Saldo Aplikasi ≠ Saldo m-Banking

@@ -13,7 +13,7 @@
 import React, { useState, useMemo } from 'react';
 import { db } from '../../../firebase';
 import {
-  collection, doc, addDoc, deleteDoc, updateDoc, writeBatch, serverTimestamp,
+  doc, updateDoc, writeBatch, serverTimestamp,
 } from 'firebase/firestore';
 import {
   Wallet, ShieldCheck, CheckCircle2, AlertTriangle, RefreshCw,
@@ -39,23 +39,6 @@ const DAFTAR_BULAN_2026 = (() => {
   });
 })();
 
-const KATEGORI_PILIHAN = [
-  { id: 'Gaji Guru/Staf', label: '👨‍🏫 Gaji Tentor', defaultKeluar: true },
-  { id: 'Gaji Admin', label: '💼 Gaji Admin', defaultKeluar: true },
-  { id: 'Gaji Owner (Prive)', label: '👑 Gaji Owner (Prive Pribadi)', defaultKeluar: true },
-  { id: 'Listrik & Air', label: '⚡ Listrik & Air', defaultKeluar: true },
-  { id: 'WiFi & Internet', label: '📶 WiFi & Internet', defaultKeluar: true },
-  { id: 'Sewa Tempat', label: '🏢 Sewa Tempat', defaultKeluar: true },
-  { id: 'Marketing/Iklan', label: '📢 Marketing & Iklan', defaultKeluar: true },
-  { id: 'Setor Kas dari Brankas', label: '💵 Setoran Tunai Brankas ke Bank (Pindah Kas)', defaultKeluar: false },
-  { id: 'Pindah Saldo Antar Bank (BCA -> BSI)', label: '🔁 Pindah Saldo BCA → BSI (Pindah Kas)', defaultKeluar: false },
-  { id: 'SPP Siswa (Transfer)', label: '🎓 SPP Siswa (Transfer Bank)', defaultKeluar: false },
-  { id: 'Perlengkapan / ATK', label: '📦 Modul & ATK', defaultKeluar: true },
-  { id: 'Konsumsi & Snack', label: '☕ Konsumsi / Snack', defaultKeluar: true },
-  { id: 'Biaya Admin Bank / Transfer', label: '🏦 Biaya Admin Bank / BI-FAST', defaultKeluar: true },
-  { id: 'Operasional Lainnya', label: '⚙️ Operasional Lainnya', defaultKeluar: true },
-];
-
 export default function PanelAuditMutasiOwner({
   logs = [],
   teacherLogs = [],
@@ -78,23 +61,6 @@ export default function PanelAuditMutasiOwner({
   const [filterBank, setFilterBank] = useState('semua'); // 'semua' | 'BSI' | 'BCA'
   const [searchQuery, setSearchQuery] = useState('');
 
-  // State Form Cepat Mutasi
-  const [formTanggal, setFormTanggal] = useState(() => new Date().toISOString().slice(0, 10));
-  const [formTipe, setFormTipe] = useState('Pengeluaran'); // 'Pengeluaran' | 'Pemasukan'
-  const [formMetode, setFormMetode] = useState('Transfer'); // 'Transfer' | 'Tunai'
-  const [formKategori, setFormKategori] = useState('Gaji Guru/Staf');
-  const [formNominal, setFormNominal] = useState('');
-  const [formKeterangan, setFormKeterangan] = useState('');
-  const [formRekening, setFormRekening] = useState('');
-  const [formRekeningBank, setFormRekeningBank] = useState(REKENING_BANK.BSI);
-  const [adaBiayaAdmin, setAdaBiayaAdmin] = useState(false);
-  const [formBiayaAdmin, setFormBiayaAdmin] = useState('2500');
-  const [savingLog, setSavingLog] = useState(false);
-
-  // State 1-Klik Pembukuan Gaji
-  const [nominalGajiTentorCustom, setNominalGajiTentorCustom] = useState('');
-  const [processingGaji, setProcessingGaji] = useState(false);
-
   // Saldo Kumulatif Seluruh Waktu per Bank di Sistem (murni penjumlahan buku besar — minus tampil apa adanya)
   const saldoKumulatifSistem = useMemo(() => hitungSaldo(logs), [logs]);
   const saldoTertahanBSI = Number(financeSettings?.saldoTertahanBSI ?? 50000);
@@ -107,16 +73,8 @@ export default function PanelAuditMutasiOwner({
   // Modal Preview Bukti Transfer
   const [previewBukti, setPreviewBukti] = useState(null);
 
-  // Otomatis sinkronkan tanggal form saat bulan pilihan berubah
   const handleGantiBulan = (bln) => {
     setBulanPilihan(bln);
-    const d = new Date();
-    const currBln = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    if (bln === currBln) {
-      setFormTanggal(d.toISOString().slice(0, 10));
-    } else {
-      setFormTanggal(`${bln}-15`);
-    }
   };
 
   const handleBulanSebelumnya = () => {
@@ -433,157 +391,7 @@ export default function PanelAuditMutasiOwner({
     };
   }, [logs, bulanPilihan]);
 
-  // AKSI 1: Simpan Transaksi Baru yang Belum Tercatat
-  const handleSimpanTransaksiManual = async (e) => {
-    e.preventDefault();
-    const nominal = parseInt(formNominal, 10) || 0;
-    if (nominal <= 0) {
-      alert('⚠️ Masukkan nominal transaksi!');
-      return;
-    }
-
-    setSavingLog(true);
-    try {
-      const isSetorBrankas = formKategori === 'Setor Kas dari Brankas';
-      const isPindahAntarBank = formKategori === 'Pindah Saldo Antar Bank (BCA -> BSI)';
-      const namaRek = formRekening.trim();
-      const targetTipe = (isSetorBrankas || isPindahAntarBank) ? 'Transfer' : formTipe;
-
-      // 🛡️ ANTI-DUPLIKAT (±3 hari, nominal sama — cegah setor kas/mutasi tercatat dobel oleh Admin & Owner)
-      const targetMs = new Date(`${formTanggal}T00:00:00`).getTime();
-      const mirip = logs.find((l) => {
-        if (Number(l.amount || 0) !== nominal) return false;
-        if (l.type !== targetTipe) return false;
-        const tMs = l.date ? new Date(`${l.date}T00:00:00`).getTime() : NaN;
-        return Number.isFinite(tMs) && Math.abs(tMs - targetMs) <= 3 * 86400000;
-      });
-      if (mirip) {
-        const lanjut = window.confirm(
-          `⚠️ POTENSI TRANSAKSI DOBEL TERDETEKSI!\n\n` +
-          `Di buku besar sudah ada transaksi ${mirip.type} sebesar ${formatRp(nominal)} pada tanggal ${mirip.date}:\n` +
-          `• Kategori : ${mirip.category || '-'}\n` +
-          `• Catatan  : ${mirip.note || '-'}\n` +
-          `• Dicatat  : ${mirip.dicatatOleh || 'admin'}\n\n` +
-          `Apakah Anda yakin ini transaksi BERBEDA dan bukan dobel dari catatan admin?`
-        );
-        if (!lanjut) {
-          setSavingLog(false);
-          return;
-        }
-      }
-
-      let payload;
-      if (isSetorBrankas) {
-        // FIX: Setor tunai brankas ke bank adalah PINDAH KAS (Transfer), bukan omzet baru!
-        payload = {
-          type: 'Transfer',
-          date: formTanggal,
-          category: formKategori,
-          amount: nominal,
-          method: 'Tunai',
-          kanal: KANAL.KAS_ADMIN,
-          kanalDari: KANAL.KAS_ADMIN,
-          kanalKe: KANAL.BANK,
-          rekeningBank: formRekeningBank || REKENING_BANK.BSI,
-          refTransfer: namaRek || `Setor Brankas ke ${formRekeningBank || 'BSI'}`,
-          note: (formKeterangan.trim() || `Setoran Tunai Brankas ke Bank ${formRekeningBank || 'BSI'}`) + (namaRek ? ` [Rek: ${namaRek}]` : ''),
-          statusAudit: 'cocok',
-          statusRekonsiliasi: 'verified',
-          dicatatOleh: 'Owner (Audit Mandiri)',
-          createdAt: serverTimestamp(),
-        };
-      } else if (isPindahAntarBank) {
-        // Pindah saldo antar bank (BCA -> BSI): bukan pemasukan & bukan pengeluaran
-        payload = {
-          type: 'Transfer',
-          date: formTanggal,
-          category: formKategori,
-          amount: nominal,
-          method: 'Transfer',
-          kanal: KANAL.BANK,
-          kanalDari: KANAL.BANK,
-          kanalKe: KANAL.BANK,
-          rekeningBankDari: REKENING_BANK.BCA,
-          rekeningBankKe: REKENING_BANK.BSI,
-          rekeningBank: REKENING_BANK.BSI,
-          refTransfer: namaRek || 'Pindah Saldo BCA -> BSI',
-          note: (formKeterangan.trim() || 'Pindah Saldo BCA ke BSI Bimbel') + (namaRek ? ` [Rek: ${namaRek}]` : ''),
-          statusAudit: 'cocok',
-          statusRekonsiliasi: 'verified',
-          dicatatOleh: 'Owner (Audit Mandiri)',
-          createdAt: serverTimestamp(),
-        };
-      } else {
-        const kanalDipilih = formMetode === 'Transfer' ? KANAL.BANK : KANAL.KAS_ADMIN;
-        payload = {
-          type: formTipe,
-          date: formTanggal,
-          category: formKategori,
-          amount: nominal,
-          method: formMetode,
-          kanal: kanalDipilih,
-          rekeningBank: formMetode === 'Transfer' ? (formRekeningBank || REKENING_BANK.BSI) : '',
-          refTransfer: namaRek,
-          note: (formKeterangan.trim() || `${formKategori} (${formMetode === 'Transfer' ? `m-Banking ${formRekeningBank || 'BSI'}` : 'Kasir Tunai'})`) + (namaRek ? ` [Rek: ${namaRek}]` : ''),
-          statusAudit: 'cocok',
-          statusRekonsiliasi: 'verified',
-          dicatatOleh: 'Owner (Audit Mandiri)',
-          createdAt: serverTimestamp(),
-        };
-      }
-
-      const nominalBiayaAdmin = (
-        adaBiayaAdmin &&
-        (formMetode === 'Transfer' || isPindahAntarBank) &&
-        (formTipe === 'Pengeluaran' || isPindahAntarBank) &&
-        formKategori !== 'Biaya Admin Bank / Transfer'
-      ) ? (parseInt(formBiayaAdmin, 10) || 0) : 0;
-
-      const bankBiaya = isPindahAntarBank ? REKENING_BANK.BCA : (formRekeningBank || REKENING_BANK.BSI);
-
-      if (nominalBiayaAdmin > 0) {
-        const batch = writeBatch(db);
-        const mainRef = doc(collection(db, 'finance_logs'));
-        batch.set(mainRef, { ...payload, biayaAdminTransfer: nominalBiayaAdmin });
-        const feeRef = doc(collection(db, 'finance_logs'));
-        batch.set(feeRef, {
-          type: 'Pengeluaran',
-          date: formTanggal,
-          category: 'Biaya Admin Bank / Transfer',
-          amount: nominalBiayaAdmin,
-          method: 'Transfer',
-          kanal: KANAL.BANK,
-          rekeningBank: bankBiaya,
-          refTransfer: namaRek || `Admin Transfer ${bankBiaya}`,
-          note: `Biaya Admin Transfer — ${formKeterangan.trim() || formKategori}`,
-          idPembayaranInduk: mainRef.id,
-          statusAudit: 'cocok',
-          statusRekonsiliasi: 'verified',
-          dicatatOleh: 'Owner (Audit Mandiri)',
-          createdAt: serverTimestamp(),
-        });
-        await batch.commit();
-      } else {
-        await addDoc(collection(db, 'finance_logs'), payload);
-      }
-
-      setFormNominal('');
-      setFormKeterangan('');
-      setFormRekening('');
-      setAdaBiayaAdmin(false);
-      alert(
-        `✅ Berhasil! Transaksi ${formKategori} sebesar ${formatRp(nominal)}` +
-        `${nominalBiayaAdmin > 0 ? ` + Biaya Admin Bank ${formatRp(nominalBiayaAdmin)}` : ''} berhasil dicatat & ditandai Cocok.`
-      );
-    } catch (err) {
-      console.error('Gagal mencatat mutasi:', err);
-      alert('Gagal menyimpan transaksi: ' + err.message);
-    } finally {
-      setSavingLog(false);
-    }
-  };
-
-  // AKSI 2: Toggle Status Checklist Audit ("Sudah Dicocokkan") — sinkron penuh dengan PanelRekonsiliasi
+  // AKSI 1: Toggle Status Checklist Audit ("Sudah Dicocokkan") — sinkron penuh dengan PanelRekonsiliasi
   const handleToggleAudit = async (logId, statusSekarang) => {
     const nextCocok = !statusSekarang;
     try {
@@ -621,88 +429,6 @@ export default function PanelAuditMutasiOwner({
       alert(`✅ Semua mutasi bank bulan ${bulanPilihan} berhasil ditandai Cocok!`);
     } catch (err) {
       alert('Gagal menandai cocok: ' + err.message);
-    }
-  };
-
-  // AKSI 4: 1-Klik Bukukan Gaji Tentor Bulan Ini
-  const handleBukukanGajiTentor = async () => {
-    const nominalRiil = parseInt(nominalGajiTentorCustom, 10) || rekapTentorBulanIni.totalNominalEstimasi || 4500000;
-    const konfirmasi = window.confirm(
-      `Konfirmasi Pembukuan Gaji Tentor Bulan ${bulanPilihan}:\n\n` +
-      `Nominal: ${formatRp(nominalRiil)}\n` +
-      `Kategori: Gaji Guru/Staf (Rekening Bank Bimbel)\n\n` +
-      `Lanjutkan penyimpanan?`
-    );
-    if (!konfirmasi) return;
-
-    setProcessingGaji(true);
-    try {
-      const today = new Date().toISOString().slice(0, 10);
-      const batch = writeBatch(db);
-
-      const logRef = doc(collection(db, 'finance_logs'));
-      batch.set(logRef, {
-        type: 'Pengeluaran',
-        date: `${bulanPilihan}-28`,
-        category: 'Gaji Guru/Staf',
-        amount: nominalRiil,
-        method: 'Transfer',
-        kanal: KANAL.BANK,
-        rekeningBank: REKENING_BANK.BSI,
-        note: `Transfer Gaji Tentor Bulan ${bulanPilihan} via m-Banking (${rekapTentorBulanIni.totalSesi} sesi)`,
-        statusAudit: 'cocok',
-        statusRekonsiliasi: 'verified',
-        dicatatOleh: 'Owner (Audit Mandiri)',
-        createdAt: serverTimestamp(),
-      });
-
-      rekapTentorBulanIni.logIds.forEach((id) => {
-        batch.update(doc(db, 'teacher_logs', id), {
-          statusDibayar: 'Lunas',
-          tanggalDibayar: today,
-        });
-      });
-
-      await batch.commit();
-      setNominalGajiTentorCustom('');
-      alert(`✅ Berhasil! Gaji tentor bulan ${bulanPilihan} sebesar ${formatRp(nominalRiil)} resmi dibukukan & cocok.`);
-    } catch (err) {
-      console.error('Gagal bukukan gaji tentor:', err);
-      alert('Gagal membukukan gaji tentor: ' + err.message);
-    } finally {
-      setProcessingGaji(false);
-    }
-  };
-
-  // AKSI 5: 1-Klik Bukukan Gaji Admin Rp 1.000.000
-  const handleBukukanGajiAdmin = async () => {
-    const konfirmasi = window.confirm(
-      `Konfirmasi Pembukuan Gaji Admin Bulan ${bulanPilihan}:\n\n` +
-      `Nominal: Rp 1.000.000\n` +
-      `Kategori: Gaji Admin (Rekening Bank Bimbel)\n\n` +
-      `Lanjutkan penyimpanan?`
-    );
-    if (!konfirmasi) return;
-
-    try {
-      await addDoc(collection(db, 'finance_logs'), {
-        type: 'Pengeluaran',
-        date: `${bulanPilihan}-28`,
-        category: 'Gaji Admin',
-        amount: 1000000,
-        method: 'Transfer',
-        kanal: KANAL.BANK,
-        rekeningBank: REKENING_BANK.BSI,
-        note: `Transfer Gaji Admin Bulan ${bulanPilihan} via m-Banking`,
-        statusAudit: 'cocok',
-        statusRekonsiliasi: 'verified',
-        dicatatOleh: 'Owner (Audit Mandiri)',
-        createdAt: serverTimestamp(),
-      });
-      alert(`✅ Berhasil! Gaji admin bulan ${bulanPilihan} sebesar Rp 1.000.000 resmi dibukukan & cocok.`);
-    } catch (err) {
-      console.error('Gagal bukukan gaji admin:', err);
-      alert('Gagal: ' + err.message);
     }
   };
 
@@ -1637,28 +1363,21 @@ export default function PanelAuditMutasiOwner({
               </div>
             ) : (
               <div>
-                <p style={{ fontSize: 11.5, color: '#713f12', margin: '0 0 8px', lineHeight: 1.4 }}>
-                  Terdeteksi <b>{rekapTentorBulanIni.totalSesi} sesi mengajar</b> di sistem (estimasi <b>{formatRp(rekapTentorBulanIni.totalNominalEstimasi)}</b>). Masukkan nominal mutasi riil transfer m-banking Anda:
+                <p style={{ fontSize: 11.5, color: '#713f12', margin: '0 0 10px', lineHeight: 1.45 }}>
+                  Terdeteksi <b>{rekapTentorBulanIni.totalSesi} sesi mengajar</b> (estimasi <b>{formatRp(rekapTentorBulanIni.totalNominalEstimasi)}</b>) belum tercatat pembayarannya. Catat gaji lewat pintu resmi <b>Honor Tentor</b> agar rincian per guru &amp; status LUNAS otomatis tersimpan.
                 </p>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <InputRupiah
-                    placeholder={`Contoh: ${(rekapTentorBulanIni.totalNominalEstimasi || 4500000).toLocaleString('id-ID')}`}
-                    value={nominalGajiTentorCustom}
-                    onChange={(e) => setNominalGajiTentorCustom(e.target.value)}
-                    style={{ flex: 1, padding: '7px 10px', borderRadius: 8, border: '1px solid #d97706', fontSize: 12.5, fontWeight: 700 }}
-                  />
+                {typeof onPindahTab === 'function' && (
                   <button
                     type="button"
-                    onClick={handleBukukanGajiTentor}
-                    disabled={processingGaji}
+                    onClick={() => onPindahTab('honor')}
                     style={{
-                      background: '#d97706', color: 'white', border: 'none', padding: '7px 12px',
-                      borderRadius: 8, fontSize: 12, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap',
+                      background: '#d97706', color: 'white', border: 'none', padding: '8px 14px',
+                      borderRadius: 8, fontSize: 12, fontWeight: 800, cursor: 'pointer', width: '100%',
                     }}
                   >
-                    ⚡ Bukukan Gaji
+                    👨‍🏫 Buka Pintu Resmi Honor Tentor →
                   </button>
-                </div>
+                )}
               </div>
             )}
           </div>
@@ -1688,281 +1407,58 @@ export default function PanelAuditMutasiOwner({
               </div>
             ) : (
               <div>
-                <p style={{ fontSize: 11.5, color: '#713f12', margin: '0 0 10px', lineHeight: 1.4 }}>
-                  Gaji admin reguler sebesar <b>Rp 1.000.000</b> belum tercatat di buku bank bulan ini.
+                <p style={{ fontSize: 11.5, color: '#713f12', margin: '0 0 10px', lineHeight: 1.45 }}>
+                  Gaji admin reguler (Rp 1.000.000) belum tercatat bulan ini. Bisa digabung langsung dalam 1× transfer kolektif via Seabank di tab <b>Honor Tentor</b>.
                 </p>
-                <button
-                  type="button"
-                  onClick={handleBukukanGajiAdmin}
-                  style={{
-                    background: '#2563eb', color: 'white', border: 'none', padding: '8px 14px',
-                    borderRadius: 8, fontSize: 12, fontWeight: 800, cursor: 'pointer', width: '100%',
-                  }}
-                >
-                  💼 1-Klik: Catat Transfer Gaji Admin Rp 1.000.000
-                </button>
+                {typeof onPindahTab === 'function' && (
+                  <button
+                    type="button"
+                    onClick={() => onPindahTab('honor')}
+                    style={{
+                      background: '#2563eb', color: 'white', border: 'none', padding: '8px 14px',
+                      borderRadius: 8, fontSize: 12, fontWeight: 800, cursor: 'pointer', width: '100%',
+                    }}
+                  >
+                    💼 Catat Gaji Admin di Honor Tentor →
+                  </button>
+                )}
               </div>
             )}
           </div>
         </div>
       </div>
 
-      {/* 4. FORM CEPAT INPUT TRANSAKSI YANG BELUM TERCATAT */}
+      {/* 4. PINTASAN SATU PINTU PENCATATAN (TIDAK ADA FORM GANDA DI SINI) */}
       <div style={{
-        background: '#ffffff', borderRadius: 16, padding: '22px 24px', border: '1px solid #e2e8f0',
+        background: '#ffffff', borderRadius: 16, padding: '18px 22px', border: '1.5px solid #cbd5e1',
+        display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12,
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-          <PlusCircle size={18} color="#2563eb" />
-          <h4 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#0f172a' }}>
-            Form Cepat Catat Transaksi yang Belum Tercatat (10 Detik)
-          </h4>
-        </div>
-        <p style={{ margin: '0 0 14px', fontSize: 12, color: '#64748b' }}>
-          Jika saat mencocokkan mutasi m-banking Anda menemukan transaksi yang belum ada di tabel, langsung masukkan di sini. Transaksi otomatis ditandai <b>Sudah Cocok</b>.
-        </p>
-
-        <form onSubmit={handleSimpanTransaksiManual} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {/* Pilihan Kategori Cepat */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 220 }}>
+          <div style={{ width: 40, height: 40, borderRadius: 12, background: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <PlusCircle size={20} color="#2563eb" />
+          </div>
           <div>
-            <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 6 }}>
-              PILIH KATEGORI TRANSAKSI:
-            </label>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {KATEGORI_PILIHAN.map((k) => {
-                const isSelected = formKategori === k.id;
-                return (
-                  <button
-                    key={k.id}
-                    type="button"
-                    onClick={() => {
-                      setFormKategori(k.id);
-                      setFormTipe(k.defaultKeluar ? 'Pengeluaran' : 'Pemasukan');
-                    }}
-                    style={{
-                      padding: '5px 12px', borderRadius: 20, fontSize: 11.5, fontWeight: 700,
-                      border: isSelected ? '2px solid #2563eb' : '1px solid #cbd5e1',
-                      background: isSelected ? '#eff6ff' : '#ffffff',
-                      color: isSelected ? '#1d4ed8' : '#334155', cursor: 'pointer',
-                    }}
-                  >
-                    {k.label}
-                  </button>
-                );
-              })}
-            </div>
+            <h4 style={{ margin: 0, fontSize: 14.5, fontWeight: 900, color: '#0f172a' }}>
+              Menemukan Mutasi di m-Banking yang Belum Tercatat?
+            </h4>
+            <p style={{ margin: '2px 0 0', fontSize: 11.5, color: '#64748b', lineHeight: 1.45 }}>
+              Agar pembukuan tetap <b>satu pintu, seragam, &amp; lengkap dengan bukti struk + biaya admin</b>, seluruh input transaksi baru dilakukan di tab <b>Catat Transaksi</b>.
+            </p>
           </div>
-
-          {/* Baris Input Field */}
-          <div style={{
-            display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '120px 130px 150px 1fr 140px', gap: 10, alignItems: 'flex-end',
-          }}>
-            <div>
-              <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
-                Jenis:
-              </label>
-              <select
-                value={formTipe}
-                onChange={(e) => setFormTipe(e.target.value)}
-                style={{ width: '100%', padding: '7px 8px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12, fontWeight: 700 }}
-              >
-                <option value="Pengeluaran">💸 Keluar (-)</option>
-                <option value="Pemasukan">💰 Masuk (+)</option>
-              </select>
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
-                Metode Pembayaran:
-              </label>
-              <select
-                value={formMetode}
-                onChange={(e) => setFormMetode(e.target.value)}
-                style={{ width: '100%', padding: '7px 8px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12, fontWeight: 700 }}
-              >
-                <option value="Transfer">🏦 Transfer Bank</option>
-                <option value="Tunai">💵 Kasir Tunai</option>
-              </select>
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
-                Tanggal Transaksi:
-              </label>
-              <input
-                type="date"
-                value={formTanggal}
-                onChange={(e) => setFormTanggal(e.target.value)}
-                style={{ width: '100%', padding: '6px 8px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12 }}
-                required
-              />
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
-                Nominal (Rp) & Keterangan:
-              </label>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <InputRupiah
-                  placeholder="Contoh: 350.000"
-                  value={formNominal}
-                  onChange={(e) => setFormNominal(e.target.value)}
-                  style={{ width: '160px', padding: '7px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12.5, fontWeight: 800 }}
-                  required
-                />
-                <input
-                  type="text"
-                  placeholder="Keterangan (mis: Bayar WiFi Indihome)"
-                  value={formKeterangan}
-                  onChange={(e) => setFormKeterangan(e.target.value)}
-                  style={{ flex: 1, padding: '7px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12 }}
-                />
-              </div>
-            </div>
-
-            <div>
-              <button
-                type="submit"
-                disabled={savingLog}
-                style={{
-                  width: '100%', padding: '8px 14px', borderRadius: 8, border: 'none',
-                  background: '#2563eb', color: 'white', fontWeight: 800, fontSize: 12.5,
-                  cursor: savingLog ? 'wait' : 'pointer',
-                }}
-              >
-                {savingLog ? 'Menyimpan...' : '💾 Simpan Catatan'}
-              </button>
-            </div>
-          </div>
-
-          {/* Pengingat ramah jika pilih Gaji Tentor di Form Cepat */}
-          {formKategori === 'Gaji Guru/Staf' && (
-            <div style={{
-              background: '#f0fdfa', border: '1.5px solid #5eead4', borderRadius: 10, padding: '10px 14px',
-              display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8,
-            }}>
-              <span style={{ fontSize: 12, color: '#0f766e', lineHeight: 1.5 }}>
-                💡 <b>Mau bayar gaji tentor (+ gabung admin) 1× transfer via Seabank agar sesi tentor otomatis LUNAS &amp; ada rincian per orang?</b> Gunakan tab <b>Honor Tentor</b>!
-              </span>
-              {typeof onPindahTab === 'function' && (
-                <button
-                  type="button"
-                  onClick={() => onPindahTab('honor')}
-                  style={{
-                    background: '#0f766e', color: '#ffffff', border: 'none', borderRadius: 8,
-                    padding: '6px 12px', fontSize: 11.5, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap',
-                  }}
-                >
-                  Pindah ke Tab Honor Tentor →
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* Baris Tambahan Khusus Transfer: Pilih Bank (BSI vs BCA), Nama Pemilik Rekening, & Pertanyaan Biaya Admin */}
-          {(formMetode === 'Transfer' || formKategori === 'Setor Kas dari Brankas') && (
-            <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 10, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                {formKategori === 'Pindah Saldo Antar Bank (BCA -> BSI)' ? (
-                  <span style={{ fontSize: 11.5, fontWeight: 800, color: '#0f766e', background: '#ccfbf1', padding: '4px 10px', borderRadius: 6 }}>
-                    🔁 Pindah Kas Internal: 🔵 BCA → 🟢 BSI (Tidak dihitung omzet/biaya)
-                  </span>
-                ) : (
-                  <>
-                    <span style={{ fontSize: 11, fontWeight: 800, color: '#0f172a', whiteSpace: 'nowrap' }}>
-                      🏦 Rekening Bank:
-                    </span>
-                    <select
-                      value={formRekeningBank}
-                      onChange={(e) => setFormRekeningBank(e.target.value)}
-                      style={{ padding: '6px 10px', borderRadius: 6, border: '1.5px solid #2563eb', background: '#ffffff', fontSize: 12, fontWeight: 800, color: '#1e3a8a' }}
-                    >
-                      <option value={REKENING_BANK.BSI}>🟢 BSI — Utama Bimbel (7373265521)</option>
-                      <option value={REKENING_BANK.BCA}>🔵 BCA — Operasional/Pribadi (8620553205)</option>
-                    </select>
-                  </>
-                )}
-                <span style={{ fontSize: 11, fontWeight: 800, color: '#1e40af', whiteSpace: 'nowrap' }}>
-                  Atas Nama di Mutasi:
-                </span>
-                <input
-                  type="text"
-                  placeholder={formTipe === 'Pemasukan' ? "Contoh: BCA a.n. Ibu Astatik / BSI a.n. Orang Tua" : "Contoh: Seabank — Wildan Bima Prakusya"}
-                  value={formRekening}
-                  onChange={(e) => setFormRekening(e.target.value)}
-                  style={{ flex: 1, minWidth: 200, padding: '6px 10px', borderRadius: 6, border: '1px solid #93c5fd', background: '#eff6ff', fontSize: 12, fontWeight: 700 }}
-                />
-              </div>
-
-              {/* Pertanyaan: Apakah ada biaya admin transfer? */}
-              {(formTipe === 'Pengeluaran' || formKategori === 'Pindah Saldo Antar Bank (BCA -> BSI)') && formKategori !== 'Biaya Admin Bank / Transfer' && formKategori !== 'Setor Kas dari Brankas' && (
-                <div style={{
-                  borderTop: '1px dashed #cbd5e1', paddingTop: 9,
-                  display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
-                }}>
-                  <span style={{ fontSize: 11.5, fontWeight: 800, color: '#334155' }}>
-                    💳 Apakah ada biaya admin transfer?
-                  </span>
-                  <div style={{ display: 'inline-flex', background: '#e2e8f0', borderRadius: 8, padding: 2, gap: 2 }}>
-                    <button
-                      type="button"
-                      onClick={() => setAdaBiayaAdmin(false)}
-                      style={{
-                        border: 'none', borderRadius: 6, padding: '4px 10px', fontSize: 11, fontWeight: 800, cursor: 'pointer',
-                        background: !adaBiayaAdmin ? '#ffffff' : 'transparent',
-                        color: !adaBiayaAdmin ? '#0f172a' : '#64748b',
-                      }}
-                    >
-                      Tidak (Rp 0)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAdaBiayaAdmin(true)}
-                      style={{
-                        border: 'none', borderRadius: 6, padding: '4px 10px', fontSize: 11, fontWeight: 800, cursor: 'pointer',
-                        background: adaBiayaAdmin ? '#d97706' : 'transparent',
-                        color: adaBiayaAdmin ? '#ffffff' : '#64748b',
-                      }}
-                    >
-                      Ya, Ada Biaya Admin
-                    </button>
-                  </div>
-
-                  {adaBiayaAdmin && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      {[
-                        { v: '2500', l: 'Rp 2.500 (BI-FAST)' },
-                        { v: '6500', l: 'Rp 6.500 (Online)' },
-                      ].map((opt) => (
-                        <button
-                          key={opt.v}
-                          type="button"
-                          onClick={() => setFormBiayaAdmin(opt.v)}
-                          style={{
-                            padding: '4px 9px', borderRadius: 6, fontSize: 11, fontWeight: 800, cursor: 'pointer',
-                            border: formBiayaAdmin === opt.v ? '1.5px solid #d97706' : '1px solid #cbd5e1',
-                            background: formBiayaAdmin === opt.v ? '#fef3c7' : '#ffffff',
-                            color: formBiayaAdmin === opt.v ? '#92400e' : '#475569',
-                          }}
-                        >
-                          {opt.l}
-                        </button>
-                      ))}
-                      <InputRupiah
-                        value={formBiayaAdmin}
-                        onChange={(e) => setFormBiayaAdmin(e.target.value)}
-                        placeholder="Nominal admin"
-                        style={{ width: 115, padding: '5px 8px', borderRadius: 6, border: '1.5px solid #f59e0b', background: '#fffbeb', fontSize: 12, fontWeight: 800, color: '#92400e' }}
-                      />
-                      <span style={{ fontSize: 10.5, color: '#64748b' }}>
-                        (dicatat otomatis sebagai baris Biaya Admin Bank terpisah)
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </form>
+        </div>
+        {typeof onPindahTab === 'function' && (
+          <button
+            type="button"
+            onClick={() => onPindahTab('catat')}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 7, padding: '10px 16px',
+              borderRadius: 10, border: 'none', background: '#2563eb', color: '#ffffff',
+              fontSize: 12.5, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap',
+            }}
+          >
+            <PlusCircle size={15} /> Catat Transaksi (Satu Pintu) →
+          </button>
+        )}
       </div>
 
       {/* 4B. BAR UNDUH LAPORAN UNTUK NOTEBOOK LM & AI */}
