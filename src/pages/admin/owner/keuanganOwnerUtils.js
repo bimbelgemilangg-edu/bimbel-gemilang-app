@@ -181,6 +181,12 @@ export const normalisasiLog = (d) => {
     durasiTambah: data.durasiTambah || 0,
     teacherId: data.teacherId || '',
     periodeHonor: data.periodeHonor || '',
+    rincianGaji: Array.isArray(data.rincianGaji) ? data.rincianGaji : [],
+    perantaraBank: data.perantaraBank || '',
+    includesGajiAdmin: data.includesGajiAdmin === true,
+    totalHonorTentor: parseInt(data.totalHonorTentor || 0, 10) || 0,
+    nominalGajiAdmin: parseInt(data.nominalGajiAdmin || 0, 10) || 0,
+    biayaAdminTransfer: parseInt(data.biayaAdminTransfer || 0, 10) || 0,
   };
 };
 

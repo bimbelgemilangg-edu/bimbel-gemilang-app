@@ -281,7 +281,12 @@ export default function PanelAuditMutasiOwner({
         totalKeluar += amt;
         const kat = String(l.category || '').toLowerCase();
         const noteLc = String(l.note || '').toLowerCase();
-        if (kat.includes('gaji guru') || kat.includes('tentor') || kat.includes('gaji staf')) {
+        if (l.includesGajiAdmin || (kat.includes('gaji guru') && kat.includes('admin'))) {
+          const hTentor = Number(l.totalHonorTentor || 0);
+          const hAdmin = Number(l.nominalGajiAdmin || 0);
+          gajiTentorTerbuku += hTentor > 0 ? hTentor : Math.max(0, amt - (hAdmin || 1000000));
+          gajiAdminTerbuku += hAdmin > 0 ? hAdmin : 1000000;
+        } else if (kat.includes('gaji guru') || kat.includes('tentor') || kat.includes('gaji staf')) {
           gajiTentorTerbuku += amt;
         } else if (kat.includes('gaji admin')) {
           gajiAdminTerbuku += amt;
@@ -2160,6 +2165,21 @@ export default function PanelAuditMutasiOwner({
                           <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
                             Siswa: {l.namaSiswa}
                           </div>
+                        )}
+                        {Array.isArray(l.rincianGaji) && l.rincianGaji.length > 0 && (
+                          <details style={{ marginTop: 5 }}>
+                            <summary style={{ cursor: 'pointer', fontSize: 11, fontWeight: 800, color: '#0f766e' }}>
+                              📋 Lihat Rincian {l.rincianGaji.length} Penerima (Tentor &amp; Admin)
+                            </summary>
+                            <div style={{ marginTop: 5, padding: '6px 8px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                              {l.rincianGaji.map((rc, idx) => (
+                                <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 11 }}>
+                                  <span><b>{rc.nama}</b> ({rc.peran}{rc.sesi ? ` · ${rc.sesi} sesi` : ''})</span>
+                                  <b>{formatRp(rc.nominal)}</b>
+                                </div>
+                              ))}
+                            </div>
+                          </details>
                         )}
                         {(() => {
                           const rekLabel = l.refTransfer
