@@ -256,7 +256,7 @@ const PanelAnalisis = ({ logs, students, teacherLogs, settings, tagihanList, rp,
             <b style={{ color: '#dc2626' }}>- {rp(akrual.hpp)}</b>
           </div>
           <div style={styles.calcRow}>
-            <span>Biaya tetap ({(settings?.fixedCosts || []).length} pos)</span>
+            <span>Biaya tetap estimasi ({(settings?.fixedCosts || []).length} pos × {akrual.jumlahBulanAktif ?? akrual.jumlahBulan} bln aktif)</span>
             <b style={{ color: '#dc2626' }}>- {rp(akrual.fixedTotal)}</b>
           </div>
           <div style={styles.calcRow}>

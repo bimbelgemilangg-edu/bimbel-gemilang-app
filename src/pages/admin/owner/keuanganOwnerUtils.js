@@ -18,6 +18,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { rekeningBankDariLog } from '../../../utils/kanalUang';
+import { bangunLaporanPSAK } from './laporanStandarPSAK';
 
 // ==================== HELPERS TANGGAL & FORMAT ====================
 
@@ -607,38 +608,50 @@ export const hppBulan = (teacherLogs, bulanKey) => {
   return total;
 };
 
-// Laba rugi akrual untuk satu daftar bulan. Catatan jujur: biaya tetap &
-// penyusutan dihitung flat per bulan dari pengaturan SAAT INI (sistem
-// tidak menyimpan riwayat perubahan pengaturan).
+// Laba rugi akrual untuk satu daftar bulan.
+// FIX BUG PSAK: biaya tetap & penyusutan estimasi dari Pengaturan HANYA
+// dibebankan pada bulan yang benar-benar ada aktivitas operasional
+// (pendapatan > 0 atau sesi guru > 0) — bulan kosong sebelum bimbel buka
+// (mis. Jan-Mei) TIDAK lagi dikalikan biaya tetap fiktif!
 export const labaRugiAkrual = (ctx, bulanKeys) => {
   const { students, teacherLogs, settings } = ctx;
   const { totalFixed, totalPenyusutan } = biayaBulananDariSettings(settings);
-  let pendapatan = 0, hpp = 0, siswaAktifTerbanyak = 0;
+  let pendapatan = 0, hpp = 0, siswaAktifTerbanyak = 0, jumlahBulanAktif = 0;
   const perBulan = bulanKeys.map(k => {
     const p = pendapatanKepakeBulan(students, k);
     const h = hppBulan(teacherLogs, k);
+    const aktif = p.total > 0 || h > 0;
+    const fixedBln = aktif ? totalFixed : 0;
+    const penyBln = aktif ? totalPenyusutan : 0;
+    if (aktif) jumlahBulanAktif += 1;
     pendapatan += p.total;
     hpp += h;
     if (p.jumlah > siswaAktifTerbanyak) siswaAktifTerbanyak = p.jumlah;
     return {
       bulan: k, pendapatan: p.total, siswaAktif: p.jumlah, hpp: h,
-      fixed: totalFixed, penyusutan: totalPenyusutan,
-      profit: p.total - h - totalFixed - totalPenyusutan,
+      fixed: fixedBln, penyusutan: penyBln,
+      profit: p.total - h - fixedBln - penyBln,
     };
   });
   const n = bulanKeys.length || 1;
-  const fixedTotal = totalFixed * n;
-  const penyusutanTotal = totalPenyusutan * n;
+  const fixedTotal = totalFixed * jumlahBulanAktif;
+  const penyusutanTotal = totalPenyusutan * jumlahBulanAktif;
   return {
     pendapatan, hpp, fixedTotal, penyusutanTotal,
     profit: pendapatan - hpp - fixedTotal - penyusutanTotal,
-    perBulan, siswaAktifTerbanyak, totalFixed, totalPenyusutan, jumlahBulan: n,
+    perBulan, siswaAktifTerbanyak, totalFixed, totalPenyusutan,
+    jumlahBulan: n, jumlahBulanAktif,
   };
 };
 
 // ==================== ANALISIS SISWA (piutang, titipan, kewajiban) ====================
-// Logika DISALIN PERSIS dari perhitungan OwnerFinance sebelumnya biar
-// angkanya tidak berubah -- cuma dipindah jadi fungsi murni.
+// FIX BUG PSAK EMKM (Pendapatan Diterima di Muka / Unearned Revenue):
+// - Titipan siswa (totalKewajiban & totalMasihTitipan) HANYA dihitung dari
+//   uang yang BENAR-BENAR SUDAH DIBAYAR (totalBayar > 0) oleh siswa Aktif
+//   untuk bulan belajar yang belum dijalani:
+//     titipan = max(0, totalBayar - nilaiJasaTerpakai).
+// - Siswa yang masih nunggak / belum bayar TIDAK lagi dihitung sebagai
+//   "uang titipan", dan titipan TIDAK PERNAH bisa melebihi totalBayar!
 
 export const analisisSiswa = (students, now) => {
   const bulanIni = keyBulanDariDate(now);
@@ -657,8 +670,8 @@ export const analisisSiswa = (students, now) => {
     const s = d;
     const statusLc = String(s.status || '').toLowerCase();
     const isArsip = statusLc === 'keluar' || statusLc === 'lulus';
-    const totalTagihan = parseInt(s.totalTagihan || 0);
-    const totalBayar = parseInt(s.totalBayar || 0);
+    const totalTagihan = parseInt(s.totalTagihan || 0, 10) || 0;
+    const totalBayar = parseInt(s.totalBayar || 0, 10) || 0;
     const sisa = totalTagihan - totalBayar;
     if (sisa > 0) {
       const itemPiutang = {
@@ -674,50 +687,58 @@ export const analisisSiswa = (students, now) => {
       }
     }
 
-    if (s.status === 'Aktif' && s.tanggalMulai && s.durasiBulan && totalBayar > 0) {
-      const durasiBulan = parseInt(s.durasiBulan);
-      const mulaiUtkHak = new Date(s.tanggalMulai);
-      const bayarLunasDiDepan = (s.metodeBayar === 'Tunai' || s.metodeBayar === 'Transfer') && durasiBulan > 1;
+    const mulai = s.tanggalMulai ? new Date(s.tanggalMulai) : null;
+    const selesai = s.tanggalSelesai ? new Date(s.tanggalSelesai) : null;
+    const mulaiValid = Boolean(mulai && !Number.isNaN(mulai.getTime()));
+    const selesaiValid = Boolean(selesai && !Number.isNaN(selesai.getTime()));
 
-      let sudahJadiHak, masihTitipan, bulanBerjalan;
-
-      if (bayarLunasDiDepan) {
-        let b = (now.getFullYear() - mulaiUtkHak.getFullYear()) * 12 + (now.getMonth() - mulaiUtkHak.getMonth());
-        if (now.getDate() < mulaiUtkHak.getDate()) b -= 1;
-        bulanBerjalan = Math.min(Math.max(b, 0), durasiBulan);
-        const jatahPerBulan = totalBayar / durasiBulan;
-        sudahJadiHak = Math.round(jatahPerBulan * bulanBerjalan);
-        masihTitipan = totalBayar - sudahJadiHak;
-      } else {
-        bulanBerjalan = durasiBulan;
-        sudahJadiHak = totalBayar;
-        masihTitipan = 0;
+    // Hitung Pendapatan Diakui vs Pendapatan Diterima di Muka (Titipan Riil)
+    // HANYA untuk siswa Aktif yang sudah membayar (totalBayar > 0).
+    if (s.status === 'Aktif' && mulaiValid && totalBayar > 0) {
+      let durasiBulan = parseInt(s.durasiBulan, 10) || 0;
+      if (durasiBulan <= 0 && selesaiValid) {
+        durasiBulan = Math.max(1, (selesai.getFullYear() - mulai.getFullYear()) * 12 + (selesai.getMonth() - mulai.getMonth()));
       }
+      if (durasiBulan <= 0) durasiBulan = 1;
+
+      let bulanBerjalan = 0;
+      if (selesaiValid && now >= selesai) {
+        bulanBerjalan = durasiBulan;
+      } else if (now >= mulai) {
+        let b = (now.getFullYear() - mulai.getFullYear()) * 12 + (now.getMonth() - mulai.getMonth());
+        if (now.getDate() < mulai.getDate()) b -= 1;
+        bulanBerjalan = Math.min(durasiBulan, Math.max(1, b + 1));
+      }
+
+      // Basis harga paket riil (bukan tarif bruto bila siswa dapat harga promo/diskon)
+      const basisTagihan = totalTagihan > 0 ? totalTagihan : totalBayar;
+      const nilaiJasaTerpakai = bulanBerjalan >= durasiBulan
+        ? basisTagihan
+        : Math.round((basisTagihan / durasiBulan) * bulanBerjalan);
+
+      // Titipan = kelebihan uang yang SUDAH dibayar di atas nilai jasa yang sudah berjalan.
+      // Jika siswa baru bayar sebagian (cicilan/piutang), nilaiJasaTerpakai >= totalBayar -> titipan = 0!
+      const masihTitipan = Math.max(0, totalBayar - nilaiJasaTerpakai);
+      const sudahJadiHak = totalBayar - masihTitipan;
 
       totalSudahJadiHak += sudahJadiHak;
       totalMasihTitipan += masihTitipan;
+      totalKewajiban += masihTitipan;
       siswaDetail.push({
-        id: s.id, nama: s.nama || 'Siswa', totalBayar, durasiBulan,
+        id: s.id, nama: s.nama || 'Siswa', totalBayar, totalTagihan: basisTagihan, durasiBulan,
         bulanBerjalan, sudahJadiHak, masihTitipan, metodeBayar: s.metodeBayar || '-',
+        tanggalMulai: s.tanggalMulai || '', tanggalSelesai: s.tanggalSelesai || '',
       });
     }
 
-    const mulai = s.tanggalMulai ? new Date(s.tanggalMulai) : null;
-    const selesai = s.tanggalSelesai ? new Date(s.tanggalSelesai) : null;
-    const nilaiBulanan = parseInt(s.paketHargaBulanan || 0);
-    if (!mulai || !selesai || !nilaiBulanan) continue;
+    const nilaiBulanan = parseInt(s.paketHargaBulanan || 0, 10) || 0;
+    if (!mulaiValid || !selesaiValid || !nilaiBulanan) continue;
 
     const mulaiBulan = mulai.toISOString().slice(0, 7);
     const selesaiBulan = selesai.toISOString().slice(0, 7);
     if (mulaiBulan <= bulanIni && selesaiBulan >= bulanIni) {
       totalPendapatanKepake += nilaiBulanan;
       aktifCount += 1;
-    }
-
-    const acuan = mulai > now ? mulai : now;
-    if (selesai > acuan) {
-      const bulanTersisa = (selesai.getFullYear() - acuan.getFullYear()) * 12 + (selesai.getMonth() - acuan.getMonth());
-      if (bulanTersisa > 0) totalKewajiban += bulanTersisa * nilaiBulanan;
     }
   }
 
@@ -1035,13 +1056,17 @@ export const arusKasTahun = (logs, tahun) => {
 export const bangunLaporan = ({ logs, students, teacherLogs, settings, tagihanList, tanggalAcuan, periodeLabel, bulanKeys }) => {
   const now = new Date();
   const siswaInfo = analisisSiswa(students, now);
-  const tagihanInfo = analisisTagihan(tagihanList, tanggalLokalHariIni());
+  // FIX BUG: kirim `students` agar jadwal cicilan siswa lulus/keluar/lunas/ganda tersaring bersih!
+  const tagihanInfo = analisisTagihan(tagihanList, tanggalLokalHariIni(), students);
   const saldoPerAcuan = hitungSaldoPerTanggal(logs, tanggalAcuan);
   const neraca = bangunNeraca({ saldoPerAcuan, siswaInfo, tagihanInfo, logs, tanggalAcuan });
   const kas = ringkasKas(logs, bulanKeys);
   const akrual = labaRugiAkrual({ students, teacherLogs, settings }, bulanKeys);
   const tahun = String(tanggalAcuan).slice(0, 4);
   const arusKas = arusKasTahun(logs, tahun);
+  const psak = bangunLaporanPSAK({
+    logs, teacherLogs, settings, saldoPerAcuan, siswaInfo, tagihanInfo, bulanKeys, tanggalAcuan,
+  });
 
   return {
     info: {
@@ -1058,6 +1083,7 @@ export const bangunLaporan = ({ logs, students, teacherLogs, settings, tagihanLi
     arusKas,
     siswaInfo,
     tagihanInfo,
+    psak,
   };
 };
 
@@ -1123,310 +1149,531 @@ const setLebarKolom = (ws, lebar) => { ws['!cols'] = lebar.map(w => ({ wch: w })
 
 export const unduhExcelLaporan = (lap, transaksiLogs, namaFile) => {
   const wb = XLSX.utils.book_new();
-  const { neraca, kas, akrual, arusKas, info, saldoPerAcuan, siswaInfo, tagihanInfo } = lap;
+  const { arusKas, info, siswaInfo, tagihanInfo, psak } = lap;
+  const lr = psak.labaRugi;
+  const nr = psak.neraca;
+  const ak = psak.arusKas;
+  const pm = psak.perubahanModal;
 
-  // Sheet 1: Ringkasan
-  const ringkasan = [
-    ['LAPORAN KEUANGAN LENGKAP - BIMBEL GEMILANG'],
+  // Sheet 1: Laporan Laba Rugi (Standar PSAK EMKM — 100% dari Buku Besar Riil)
+  const sLr = [
+    ['BIMBEL GEMILANG — LAPORAN LABA RUGI (STANDAR PSAK EMKM)'],
     ['Periode', info.periodeLabel],
-    ['Posisi kas per tanggal', info.tanggalAcuan],
-    ['File dibuat', info.dibuatPada],
+    ['Dibuat pada', info.dibuatPada],
     [],
-    ['POSISI UANG (per tanggal acuan)', ''],
-    ['Kas Tunai', saldoPerAcuan.tunai],
-    ['Bank / Transfer', saldoPerAcuan.bank],
-    ['Data lama tanpa metode', saldoPerAcuan.tanpaMetode],
-    ['TOTAL KAS', saldoPerAcuan.total],
+    ['Kode', 'Nama Akun', 'Jumlah (Rp)'],
+    ['', 'PENDAPATAN USAHA', ''],
+    ...lr.pendapatanUsaha.map((x) => [x.kode, x.nama, x.jumlah]),
+    ['', 'TOTAL PENDAPATAN USAHA', lr.totalPendapatanUsaha],
     [],
-    ['RINGKASAN PERIODE (basis kas)', ''],
-    ['Pemasukan diterima', kas.masuk],
-    ['Pengeluaran', kas.keluar],
-    ['Surplus / (Defisit) kas', kas.netto],
-    ['Komitmen cicilan belum diterima (bukan kas)', kas.komitmen],
+    ['', 'BEBAN POKOK JASA (HPP)', ''],
+    ...lr.hpp.map((x) => [x.kode, x.nama, x.jumlah]),
+    ['', 'TOTAL BEBAN POKOK JASA', lr.totalHpp],
+    ['', 'LABA / (RUGI) KOTOR', lr.labaKotor],
     [],
-    ['PROFIT SESUNGGUHNYA (basis akrual)', ''],
-    ['Pendapatan yang kepake', akrual.pendapatan],
-    ['HPP - honor guru', akrual.hpp],
-    ['Biaya tetap', akrual.fixedTotal],
-    ['Penyusutan aset', akrual.penyusutanTotal],
-    ['PROFIT BERSIH', akrual.profit],
+    ['', 'BEBAN OPERASIONAL (RIIL BUKU BESAR)', ''],
+    ...lr.bebanOperasional.map((x) => [x.kode, x.nama, x.jumlah]),
+    ['', 'TOTAL BEBAN OPERASIONAL', lr.totalBebanOperasional],
+    ['', 'LABA / (RUGI) OPERASIONAL', lr.labaOperasional],
     [],
-    ['LAIN-LAIN', ''],
-    ['Piutang siswa (belum dibayar)', siswaInfo.totalPiutang],
-    ['Kewajiban belum terpenuhi (titipan siswa)', siswaInfo.totalKewajiban],
-    ['Cicilan terjadwal belum diterima', tagihanInfo.belumDiterima],
+    ['', 'PENDAPATAN / BEBAN LAIN-LAIN', ''],
+    ...lr.pendapatanLain.map((x) => [x.kode, x.nama, x.jumlah]),
+    ['', 'TOTAL PENDAPATAN LAIN-LAIN', lr.totalPendapatanLain],
+    [],
+    ['', 'LABA / (RUGI) BERSIH PERIODE BERJALAN', lr.labaBersih],
   ];
-  const wsRing = XLSX.utils.aoa_to_sheet(ringkasan);
-  setLebarKolom(wsRing, [46, 24]);
-  XLSX.utils.book_append_sheet(wb, wsRing, 'Ringkasan');
+  const wsLr = XLSX.utils.aoa_to_sheet(sLr);
+  setLebarKolom(wsLr, [10, 48, 22]);
+  XLSX.utils.book_append_sheet(wb, wsLr, '1. Laba Rugi');
 
-  // Sheet 2: Laba Rugi Kas (per kategori)
-  const lrKas = [['LABA RUGI BASIS KAS - ' + info.periodeLabel], [], ['PEMASUKAN PER KATEGORI', '']];
-  for (const k of kategoriJadiArray(kas.perKategoriMasuk)) lrKas.push([k.nama, k.nilai]);
-  lrKas.push(['Total Pemasukan Diterima', kas.masuk], [], ['PENGELUARAN PER KATEGORI', '']);
-  for (const k of kategoriJadiArray(kas.perKategoriKeluar)) lrKas.push([k.nama, k.nilai]);
-  lrKas.push(['Total Pengeluaran', kas.keluar], [], ['SURPLUS / (DEFISIT) KAS', kas.netto]);
-  const wsLr = XLSX.utils.aoa_to_sheet(lrKas);
-  setLebarKolom(wsLr, [40, 18]);
-  XLSX.utils.book_append_sheet(wb, wsLr, 'Laba Rugi Kas');
-
-  // Sheet 3: Laba Rugi Akrual per bulan
-  const lrAkr = [['LABA RUGI AKRUAL PER BULAN', '', '', '', '', '']];
-  lrAkr.push(['Bulan', 'Pendapatan Kepake', 'HPP Guru', 'Biaya Tetap', 'Penyusutan', 'Profit']);
-  for (const b of akrual.perBulan) {
-    lrAkr.push([namaBulanDariKey(b.bulan), b.pendapatan, b.hpp, b.fixed, b.penyusutan, b.profit]);
-  }
-  lrAkr.push(['TOTAL', akrual.pendapatan, akrual.hpp, akrual.fixedTotal, akrual.penyusutanTotal, akrual.profit]);
-  const wsAkr = XLSX.utils.aoa_to_sheet(lrAkr);
-  setLebarKolom(wsAkr, [20, 20, 16, 16, 16, 18]);
-  XLSX.utils.book_append_sheet(wb, wsAkr, 'Laba Rugi Akrual');
-
-  // Sheet 4: Neraca
-  const nRows = [
-    ['NERACA PER ' + info.tanggalAcuan, ''],
+  // Sheet 2: Laporan Neraca (Posisi Keuangan)
+  const sNr = [
+    ['BIMBEL GEMILANG — LAPORAN NERACA (POSISI KEUANGAN)'],
+    ['Per Tanggal', info.tanggalAcuan],
     [],
-    ['ASET', ''],
-    ['Kas Tunai', neraca.aset.tunai],
-    ['Bank / Transfer', neraca.aset.bank],
-    ['Data lama tanpa metode', neraca.aset.tanpaMetode],
-    ['Piutang Siswa', neraca.aset.piutang],
-    ['TOTAL ASET', neraca.aset.total],
+    ['Kode', 'Pos Neraca', 'Jumlah (Rp)'],
+    ['', 'ASET LANCAR', ''],
+    ['1110', 'Kas Brankas Admin', nr.asetLancar.kasAdmin],
+    ['1115', 'Kas Tunai Owner', nr.asetLancar.kasOwner],
+    ['1120', 'Rekening Bank BSI (7373265521)', nr.asetLancar.bankBSI],
+    ['1125', 'Rekening Bank BCA (8620553205)', nr.asetLancar.bankBCA],
+    ...(nr.asetLancar.tanpaMetode !== 0 ? [['1199', 'Kas Historis Tanpa Metode', nr.asetLancar.tanpaMetode]] : []),
+    ['1210', 'Piutang SPP Siswa Aktif', nr.asetLancar.piutangSiswa],
+    ['1220', 'Piutang Pinjaman Pihak Lain (Netto)', nr.asetLancar.piutangPinjaman],
+    ['', 'TOTAL ASET LANCAR', nr.totalAsetLancar],
     [],
-    ['KEWAJIBAN', ''],
-    ['Titipan Siswa (sesi belum diajarkan)', neraca.kewajiban.titipan],
-    ['TOTAL KEWAJIBAN', neraca.kewajiban.total],
+    ['', 'ASET TETAP', ''],
+    ['1500', 'Inventaris & Peralatan Bimbel', nr.asetTetap.inventaris],
+    ['', 'TOTAL ASET TETAP', nr.totalAsetTetap],
+    ['', 'TOTAL ASET', nr.totalAset],
     [],
-    ['EKUITAS (Aset - Kewajiban)', neraca.ekuitas],
+    ['', 'LIABILITAS LANCAR', ''],
+    ['2110', 'Pendapatan Diterima di Muka (Titipan Paket Siswa)', nr.liabilitasLancar.titipanSiswa],
+    ['2120', 'Utang Honor Mengajar Tentor (Belum Dibayar)', nr.liabilitasLancar.utangHonorTentor],
+    ['', 'TOTAL LIABILITAS', nr.totalLiabilitas],
     [],
-    ['CATATAN', ''],
-    ['Komitmen cicilan belum diterima (di luar neraca)', neraca.memo.komitmenCicilanBelumDiterima],
-    ['Surplus kas kumulatif sejak awal (info)', neraca.memo.surplusKasSejakAwal],
+    ['', 'EKUITAS', ''],
+    ['3100', 'Modal & Laba Ditahan Awal Periode', nr.ekuitas.modalDanLabaDitahanAwal],
+    ['3110', 'Penambahan Modal Periode Berjalan', nr.ekuitas.suntikanModalPeriode],
+    ['3300', 'Laba / (Rugi) Periode Berjalan', nr.ekuitas.labaTahunBerjalan],
+    ['3400', 'Prive / Pengambilan Pemilik', -nr.ekuitas.privePeriode],
+    ['', 'TOTAL EKUITAS', nr.ekuitas.totalEkuitas],
+    ['', 'TOTAL LIABILITAS & EKUITAS', nr.totalLiabilitasDanEkuitas],
   ];
-  const wsN = XLSX.utils.aoa_to_sheet(nRows);
-  setLebarKolom(wsN, [46, 20]);
-  XLSX.utils.book_append_sheet(wb, wsN, 'Neraca');
+  const wsNr = XLSX.utils.aoa_to_sheet(sNr);
+  setLebarKolom(wsNr, [10, 50, 22]);
+  XLSX.utils.book_append_sheet(wb, wsNr, '2. Neraca');
 
-  // Sheet 5: Arus Kas bulanan
-  const akRows = [['ARUS KAS ' + arusKas.tahun, '', '', '', '']];
-  akRows.push(['Bulan', 'Kas Masuk', 'Kas Keluar', 'Netto', 'Saldo Akhir Bulan']);
+  // Sheet 3: Laporan Arus Kas (3 Aktivitas PSAK)
+  const sAk = [
+    ['BIMBEL GEMILANG — LAPORAN ARUS KAS (3 AKTIVITAS)'],
+    ['Periode', info.periodeLabel],
+    [],
+    ['Aktivitas / Pos', 'Jumlah (Rp)'],
+    ['AKTIVITAS OPERASI', ''],
+    ...ak.operasi.rincianMasuk.map((x) => [`  Kas Masuk: ${x.kode} - ${x.nama}`, x.jumlah]),
+    ['  Total Arus Kas Masuk Operasi', ak.operasi.masuk],
+    ...ak.operasi.rincianKeluar.map((x) => [`  Kas Keluar: ${x.kode} - ${x.nama}`, -x.jumlah]),
+    ['  Total Arus Kas Keluar Operasi', -ak.operasi.keluar],
+    ['ARUS KAS BERSIH DARI AKTIVITAS OPERASI', ak.operasi.netto],
+    [],
+    ['AKTIVITAS INVESTASI', ''],
+    ['  Pengembalian Pinjaman Pihak Lain', ak.investasi.pinjamanMasuk],
+    ['  Pemberian Pinjaman Pihak Lain', -ak.investasi.pinjamanKeluar],
+    ['  Pembelian Aset & Inventaris', -ak.investasi.pembelianAset],
+    ['ARUS KAS BERSIH DARI AKTIVITAS INVESTASI', ak.investasi.netto],
+    [],
+    ['AKTIVITAS PENDANAAN', ''],
+    ['  Suntikan Modal Pemilik', ak.pendanaan.suntikanModal],
+    ['  Prive / Pengambilan Pemilik', -ak.pendanaan.privePemilik],
+    ['ARUS KAS BERSIH DARI AKTIVITAS PENDANAAN', ak.pendanaan.netto],
+    ...(ak.penyesuaianHistoris.netto !== 0 ? [
+      [],
+      ['CATATAN REKONSILIASI HISTORIS (NON-MUTASI RIIL)', ak.penyesuaianHistoris.netto],
+    ] : []),
+    [],
+    ['KENAIKAN / (PENURUNAN) KAS PERIODE', ak.kenaikanKas],
+    ['SALDO AWAL KAS', ak.saldoAwalKas],
+    ['SALDO AKHIR KAS', ak.saldoAkhirKas],
+  ];
+  const wsAk = XLSX.utils.aoa_to_sheet(sAk);
+  setLebarKolom(wsAk, [52, 22]);
+  XLSX.utils.book_append_sheet(wb, wsAk, '3. Arus Kas');
+
+  // Sheet 4: Laporan Perubahan Modal
+  const sPm = [
+    ['BIMBEL GEMILANG — LAPORAN PERUBAHAN MODAL'],
+    ['Periode', info.periodeLabel],
+    [],
+    ['Keterangan', 'Jumlah (Rp)'],
+    ['Modal & Laba Ditahan Awal Periode', pm.modalDanLabaDitahanAwal],
+    ['Penambahan Modal Pemilik', pm.suntikanModal],
+    ['Laba / (Rugi) Bersih Periode Berjalan', pm.labaBersih],
+    ['Pengurangan: Prive / Pengambilan Pemilik', -pm.privePemilik],
+    ['Kenaikan / (Penurunan) Modal Bersih', pm.perubahanBersih],
+    ['MODAL AKHIR PERIODE', pm.modalAkhir],
+  ];
+  const wsPm = XLSX.utils.aoa_to_sheet(sPm);
+  setLebarKolom(wsPm, [46, 22]);
+  XLSX.utils.book_append_sheet(wb, wsPm, '4. Perubahan Modal');
+
+  // Sheet 5: Rekap Arus Kas Bulanan
+  const akBlnRows = [['REKAP ARUS KAS BULANAN ' + arusKas.tahun, '', '', '', '']];
+  akBlnRows.push(['Bulan', 'Kas Masuk', 'Kas Keluar', 'Netto', 'Saldo Akhir Bulan']);
   for (const b of arusKas.perBulan) {
-    akRows.push([namaBulanDariKey(b.bulan), b.masuk, b.keluar, b.netto, b.saldoAkhirBulan]);
+    akBlnRows.push([namaBulanDariKey(b.bulan), b.masuk, b.keluar, b.netto, b.saldoAkhirBulan]);
   }
-  akRows.push(['Saldo awal tahun', arusKas.saldoAwal], ['TOTAL', arusKas.totalMasuk, arusKas.totalKeluar, arusKas.netto, arusKas.saldoAkhir]);
-  const wsAk = XLSX.utils.aoa_to_sheet(akRows);
-  setLebarKolom(wsAk, [20, 18, 18, 18, 20]);
-  XLSX.utils.book_append_sheet(wb, wsAk, 'Arus Kas');
+  akBlnRows.push(['TOTAL', arusKas.totalMasuk, arusKas.totalKeluar, arusKas.netto, arusKas.saldoAkhir]);
+  const wsAkBln = XLSX.utils.aoa_to_sheet(akBlnRows);
+  setLebarKolom(wsAkBln, [22, 18, 18, 18, 20]);
+  XLSX.utils.book_append_sheet(wb, wsAkBln, '5. Arus Kas Bulanan');
 
-  // Sheet 6: Piutang per siswa
-  const pRows = [['PIUTANG SISWA (tagihan belum lunas)'], ['Nama', 'Sisa Tagihan', 'Status']];
+  // Sheet 6: Piutang Siswa Aktif
+  const pRows = [['LAMPIRAN A — PIUTANG SPP SISWA AKTIF'], ['Nama Siswa', 'Sisa Tagihan (Rp)', 'Status']];
   for (const p of siswaInfo.rinciPiutang) pRows.push([p.nama, p.sisa, p.status]);
-  pRows.push(['TOTAL', siswaInfo.totalPiutang, '']);
+  pRows.push(['TOTAL PIUTANG SISWA AKTIF', siswaInfo.totalPiutang, '']);
   const wsP = XLSX.utils.aoa_to_sheet(pRows);
-  setLebarKolom(wsP, [30, 18, 12]);
-  XLSX.utils.book_append_sheet(wb, wsP, 'Piutang');
+  setLebarKolom(wsP, [32, 20, 14]);
+  XLSX.utils.book_append_sheet(wb, wsP, '6. Piutang Siswa');
 
-  // Sheet 7: Jadwal cicilan belum diterima
-  const cRows = [['CICILAN BELUM DITERIMA (jadwal di finance_tagihan)'], ['Nama Siswa', 'Cicilan Ke', 'Nominal', 'Jatuh Tempo', 'Kondisi']];
-  for (const c of tagihanInfo.rinci) {
-    cRows.push([c.namaSiswa, c.bulanKe, c.nominal, c.jatuhTempo || '-', c.telat ? 'TERLALAT' : 'Belum jatuh tempo']);
+  // Sheet 7: Rincian Titipan Siswa (Pendapatan Diterima di Muka — Rumus PSAK)
+  const titipanAktif = (siswaInfo.siswaDetail || []).filter((s) => s.masihTitipan > 0);
+  const tRows = [
+    ['LAMPIRAN B — PENDAPATAN DITERIMA DI MUKA (TITIPAN PAKET SISWA)'],
+    ['Nama Siswa', 'Total Dibayar', 'Durasi (Bln)', 'Bulan Berjalan', 'Sudah Jadi Hak', 'Masih Titipan'],
+  ];
+  for (const s of titipanAktif) {
+    tRows.push([s.nama, s.totalBayar, s.durasiBulan, s.bulanBerjalan, s.sudahJadiHak, s.masihTitipan]);
   }
-  cRows.push(['TOTAL', '', tagihanInfo.belumDiterima, '', '']);
-  const wsC = XLSX.utils.aoa_to_sheet(cRows);
-  setLebarKolom(wsC, [30, 10, 16, 14, 18]);
-  XLSX.utils.book_append_sheet(wb, wsC, 'Jadwal Cicilan');
+  tRows.push(['TOTAL TITIPAN SISWA', '', '', '', '', siswaInfo.totalMasihTitipan]);
+  const wsTitip = XLSX.utils.aoa_to_sheet(tRows);
+  setLebarKolom(wsTitip, [30, 16, 12, 14, 16, 16]);
+  XLSX.utils.book_append_sheet(wb, wsTitip, '7. Titipan Siswa');
 
-  // Sheet 8: Semua transaksi periode
+  // Sheet 8: Jadwal Cicilan Aktif
+  const cRows = [['LAMPIRAN C — JADWAL CICILAN AKTIF BELUM DITERIMA'], ['Nama Siswa', 'Cicilan Ke', 'Nominal (Rp)', 'Jatuh Tempo', 'Kondisi']];
+  for (const c of tagihanInfo.rinci) {
+    cRows.push([c.namaSiswa, c.bulanKe, c.nominal, c.jatuhTempo || '-', c.telat ? 'TERLAMBAT' : 'Menunggu']);
+  }
+  cRows.push(['TOTAL JADWAL CICILAN', '', tagihanInfo.belumDiterima, '', '']);
+  const wsC = XLSX.utils.aoa_to_sheet(cRows);
+  setLebarKolom(wsC, [30, 12, 16, 14, 16]);
+  XLSX.utils.book_append_sheet(wb, wsC, '8. Jadwal Cicilan');
+
+  // Sheet 9: Buku Besar Transaksi
   const wsT = XLSX.utils.json_to_sheet(barisTransaksiExcel(transaksiLogs));
-  wsT['!cols'] = [{ wch: 12 }, { wch: 12 }, { wch: 22 }, { wch: 10 }, { wch: 22 }, { wch: 14 }, { wch: 40 }];
-  XLSX.utils.book_append_sheet(wb, wsT, 'Transaksi');
+  setLebarKolom(wsT, [12, 12, 24, 10, 22, 14, 22, 22, 16, 42]);
+  XLSX.utils.book_append_sheet(wb, wsT, '9. Buku Besar');
 
   XLSX.writeFile(wb, namaFile);
 };
 
+// Format angka akuntansi resmi: negatif memakai tanda kurung (10.000.000), nol tampil "-"
+const fmtAkuntansi = (n, showZeroAsDash = false) => {
+  const num = Math.round(Number(n) || 0);
+  if (num === 0) return showZeroAsDash ? '-' : '0';
+  if (num < 0) return `(${angkaFmt(Math.abs(num))})`;
+  return angkaFmt(num);
+};
+
 export const unduhPDFLaporan = (lap, namaFile) => {
   const doc = new jsPDF('p', 'mm', 'a4');
-  const { neraca, kas, akrual, arusKas, info, saldoPerAcuan, siswaInfo, tagihanInfo } = lap;
+  const { info, siswaInfo, tagihanInfo, arusKas, psak } = lap;
+  const lr = psak.labaRugi;
+  const nr = psak.neraca;
+  const ak = psak.arusKas;
+  const pm = psak.perubahanModal;
   const KIRI = 14;
   const LEBAR = 182;
-  const fmt = (n) => angkaFmt(n);
 
-  // Kursor posisi Y manual -- lebih gampang dikontrol daripada
-  // mengandalkan doc.lastAutoTable di setiap titik.
-  let yNow = 36;
-  const gantiHalamanJikaPerlu = (butuh) => {
-    if (yNow + butuh > 280) { doc.addPage(); yNow = 18; }
-  };
-  const judulBagian = (teks) => {
-    yNow += 9;
-    gantiHalamanJikaPerlu(30);
+  // Kop Resmi Standar Laporan Keuangan (ala PT Akoontan — bersih, formal, berwibawa)
+  const gambarKop = (judulLaporan, subPeriode) => {
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11.5);
-    doc.setTextColor(30, 41, 59);
-    doc.text(teks, KIRI, yNow);
-    yNow += 3;
-  };
-  const isBarisTebal = (teks) =>
-    /^(TOTAL|EKUITAS|ASET|KEWAJIBAN|SURPLUS|DEFISIT|PROFIT|RUGI)/.test(String(teks || '').trim());
-  const opsiTabel = () => ({
-    startY: yNow,
-    theme: 'grid',
-    styles: { fontSize: 8.5, cellPadding: 1.8 },
-    headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold' },
-    alternateRowStyles: { fillColor: [248, 250, 252] },
-    footStyles: { fillColor: [30, 41, 59], textColor: 255, fontStyle: 'bold', fontSize: 8.5 },
-    margin: { left: KIRI, right: 210 - KIRI - LEBAR, top: 18, bottom: 16 },
-    didParseCell: (d) => {
-      if (d.section !== 'body' && d.section !== 'foot') return;
-      const teksSel = d.cell.text?.[0] ?? '';
-      if (d.column.index === d.table.columns.length - 1) d.cell.styles.halign = 'right';
-      if (d.section === 'body' && d.column.index === 0 && isBarisTebal(teksSel)) d.cell.styles.fontStyle = 'bold';
-    },
-  });
-  const gambarTabel = (opts) => {
-    autoTable(doc, opts);
-    yNow = doc.lastAutoTable?.finalY ?? yNow;
-  };
-  const teksKecil = (teks) => {
-    const lines = doc.splitTextToSize(teks, LEBAR);
-    doc.setFont('helvetica', 'italic');
-    doc.setFontSize(7.5);
-    doc.setTextColor(100, 116, 139);
-    doc.text(lines, KIRI, yNow + 4);
-    yNow += 4 + lines.length * 3.2;
-    doc.setTextColor(30, 41, 59);
-  };
-
-  // ===== Kop =====
-  doc.setFillColor(30, 41, 59);
-  doc.rect(0, 0, 210, 30, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(15);
-  doc.text('LAPORAN KEUANGAN LENGKAP', KIRI, 13);
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'normal');
-  doc.text('Bimbel Gemilang - Portal Owner', KIRI, 20);
-  doc.text(`Periode: ${info.periodeLabel}   |   Posisi kas per: ${info.tanggalAcuan}`, KIRI, 26);
-  doc.setTextColor(30, 41, 59);
-
-  // ===== 1. Posisi Uang =====
-  judulBagian('1. POSISI UANG (per ' + info.tanggalAcuan + ')');
-  const bodySaldo = [
-    ['Kas Tunai', fmt(saldoPerAcuan.tunai)],
-    ['Bank / Transfer', fmt(saldoPerAcuan.bank)],
-  ];
-  if (saldoPerAcuan.tanpaMetode !== 0) bodySaldo.push(['Data lama tanpa metode', fmt(saldoPerAcuan.tanpaMetode)]);
-  bodySaldo.push(['TOTAL KAS', fmt(saldoPerAcuan.total)]);
-  bodySaldo.push(['Piutang siswa (tagihan belum dibayar)', fmt(neraca.aset.piutang)]);
-  bodySaldo.push(['Titipan siswa (sesi belum diajarkan) - JANGAN diambil', fmt(neraca.kewajiban.titipan)]);
-  bodySaldo.push(['Komitmen cicilan belum diterima (bukan kas)', fmt(tagihanInfo.belumDiterima)]);
-  gambarTabel({ ...opsiTabel(), head: [['Keterangan', 'Jumlah']], body: bodySaldo });
-
-  // ===== 2. Laba Rugi Kas =====
-  judulBagian('2. LABA RUGI BASIS KAS - ' + info.periodeLabel);
-  const bodyKas = [];
-  for (const k of kategoriJadiArray(kas.perKategoriMasuk)) bodyKas.push(['  Pemasukan: ' + k.nama, fmt(k.nilai)]);
-  bodyKas.push(['TOTAL PEMASUKAN DITERIMA', fmt(kas.masuk)]);
-  for (const k of kategoriJadiArray(kas.perKategoriKeluar)) bodyKas.push(['  Pengeluaran: ' + k.nama, fmt(k.nilai)]);
-  bodyKas.push(['TOTAL PENGELUARAN', fmt(kas.keluar)]);
-  bodyKas.push([kas.netto >= 0 ? 'SURPLUS KAS PERIODE INI' : 'DEFISIT KAS PERIODE INI', fmt(kas.netto)]);
-  if (kas.komitmen > 0) bodyKas.push(['Memo: komitmen cicilan tercatat (belum diterima)', fmt(kas.komitmen)]);
-  gambarTabel({ ...opsiTabel(), head: [['Kategori', 'Jumlah']], body: bodyKas });
-
-  // ===== 3. Laba Rugi Akrual =====
-  judulBagian('3. PROFIT SESUNGGUHNYA (BASIS AKRUAL) - ' + info.periodeLabel);
-  gambarTabel({
-    ...opsiTabel(),
-    head: [['Komponen', 'Jumlah']],
-    body: [
-      [`Pendapatan yang kepake (${akrual.jumlahBulan} bulan jasa terajar)`, fmt(akrual.pendapatan)],
-      ['HPP - honor guru (riwayat sesi mengajar)', fmt(akrual.hpp)],
-      ['Biaya tetap (sewa, listrik, internet, dll)', fmt(akrual.fixedTotal)],
-      ['Penyusutan aset', fmt(akrual.penyusutanTotal)],
-      [akrual.profit >= 0 ? 'PROFIT BERSIH (aman diambil)' : 'RUGI BERSIH', fmt(akrual.profit)],
-    ],
-  });
-  teksKecil('Akrual = pendapatan dihitung dari jasa yang sudah/sedang diajarkan per bulan, bukan dari uang yang masuk kas. Ini angka "profit sesungguhnya" yang aman dipakai keputusan.');
-
-  // ===== 4. Neraca =====
-  judulBagian('4. NERACA PER ' + info.tanggalAcuan);
-  gambarTabel({
-    ...opsiTabel(),
-    head: [['Pos', 'Jumlah']],
-    body: [
-      ['ASET', ''],
-      ['  Kas Tunai', fmt(neraca.aset.tunai)],
-      ['  Bank / Transfer', fmt(neraca.aset.bank)],
-      ...(neraca.aset.tanpaMetode !== 0 ? [['  Data lama tanpa metode', fmt(neraca.aset.tanpaMetode)]] : []),
-      ['  Piutang Siswa (tagihan belum lunas)', fmt(neraca.aset.piutang)],
-      ['TOTAL ASET', fmt(neraca.aset.total)],
-      ['KEWAJIBAN', ''],
-      ['  Titipan Siswa (sesi belajar belum diajarkan)', fmt(neraca.kewajiban.titipan)],
-      ['TOTAL KEWAJIBAN', fmt(neraca.kewajiban.total)],
-      ['EKUITAS (Aset - Kewajiban)', fmt(neraca.ekuitas)],
-    ],
-  });
-
-  // ===== 5. Arus Kas Tahunan =====
-  judulBagian(`5. ARUS KAS TAHUN ${arusKas.tahun}`);
-  gambarTabel({
-    ...opsiTabel(),
-    head: [['Bulan', 'Kas Masuk', 'Kas Keluar', 'Netto', 'Saldo Akhir Bulan']],
-    body: arusKas.perBulan.map(b => [namaBulanDariKey(b.bulan), fmt(b.masuk), fmt(b.keluar), fmt(b.netto), fmt(b.saldoAkhirBulan)]),
-    foot: [['TOTAL', fmt(arusKas.totalMasuk), fmt(arusKas.totalKeluar), fmt(arusKas.netto), fmt(arusKas.saldoAkhir)]],
-  });
-  teksKecil(`Saldo awal ${arusKas.tahun}: ${fmt(arusKas.saldoAwal)}. Komitmen cicilan tercatat tahun ini (belum tentu diterima): ${fmt(arusKas.totalKomitmen)}.`);
-
-  // ===== 6. Piutang =====
-  judulBagian('6. PIUTANG SISWA (UANG YANG BELUM MASUK)');
-  if (siswaInfo.rinciPiutang.length === 0) {
-    gantiHalamanJikaPerlu(14);
+    doc.setFontSize(14);
+    doc.setTextColor(15, 23, 42);
+    doc.text('BIMBEL GEMILANG', 105, 16, { align: 'center' });
+    doc.setFontSize(11);
+    doc.text(judulLaporan, 105, 22.5, { align: 'center' });
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
-    doc.text('Tidak ada piutang -- semua tagihan siswa sudah lunas.', KIRI, yNow + 6);
-    yNow += 10;
-  } else {
-    gambarTabel({
-      ...opsiTabel(),
-      head: [['Nama Siswa', 'Sisa Tagihan', 'Status']],
-      body: siswaInfo.rinciPiutang.slice(0, 30).map(p => [p.nama, fmt(p.sisa), p.status]),
-      foot: [[`TOTAL (${siswaInfo.rinciPiutang.length} siswa)`, fmt(siswaInfo.totalPiutang), '']],
-    });
-  }
+    doc.setFontSize(8.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text(subPeriode, 105, 28, { align: 'center' });
+    doc.setDrawColor(15, 23, 42);
+    doc.setLineWidth(0.6);
+    doc.line(KIRI, 31.5, KIRI + LEBAR, 31.5);
+    doc.setLineWidth(0.2);
+    doc.line(KIRI, 32.5, KIRI + LEBAR, 32.5);
+    return 37;
+  };
 
-  // ===== 7. Jadwal Cicilan =====
-  if (tagihanInfo.rinci.length > 0) {
-    judulBagian('7. JADWAL CICILAN BELUM DITERIMA');
-    gambarTabel({
-      ...opsiTabel(),
-      head: [['Nama Siswa', 'Cicilan Ke', 'Nominal', 'Jatuh Tempo', 'Kondisi']],
-      body: tagihanInfo.rinci.slice(0, 40).map(c => [c.namaSiswa, String(c.bulanKe), fmt(c.nominal), c.jatuhTempo || '-', c.telat ? 'TERLAMBAT' : 'Menunggu']),
-      foot: [['TOTAL', '', fmt(tagihanInfo.belumDiterima), '', '']],
+  // Helper tabel standar PSAK (baris section, baris subtotal krem #efece6, baris grand total tebal, angka negatif merah)
+  const gambarTabelPSAK = (startY, rows, headers = ['Kode & Nama Akun', 'Jumlah (Rp)']) => {
+    autoTable(doc, {
+      startY,
+      head: [headers],
+      body: rows.map((r) => [r.label, r.nilai ?? '']),
+      theme: 'plain',
+      showFoot: 'lastPage',
+      margin: { left: KIRI, right: 210 - KIRI - LEBAR, top: 18, bottom: 18 },
+      styles: { fontSize: 8.5, cellPadding: { top: 1.9, bottom: 1.9, left: 2.5, right: 2.5 }, textColor: [30, 41, 59] },
+      headStyles: { fillColor: [239, 236, 230], textColor: [15, 23, 42], fontStyle: 'bold', fontSize: 8.5 },
+      columnStyles: {
+        0: { cellWidth: LEBAR - 44 },
+        1: { cellWidth: 44, halign: 'right' },
+      },
+      didParseCell: (d) => {
+        if (d.section !== 'body') return;
+        const meta = rows[d.row.index] || {};
+        if (meta.jenis === 'seksi') {
+          d.cell.styles.fontStyle = 'bold';
+          d.cell.styles.fontSize = 9.2;
+          d.cell.styles.textColor = [15, 23, 42];
+          d.cell.styles.cellPadding = { top: 4, bottom: 1.8, left: 2.5, right: 2.5 };
+        } else if (meta.jenis === 'subseksi') {
+          d.cell.styles.fontStyle = 'bold';
+          d.cell.styles.fontSize = 8.5;
+          d.cell.styles.textColor = [51, 65, 85];
+          d.cell.styles.cellPadding = { top: 2.6, bottom: 1.4, left: 4, right: 2.5 };
+        } else if (meta.jenis === 'item') {
+          if (d.column.index === 0) d.cell.styles.cellPadding = { top: 1.5, bottom: 1.5, left: 7, right: 2.5 };
+        } else if (meta.jenis === 'subtotal') {
+          d.cell.styles.fontStyle = 'bold';
+          d.cell.styles.fillColor = [239, 236, 230];
+        } else if (meta.jenis === 'total') {
+          d.cell.styles.fontStyle = 'bold';
+          d.cell.styles.fontSize = 9.2;
+          d.cell.styles.fillColor = [226, 232, 240];
+          d.cell.styles.textColor = [15, 23, 42];
+        }
+        if (d.column.index === 1 && String(d.cell.text?.[0] || '').startsWith('(')) {
+          d.cell.styles.textColor = [185, 28, 28];
+        }
+      },
+      didDrawCell: (d) => {
+        if (d.section !== 'body') return;
+        const meta = rows[d.row.index] || {};
+        if (meta.jenis === 'total') {
+          doc.setDrawColor(15, 23, 42);
+          doc.setLineWidth(0.45);
+          doc.line(d.cell.x, d.cell.y, d.cell.x + d.cell.width, d.cell.y);
+          doc.line(d.cell.x, d.cell.y + d.cell.height, d.cell.x + d.cell.width, d.cell.y + d.cell.height);
+        }
+      },
     });
-  }
+    return doc.lastAutoTable?.finalY ?? startY;
+  };
 
-  // ===== Catatan metodologi =====
-  judulBagian('CATATAN METODOLOGI');
-  gantiHalamanJikaPerlu(40);
-  doc.setFont('helvetica', 'normal');
+  // ==================== HALAMAN 1: LAPORAN LABA RUGI ====================
+  let y = gambarKop('LAPORAN LABA RUGI', `PERIODE: ${String(info.periodeLabel || '').toUpperCase()}   (Disajikan dalam Rupiah — Basis Buku Besar Riil)`);
+  const rowsLR = [
+    { jenis: 'seksi', label: 'PENDAPATAN USAHA', nilai: '' },
+    ...(lr.pendapatanUsaha.length > 0
+      ? lr.pendapatanUsaha.map((x) => ({ jenis: 'item', label: `${x.kode} - ${x.nama}`, nilai: fmtAkuntansi(x.jumlah) }))
+      : [{ jenis: 'item', label: 'Belum ada pendapatan usaha pada periode ini', nilai: '-' }]),
+    { jenis: 'subtotal', label: 'TOTAL PENDAPATAN USAHA', nilai: fmtAkuntansi(lr.totalPendapatanUsaha) },
+
+    { jenis: 'seksi', label: 'BEBAN POKOK JASA (HPP)', nilai: '' },
+    ...(lr.hpp.length > 0
+      ? lr.hpp.map((x) => ({ jenis: 'item', label: `${x.kode} - ${x.nama}`, nilai: fmtAkuntansi(x.jumlah) }))
+      : [{ jenis: 'item', label: '5101 - Beban Honor Mengajar Tentor (HPP Jasa)', nilai: '-' }]),
+    { jenis: 'subtotal', label: 'TOTAL BEBAN POKOK JASA', nilai: fmtAkuntansi(lr.totalHpp) },
+    { jenis: 'subtotal', label: `LABA / (RUGI) KOTOR   (Margin ${lr.marginKotorPersen}%)`, nilai: fmtAkuntansi(lr.labaKotor) },
+
+    { jenis: 'seksi', label: 'BEBAN OPERASIONAL', nilai: '' },
+    ...(lr.bebanOperasional.length > 0
+      ? lr.bebanOperasional.map((x) => ({ jenis: 'item', label: `${x.kode} - ${x.nama}`, nilai: fmtAkuntansi(x.jumlah) }))
+      : [{ jenis: 'item', label: 'Belum ada beban operasional pada periode ini', nilai: '-' }]),
+    { jenis: 'subtotal', label: 'TOTAL BEBAN OPERASIONAL', nilai: fmtAkuntansi(lr.totalBebanOperasional) },
+    { jenis: 'subtotal', label: 'LABA / (RUGI) OPERASIONAL', nilai: fmtAkuntansi(lr.labaOperasional) },
+
+    ...(lr.pendapatanLain.length > 0 ? [
+      { jenis: 'seksi', label: 'PENDAPATAN LAIN-LAIN (NON-OPERASIONAL)', nilai: '' },
+      ...lr.pendapatanLain.map((x) => ({ jenis: 'item', label: `${x.kode} - ${x.nama}`, nilai: fmtAkuntansi(x.jumlah) })),
+      { jenis: 'subtotal', label: 'TOTAL PENDAPATAN LAIN-LAIN', nilai: fmtAkuntansi(lr.totalPendapatanLain) },
+    ] : []),
+
+    { jenis: 'total', label: `LABA / (RUGI) BERSIH PERIODE BERJALAN`, nilai: fmtAkuntansi(lr.labaBersih) },
+  ];
+  y = gambarTabelPSAK(y, rowsLR);
+  doc.setFont('helvetica', 'italic');
   doc.setFontSize(7.5);
   doc.setTextColor(100, 116, 139);
-  const catatan = doc.splitTextToSize([
-    '1. Basis kas dihitung dari riwayat transaksi (finance_logs). Pemasukan ber-metode Cicilan TIDAK dihitung sebagai uang masuk karena itu komitmen yang belum diterima; tiap cicilan yang dibayar tercatat terpisah sebagai Tunai/Transfer.',
-    '2. Piutang dan titipan siswa dihitung dari data siswa TERBARU (sistem tidak menyimpan riwayat perubahan data siswa per tanggal masa lalu).',
-    '3. Ekuitas adalah angka penyeimbang (Aset - Kewajiban). Modal awal pemilik tidak pernah dicatat terpisah di sistem, sehingga ekuitas mencerminkan akumulasi hasil usaha yang terekam sistem.',
-    '4. Biaya tetap dan penyusutan dihitung flat per bulan sesuai Pengaturan saat laporan dibuat.',
-  ].join('\n'), LEBAR);
-  doc.text(catatan, KIRI, yNow + 5);
-  yNow += 5 + catatan.length * 3.2;
+  const catatanLR = doc.splitTextToSize(
+    'Catatan PSAK: Laporan Laba Rugi ini disusun 100% dari transaksi aktual buku besar (bukan biaya estimasi). ' +
+    'Prive pemilik, transaksi pinjam-meminjam, setor pindah kas antar rekening, dan penyesuaian saldo historis dikeluarkan dari Laba Rugi dan disajikan di Laporan Arus Kas / Neraca / Perubahan Modal.',
+    LEBAR
+  );
+  doc.text(catatanLR, KIRI, y + 5);
 
-  // Nomor halaman
-  const total = doc.getNumberOfPages();
-  for (let i = 1; i <= total; i++) {
+  // ==================== HALAMAN 2: LAPORAN NERACA ====================
+  doc.addPage();
+  y = gambarKop('LAPORAN NERACA (POSISI KEUANGAN)', `PER TANGGAL ${info.tanggalAcuan}   (Disajikan dalam Rupiah)`);
+  const rowsNeraca = [
+    { jenis: 'seksi', label: 'ASET', nilai: '' },
+    { jenis: 'subseksi', label: 'ASET LANCAR', nilai: '' },
+    { jenis: 'item', label: '1110 - Kas Brankas Admin (Tunai)', nilai: fmtAkuntansi(nr.asetLancar.kasAdmin, true) },
+    { jenis: 'item', label: '1115 - Kas Tunai Owner', nilai: fmtAkuntansi(nr.asetLancar.kasOwner, true) },
+    { jenis: 'item', label: '1120 - Rekening Bank BSI (7373265521)', nilai: fmtAkuntansi(nr.asetLancar.bankBSI, true) },
+    { jenis: 'item', label: '1125 - Rekening Bank BCA (8620553205)', nilai: fmtAkuntansi(nr.asetLancar.bankBCA, true) },
+    ...(nr.asetLancar.tanpaMetode !== 0 ? [{ jenis: 'item', label: '1199 - Saldo Kas Historis Tanpa Metode', nilai: fmtAkuntansi(nr.asetLancar.tanpaMetode) }] : []),
+    { jenis: 'item', label: '1210 - Piutang SPP Siswa Aktif', nilai: fmtAkuntansi(nr.asetLancar.piutangSiswa, true) },
+    ...(nr.asetLancar.piutangPinjaman > 0 ? [{ jenis: 'item', label: '1220 - Piutang Pinjaman Pihak Lain (Netto)', nilai: fmtAkuntansi(nr.asetLancar.piutangPinjaman) }] : []),
+    { jenis: 'subtotal', label: 'TOTAL ASET LANCAR', nilai: fmtAkuntansi(nr.totalAsetLancar) },
+
+    { jenis: 'subseksi', label: 'ASET TETAP', nilai: '' },
+    { jenis: 'item', label: '1500 - Inventaris & Peralatan Bimbel', nilai: fmtAkuntansi(nr.asetTetap.inventaris, true) },
+    { jenis: 'subtotal', label: 'TOTAL ASET TETAP', nilai: fmtAkuntansi(nr.totalAsetTetap) },
+    { jenis: 'total', label: 'TOTAL ASET', nilai: fmtAkuntansi(nr.totalAset) },
+
+    { jenis: 'seksi', label: 'LIABILITAS & EKUITAS', nilai: '' },
+    { jenis: 'subseksi', label: 'LIABILITAS LANCAR', nilai: '' },
+    { jenis: 'item', label: '2110 - Pendapatan Diterima di Muka (Titipan Paket Siswa)', nilai: fmtAkuntansi(nr.liabilitasLancar.titipanSiswa, true) },
+    { jenis: 'item', label: '2120 - Utang Honor Mengajar Tentor (Belum Dibayar)', nilai: fmtAkuntansi(nr.liabilitasLancar.utangHonorTentor, true) },
+    { jenis: 'subtotal', label: 'TOTAL LIABILITAS LANCAR', nilai: fmtAkuntansi(nr.totalLiabilitas) },
+
+    { jenis: 'subseksi', label: 'EKUITAS', nilai: '' },
+    { jenis: 'item', label: '3100 - Modal & Laba Ditahan Awal Periode', nilai: fmtAkuntansi(nr.ekuitas.modalDanLabaDitahanAwal, true) },
+    ...(nr.ekuitas.suntikanModalPeriode > 0 ? [{ jenis: 'item', label: '3110 - Penambahan Modal Pemilik', nilai: fmtAkuntansi(nr.ekuitas.suntikanModalPeriode) }] : []),
+    { jenis: 'item', label: '3300 - Laba / (Rugi) Periode Berjalan', nilai: fmtAkuntansi(nr.ekuitas.labaTahunBerjalan) },
+    { jenis: 'item', label: '3400 - Prive / Pengambilan Pribadi Pemilik', nilai: fmtAkuntansi(-nr.ekuitas.privePeriode, true) },
+    { jenis: 'subtotal', label: 'TOTAL EKUITAS', nilai: fmtAkuntansi(nr.ekuitas.totalEkuitas) },
+    { jenis: 'total', label: 'TOTAL LIABILITAS & EKUITAS', nilai: fmtAkuntansi(nr.totalLiabilitasDanEkuitas) },
+  ];
+  y = gambarTabelPSAK(y, rowsNeraca, ['Kode & Pos Neraca', `Per ${info.tanggalAcuan} (Rp)`]);
+
+  // ==================== HALAMAN 3: LAPORAN ARUS KAS ====================
+  doc.addPage();
+  y = gambarKop('LAPORAN ARUS KAS', `PERIODE: ${String(info.periodeLabel || '').toUpperCase()}   (Metode Langsung — 3 Aktivitas PSAK)`);
+  const rowsAK = [
+    { jenis: 'seksi', label: 'AKTIVITAS OPERASI', nilai: '' },
+    { jenis: 'subseksi', label: 'Arus Kas Masuk Operasi', nilai: '' },
+    ...ak.operasi.rincianMasuk.map((x) => ({ jenis: 'item', label: `${x.kode} - ${x.nama}`, nilai: fmtAkuntansi(x.jumlah) })),
+    { jenis: 'subtotal', label: 'Total Arus Kas Masuk Operasi', nilai: fmtAkuntansi(ak.operasi.masuk) },
+    { jenis: 'subseksi', label: 'Arus Kas Keluar Operasi', nilai: '' },
+    ...ak.operasi.rincianKeluar.map((x) => ({ jenis: 'item', label: `${x.kode} - ${x.nama}`, nilai: fmtAkuntansi(-x.jumlah) })),
+    { jenis: 'subtotal', label: 'Total Arus Kas Keluar Operasi', nilai: fmtAkuntansi(-ak.operasi.keluar) },
+    { jenis: 'subtotal', label: 'ARUS KAS BERSIH DARI AKTIVITAS OPERASI', nilai: fmtAkuntansi(ak.operasi.netto) },
+
+    { jenis: 'seksi', label: 'AKTIVITAS INVESTASI', nilai: '' },
+    { jenis: 'item', label: 'Pengembalian Pinjaman Pihak Lain', nilai: fmtAkuntansi(ak.investasi.pinjamanMasuk, true) },
+    { jenis: 'item', label: 'Pemberian Pinjaman Pihak Lain', nilai: fmtAkuntansi(-ak.investasi.pinjamanKeluar, true) },
+    { jenis: 'item', label: 'Pembelian Aset & Inventaris Bimbel', nilai: fmtAkuntansi(-ak.investasi.pembelianAset, true) },
+    { jenis: 'subtotal', label: 'ARUS KAS BERSIH DARI AKTIVITAS INVESTASI', nilai: fmtAkuntansi(ak.investasi.netto) },
+
+    { jenis: 'seksi', label: 'AKTIVITAS PENDANAAN', nilai: '' },
+    { jenis: 'item', label: 'Suntikan Modal Pemilik', nilai: fmtAkuntansi(ak.pendanaan.suntikanModal, true) },
+    { jenis: 'item', label: 'Prive / Pengambilan Pribadi Pemilik', nilai: fmtAkuntansi(-ak.pendanaan.privePemilik, true) },
+    { jenis: 'subtotal', label: 'ARUS KAS BERSIH DARI AKTIVITAS PENDANAAN', nilai: fmtAkuntansi(ak.pendanaan.netto) },
+
+    ...(ak.penyesuaianHistoris.netto !== 0 ? [
+      { jenis: 'seksi', label: 'REKONSILIASI HISTORIS (NON-MUTASI RIIL — TRANSPARANSI AUDIT)', nilai: '' },
+      { jenis: 'item', label: 'Catatan Penyesuaian Saldo Bank Historis (Netto)', nilai: fmtAkuntansi(ak.penyesuaianHistoris.netto) },
+    ] : []),
+
+    { jenis: 'subtotal', label: 'KENAIKAN / (PENURUNAN) KAS PERIODE', nilai: fmtAkuntansi(ak.kenaikanKas) },
+    { jenis: 'item', label: 'Saldo Awal Kas', nilai: fmtAkuntansi(ak.saldoAwalKas) },
+    { jenis: 'total', label: 'SALDO AKHIR KAS (Kas Tunai + Bank BSI + Bank BCA)', nilai: fmtAkuntansi(ak.saldoAkhirKas) },
+  ];
+  y = gambarTabelPSAK(y, rowsAK, ['Aktivitas Arus Kas', 'Jumlah (Rp)']);
+
+  // ==================== HALAMAN 4: LAPORAN PERUBAHAN MODAL & REKAP BULANAN ====================
+  doc.addPage();
+  y = gambarKop('LAPORAN PERUBAHAN MODAL', `PERIODE: ${String(info.periodeLabel || '').toUpperCase()}   (Disajikan dalam Rupiah)`);
+  const rowsPM = [
+    { jenis: 'seksi', label: 'MODAL PEMILIK AWAL PERIODE', nilai: '' },
+    { jenis: 'item', label: '3100 - Modal & Laba Ditahan Awal Periode', nilai: fmtAkuntansi(pm.modalDanLabaDitahanAwal) },
+    { jenis: 'seksi', label: 'PENAMBAHAN MODAL', nilai: '' },
+    { jenis: 'item', label: '3110 - Suntikan Modal Pemilik', nilai: fmtAkuntansi(pm.suntikanModal, true) },
+    { jenis: 'item', label: '3300 - Laba / (Rugi) Bersih Periode Berjalan', nilai: fmtAkuntansi(pm.labaBersih) },
+    { jenis: 'seksi', label: 'PENGURANGAN MODAL', nilai: '' },
+    { jenis: 'item', label: '3400 - Prive / Pengambilan Pribadi Pemilik', nilai: fmtAkuntansi(-pm.privePemilik, true) },
+    { jenis: 'subtotal', label: 'PENAMBAHAN / (PENGURANGAN) MODAL BERSIH', nilai: fmtAkuntansi(pm.perubahanBersih) },
+    { jenis: 'total', label: `MODAL PEMILIK DI AKHIR PERIODE (${info.tanggalAcuan})`, nilai: fmtAkuntansi(pm.modalAkhir) },
+  ];
+  y = gambarTabelPSAK(y, rowsPM, ['Komponen Perubahan Modal', 'Jumlah (Rp)']);
+
+  // Ringkasan Arus Kas Bulanan (hanya bulan yg punya aktivitas atau seluruh 12 bulan dengan showFoot: 'lastPage'!)
+  y += 10;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text(`RINGKASAN MUTASI KAS BULANAN TAHUN ${arusKas.tahun}`, KIRI, y);
+  const bulanAktifArus = arusKas.perBulan.filter((b) => b.masuk !== 0 || b.keluar !== 0);
+  const dataBulanan = bulanAktifArus.length > 0 ? bulanAktifArus : arusKas.perBulan;
+  autoTable(doc, {
+    startY: y + 3,
+    theme: 'grid',
+    showFoot: 'lastPage',
+    styles: { fontSize: 8.2, cellPadding: 1.9 },
+    headStyles: { fillColor: [30, 41, 59], textColor: 255, fontStyle: 'bold' },
+    footStyles: { fillColor: [239, 236, 230], textColor: [15, 23, 42], fontStyle: 'bold' },
+    margin: { left: KIRI, right: 210 - KIRI - LEBAR, top: 18, bottom: 18 },
+    head: [['Bulan', 'Kas Masuk (Rp)', 'Kas Keluar (Rp)', 'Netto (Rp)', 'Saldo Akhir (Rp)']],
+    body: dataBulanan.map((b) => [
+      namaBulanDariKey(b.bulan),
+      fmtAkuntansi(b.masuk),
+      fmtAkuntansi(b.keluar),
+      fmtAkuntansi(b.netto),
+      fmtAkuntansi(b.saldoAkhirBulan),
+    ]),
+    foot: [['TOTAL', fmtAkuntansi(arusKas.totalMasuk), fmtAkuntansi(arusKas.totalKeluar), fmtAkuntansi(arusKas.netto), fmtAkuntansi(arusKas.saldoAkhir)]],
+    didParseCell: (d) => {
+      if ((d.section === 'body' || d.section === 'foot') && d.column.index >= 1) {
+        d.cell.styles.halign = 'right';
+        if (String(d.cell.text?.[0] || '').startsWith('(')) d.cell.styles.textColor = [185, 28, 28];
+      }
+    },
+  });
+
+  // ==================== HALAMAN 5: LAMPIRAN PIUTANG, TITIPAN, & JADWAL CICILAN ====================
+  doc.addPage();
+  y = gambarKop('LAMPIRAN & CATATAN ATAS LAPORAN KEUANGAN', `POSISI PER ${info.tanggalAcuan}`);
+
+  // Lampiran A: Piutang Siswa Aktif
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(15, 23, 42);
+  doc.text(`LAMPIRAN A — DAFTAR PIUTANG SPP SISWA AKTIF (${siswaInfo.rinciPiutang.length} Siswa)`, KIRI, y);
+  if (siswaInfo.rinciPiutang.length === 0) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.text('Tidak ada piutang SPP — seluruh tagihan siswa aktif sudah lunas.', KIRI, y + 5);
+    y += 11;
+  } else {
+    autoTable(doc, {
+      startY: y + 3,
+      theme: 'grid',
+      showFoot: 'lastPage',
+      styles: { fontSize: 8.2, cellPadding: 1.7 },
+      headStyles: { fillColor: [30, 41, 59], textColor: 255, fontStyle: 'bold' },
+      footStyles: { fillColor: [239, 236, 230], textColor: [15, 23, 42], fontStyle: 'bold' },
+      margin: { left: KIRI, right: 210 - KIRI - LEBAR, top: 18, bottom: 18 },
+      head: [['Nama Siswa', 'Sisa Tagihan (Rp)', 'Status']],
+      body: siswaInfo.rinciPiutang.map((p) => [p.nama, fmtAkuntansi(p.sisa), p.status]),
+      foot: [[`TOTAL PIUTANG (${siswaInfo.rinciPiutang.length} siswa)`, fmtAkuntansi(siswaInfo.totalPiutang), '']],
+      didParseCell: (d) => {
+        if ((d.section === 'body' || d.section === 'foot') && d.column.index === 1) d.cell.styles.halign = 'right';
+      },
+    });
+    y = (doc.lastAutoTable?.finalY ?? y) + 9;
+  }
+
+  // Lampiran B: Jadwal Cicilan Aktif Belum Diterima (showFoot: 'lastPage' -> TIDAK PERNAH MUNCUL TENGAH HALAMAN!)
+  if (tagihanInfo.rinci.length > 0) {
+    if (y > 240) { doc.addPage(); y = 18; }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(15, 23, 42);
+    doc.text(`LAMPIRAN B — JADWAL CICILAN AKTIF BELUM DITERIMA (${tagihanInfo.rinci.length} Jadwal)`, KIRI, y);
+    autoTable(doc, {
+      startY: y + 3,
+      theme: 'grid',
+      showFoot: 'lastPage',
+      styles: { fontSize: 8.2, cellPadding: 1.7 },
+      headStyles: { fillColor: [30, 41, 59], textColor: 255, fontStyle: 'bold' },
+      footStyles: { fillColor: [239, 236, 230], textColor: [15, 23, 42], fontStyle: 'bold' },
+      margin: { left: KIRI, right: 210 - KIRI - LEBAR, top: 18, bottom: 18 },
+      head: [['Nama Siswa', 'Cicilan Ke', 'Nominal (Rp)', 'Jatuh Tempo', 'Status']],
+      body: tagihanInfo.rinci.map((c) => [c.namaSiswa, String(c.bulanKe), fmtAkuntansi(c.nominal), c.jatuhTempo || '-', c.telat ? 'TERLAMBAT' : 'Menunggu']),
+      foot: [['TOTAL JADWAL CICILAN AKTIF', '', fmtAkuntansi(tagihanInfo.belumDiterima), '', '']],
+      didParseCell: (d) => {
+        if ((d.section === 'body' || d.section === 'foot') && d.column.index === 2) d.cell.styles.halign = 'right';
+        if (d.section === 'body' && d.column.index === 4 && d.cell.text?.[0] === 'TERLAMBAT') d.cell.styles.textColor = [185, 28, 28];
+      },
+    });
+    y = (doc.lastAutoTable?.finalY ?? y) + 9;
+  }
+
+  // Catatan Atas Laporan Keuangan (CALK)
+  if (y > 235) { doc.addPage(); y = 18; }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('CATATAN ATAS LAPORAN KEUANGAN (CALK)', KIRI, y);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.6);
+  doc.setTextColor(71, 85, 105);
+  const calkLines = doc.splitTextToSize([
+    '1. Basis Penyusunan: Laporan Laba Rugi, Neraca, Arus Kas, dan Perubahan Modal disusun mengikuti kerangka PSAK EMKM berdasarkan transaksi aktual buku besar (finance_logs). Tidak menggunakan biaya tetap estimasi/tebakan.',
+    '2. Pemisahan Non-Operasional: Transaksi Prive Pemilik, Suntikan Modal, Pinjam-Meminjam Pihak Lain, Transfer Pindah Kas antar kantong, dan Penyesuaian Saldo Historis dikeluarkan dari Laba Rugi agar kinerja operasional bimbel terlihat objektif.',
+    '3. Pendapatan Diterima di Muka (Titipan Siswa - Akun 2110): Dihitung ketat hanya dari uang yang BENAR-BENAR SUDAH DIBAYAR di muka oleh siswa aktif untuk sisa bulan belajar yang belum berjalan (maksimal sebesar uang yang telah dibayarkan).',
+    '4. Utang Honor Tentor (Akun 2120): Mencerminkan sesi mengajar tentor yang telah divalidasi namun belum dibayarkan per tanggal neraca.',
+    '5. Piutang & Jadwal Cicilan: Dihitung dari data siswa aktif terbaru. Angka dalam tanda kurung (xxx) menunjukkan nilai pengurang atau arus keluar.',
+  ].join('\n'), LEBAR);
+  doc.text(calkLines, KIRI, y + 4.5);
+
+  // Footer Nomor Halaman di Setiap Halaman
+  const totalHal = doc.getNumberOfPages();
+  for (let i = 1; i <= totalHal; i++) {
     doc.setPage(i);
+    doc.setDrawColor(226, 232, 240);
+    doc.setLineWidth(0.2);
+    doc.line(KIRI, 286, KIRI + LEBAR, 286);
+    doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.5);
     doc.setTextColor(148, 163, 184);
-    doc.text(`Halaman ${i} dari ${total} - dibuat ${info.dibuatPada}`, KIRI, 292);
+    doc.text('Bimbel Gemilang — Laporan Keuangan Standar PSAK EMKM', KIRI, 291);
+    doc.text(`Halaman ${i} dari ${totalHal}  |  Dicetak ${info.dibuatPada}`, KIRI + LEBAR, 291, { align: 'right' });
   }
 
   doc.save(namaFile);
