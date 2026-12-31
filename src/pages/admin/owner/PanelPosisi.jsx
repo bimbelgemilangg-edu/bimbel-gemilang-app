@@ -190,7 +190,7 @@ const PanelPosisi = ({
   } = data;
 
   const danaKeramat = alarmDanaKeramat(saldo, siswaInfo);
-  const bsiTersedia = Math.max(0, saldo.bankBSI - saldoTertahanBSI);
+  const bsiTersedia = saldo.bankBSI - saldoTertahanBSI;
   const totalBankRiil = saldo.bankBSI + saldo.bankBCA;
 
   const jmlTagihanHantu = (tagihanInfo.tagihanYatimIds || []).length;
@@ -270,7 +270,7 @@ const PanelPosisi = ({
               cursor: 'pointer', boxShadow: '0 4px 12px rgba(15, 118, 110, 0.22)',
             }}
           >
-            <Scale size={14} /> Cek &amp; Balance BSI / BCA
+            <Scale size={14} /> Audit Mutasi BSI / BCA
           </button>
         </div>
       </div>

@@ -10,10 +10,10 @@
 // 6. Kalkulator "Dana Bebas Hak Owner" (Anti-Takut Menggaji Diri Sendiri)
 // ============================================================
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { db } from '../../../firebase';
 import {
-  collection, doc, addDoc, deleteDoc, updateDoc, setDoc, writeBatch, serverTimestamp,
+  collection, doc, addDoc, deleteDoc, updateDoc, writeBatch, serverTimestamp,
 } from 'firebase/firestore';
 import {
   Wallet, ShieldCheck, CheckCircle2, AlertTriangle, RefreshCw,
@@ -53,7 +53,6 @@ const KATEGORI_PILIHAN = [
   { id: 'Perlengkapan / ATK', label: '📦 Modul & ATK', defaultKeluar: true },
   { id: 'Konsumsi & Snack', label: '☕ Konsumsi / Snack', defaultKeluar: true },
   { id: 'Biaya Admin Bank / Transfer', label: '🏦 Biaya Admin Bank / BI-FAST', defaultKeluar: true },
-  { id: 'Penyesuaian Saldo Bank (Prive/Rekonsiliasi)', label: '⚖️ Penyesuaian Saldo Bank / Prive', defaultKeluar: true },
   { id: 'Operasional Lainnya', label: '⚙️ Operasional Lainnya', defaultKeluar: true },
 ];
 
@@ -96,30 +95,14 @@ export default function PanelAuditMutasiOwner({
   const [nominalGajiTentorCustom, setNominalGajiTentorCustom] = useState('');
   const [processingGaji, setProcessingGaji] = useState(false);
 
-  // Saldo Kumulatif Seluruh Waktu per Bank di Sistem (untuk opname riil m-Banking)
+  // Saldo Kumulatif Seluruh Waktu per Bank di Sistem (murni penjumlahan buku besar — minus tampil apa adanya)
   const saldoKumulatifSistem = useMemo(() => hitungSaldo(logs), [logs]);
   const saldoTertahanBSI = Number(financeSettings?.saldoTertahanBSI ?? 50000);
-  const saldoTersediaBSISistem = Math.max(0, saldoKumulatifSistem.bankBSI - saldoTertahanBSI);
+  const saldoTersediaBSISistem = saldoKumulatifSistem.bankBSI - saldoTertahanBSI;
 
-  // State Penyelarasan Saldo Riil Bank (Opname BSI & BCA) — otomatis sinkron ke saldo sistem saat dibuka (tidak hardcode bulan lalu!)
-  const [saldoRiilBSI, setSaldoRiilBSI] = useState('');
-  const [saldoRiilBCA, setSaldoRiilBCA] = useState('');
-  const [opnameEditedBSI, setOpnameEditedBSI] = useState(false);
-  const [opnameEditedBCA, setOpnameEditedBCA] = useState(false);
-  const [processingRekonsiliasi, setProcessingRekonsiliasi] = useState(false);
-
-  useEffect(() => {
-    if (!opnameEditedBSI) setSaldoRiilBSI(String(saldoTersediaBSISistem));
-  }, [saldoTersediaBSISistem, opnameEditedBSI]);
-
-  useEffect(() => {
-    if (!opnameEditedBCA) setSaldoRiilBCA(String(saldoKumulatifSistem.bankBCA));
-  }, [saldoKumulatifSistem.bankBCA, opnameEditedBCA]);
-
-  const sudahBatchAuditOktNov = useMemo(
-    () => logs.some((l) => l.rekonsiliasiBatchId === 'audit-bank-okt-nov-2026'),
-    [logs]
-  );
+  // State Detektor Selisih m-Banking (100% HANYA BACA / READ-ONLY — dilarang keras mengubah buku/saldo!)
+  const [cekSaldoLayarBSI, setCekSaldoLayarBSI] = useState('');
+  const [cekSaldoLayarBCA, setCekSaldoLayarBCA] = useState('');
 
   // Modal Preview Bukti Transfer
   const [previewBukti, setPreviewBukti] = useState(null);
@@ -513,203 +496,6 @@ export default function PanelAuditMutasiOwner({
       alert('Gagal menyimpan transaksi: ' + err.message);
     } finally {
       setSavingLog(false);
-    }
-  };
-
-  // AKSI 1B: 1-Klik Paket Audit Okt-Nov 2026 (Biaya Admin Bank + Gaji/Ops Kurang + Rapikan Setor Kas)
-  const handleJalankanPaketAuditOktNov = async () => {
-    if (sudahBatchAuditOktNov) {
-      alert('ℹ️ Paket Audit & Biaya Admin Bank Okt–Nov 2026 sudah pernah dijalankan.');
-      return;
-    }
-    const konfirmasi = window.confirm(
-      'Jalankan Penyelarasan Otomatis Bank Okt–Nov 2026?\n\n' +
-      'Sistem akan:\n' +
-      '1. Merapikan catatan Setor Kas (5jt, 1jt, 506rb, 3,25jt) menjadi Transfer Pindah Kas (bukan omzet/biaya ganda)\n' +
-      '2. Memindahkan 10 honor tentor 30 Nov dari Kas Owner → Bank BSI\n' +
-      '3. Menginput seluruh Biaya Admin Bank & BI-FAST (BSI Rp 15.000, BCA Rp 81.500 termasuk admin 1 Des Rp 10.000)\n' +
-      '4. Menginput Gaji Tentor Okt (BSI 2 Nov Rp 6.965.000), Gaji Admin Nov (BSI 30 Nov Rp 1.000.000), dan biaya listrik/jajan/tinta bimbel di BCA yang belum tercatat.\n\n' +
-      'Lanjutkan?'
-    );
-    if (!konfirmasi) return;
-
-    setProcessingRekonsiliasi(true);
-    try {
-      const batch = writeBatch(db);
-      let jmlDiperbaiki = 0;
-
-      // 1. Rapikan log lama yang salah kanal/jenis
-      logs.forEach((l) => {
-        if (!l.id) return;
-        const amt = parseInt(l.amount || 0, 10) || 0;
-        const noteLc = String(l.note || '').toLowerCase();
-        const katLc = String(l.category || '').toLowerCase();
-
-        // Setor ke mas bima (19 Okt 5jt & 13 Nov 1jt) -> Transfer kasAdmin ke bankBimbel (BSI)
-        if (l.type === 'Pengeluaran' && noteLc.includes('setor ke mas bima') && (amt === 5000000 || amt === 1000000)) {
-          batch.update(doc(db, 'finance_logs', l.id), {
-            type: 'Transfer',
-            kanal: KANAL.KAS_ADMIN,
-            kanalDari: KANAL.KAS_ADMIN,
-            kanalKe: KANAL.BANK,
-            rekeningBank: REKENING_BANK.BSI,
-            statusAudit: 'cocok',
-            statusRekonsiliasi: 'cocok',
-          });
-          jmlDiperbaiki += 1;
-          return;
-        }
-
-        // Setor Kas dari Brankas (30 Nov 506rb & 3.250rb) -> Transfer kasAdmin ke bankBimbel (BSI)
-        if (l.type === 'Pemasukan' && katLc.includes('setor kas dari brankas') && (amt === 506000 || amt === 3250000)) {
-          batch.update(doc(db, 'finance_logs', l.id), {
-            type: 'Transfer',
-            kanal: KANAL.KAS_ADMIN,
-            kanalDari: KANAL.KAS_ADMIN,
-            kanalKe: KANAL.BANK,
-            rekeningBank: REKENING_BANK.BSI,
-            statusAudit: 'cocok',
-            statusRekonsiliasi: 'cocok',
-          });
-          jmlDiperbaiki += 1;
-          return;
-        }
-
-        // 10 baris Honor Tentor 30 Nov di kasOwner -> pindahkan ke Bank BSI
-        if (l.date === '2026-11-30' && l.type === 'Pengeluaran' && l.kanal === KANAL.KAS_OWNER && katLc.includes('gaji guru')) {
-          batch.update(doc(db, 'finance_logs', l.id), {
-            method: 'Transfer',
-            kanal: KANAL.BANK,
-            rekeningBank: REKENING_BANK.BSI,
-            statusAudit: 'cocok',
-            statusRekonsiliasi: 'cocok',
-          });
-          jmlDiperbaiki += 1;
-        }
-      });
-
-      // 2. Input transaksi bank yang belum tercatat (dari e-Statement resmi BSI & BCA)
-      const entriBaru = [
-        // Biaya Admin Bank & BI-FAST
-        { date: '2026-10-31', bank: REKENING_BANK.BCA, category: 'Biaya Admin Bank / Transfer', amount: 44000, note: 'Biaya Admin Bulanan BCA (10rb) + Kartu ATM (25rb) + BI-FAST/Switching (9rb) Okt 2026' },
-        { date: '2026-11-30', bank: REKENING_BANK.BSI, category: 'Biaya Admin Bank / Transfer', amount: 15000, note: 'Biaya Admin BI-FAST BSI (3x2.500) + Infaq (1.000) + Admin Transfer Gaji (6.500) Nov 2026' },
-        { date: '2026-11-30', bank: REKENING_BANK.BCA, category: 'Biaya Admin Bank / Transfer', amount: 27500, note: 'Biaya Admin Bulanan BCA (10rb) + 7x BI-FAST (17.500) Nov 2026' },
-        { date: '2026-12-01', bank: REKENING_BANK.BCA, category: 'Biaya Admin Bank / Transfer', amount: 10000, note: 'Biaya Admin Bulanan BCA Tahapan Xpresi Des 2026 (selisih saldo 301.800 -> 291.800)' },
-        // Gaji yang belum masuk CSV
-        { date: '2026-11-02', bank: REKENING_BANK.BSI, category: 'Gaji Guru/Staf', amount: 6965000, note: 'Transfer Gaji Tentor Oktober via BSI ke Seabank (Reff: FT26306SY58F)' },
-        { date: '2026-11-30', bank: REKENING_BANK.BSI, category: 'Gaji Admin', amount: 1000000, note: 'Gaji Admin November 2026 (bagian dari transfer BSI FT26334N7TGS Rp 6.391.000 - refund 167rb)' },
-        // Belanja operasional bimbel via BCA yang belum masuk CSV
-        { date: '2026-10-09', bank: REKENING_BANK.BCA, category: 'Perlengkapan / ATK', amount: 185000, note: 'Buku dan Tinta via BCA (Firman Hidayat Lan)' },
-        { date: '2026-10-16', bank: REKENING_BANK.BCA, category: 'Konsumsi & Snack', amount: 413680, note: 'Jajan Bimbel via BCA (Mitra Layana Harri)' },
-        { date: '2026-10-28', bank: REKENING_BANK.BCA, category: 'Listrik & Air', amount: 203000, note: 'Token Listrik PLN Prepaid via BCA (28 Okt)' },
-        { date: '2026-11-11', bank: REKENING_BANK.BCA, category: 'Listrik & Air', amount: 203000, note: 'Token Listrik PLN Prepaid via BCA (11 Nov)' },
-        { date: '2026-11-17', bank: REKENING_BANK.BCA, category: 'Konsumsi & Snack', amount: 155950, note: 'Jajan Bimbel via BCA (Mitra Layana Harri)' },
-        { date: '2026-11-24', bank: REKENING_BANK.BCA, category: 'Listrik & Air', amount: 203000, note: 'Token Listrik PLN Prepaid via BCA (24 Nov)' },
-      ];
-
-      entriBaru.forEach((item, idx) => {
-        // ID deterministik agar 100% anti-duplikat walau tombol terklik 2x!
-        const ref = doc(db, 'finance_logs', `audit-oktnov-2026-${String(idx + 1).padStart(2, '0')}`);
-        batch.set(ref, {
-          type: 'Pengeluaran',
-          date: item.date,
-          category: item.category,
-          amount: item.amount,
-          method: 'Transfer',
-          kanal: KANAL.BANK,
-          rekeningBank: item.bank,
-          refTransfer: `Audit e-Statement ${item.bank}`,
-          note: item.note,
-          statusAudit: 'cocok',
-          statusRekonsiliasi: 'verified',
-          rekonsiliasiBatchId: 'audit-bank-okt-nov-2026',
-          dicatatOleh: 'Owner (Rekonsiliasi Otomatis)',
-          createdAt: serverTimestamp(),
-        }, { merge: true });
-      });
-
-      await batch.commit();
-      alert(`✅ Penyelarasan selesai! ${jmlDiperbaiki} transaksi lama dirapikan & ${entriBaru.length} transaksi bank/biaya admin ditambahkan. Sekarang klik tombol Balance BSI/BCA jika masih ada selisih prive.`);
-    } catch (err) {
-      console.error('Gagal menjalankan paket audit:', err);
-      alert('Gagal menjalankan penyelarasan: ' + err.message);
-    } finally {
-      setProcessingRekonsiliasi(false);
-    }
-  };
-
-  // AKSI 1C: Opname & Balance Saldo Riil m-Banking (BSI atau BCA) -> Selisih jadi Rp 0
-  const handleBalanceSaldoBank = async (kodeBank) => {
-    const isBsi = kodeBank === REKENING_BANK.BSI;
-    const inputLayar = parseInt(isBsi ? saldoRiilBSI : saldoRiilBCA, 10);
-    if (Number.isNaN(inputLayar) || inputLayar < 0) {
-      alert(`⚠️ Masukkan saldo riil ${kodeBank} yang valid!`);
-      return;
-    }
-    // Untuk BSI: input adalah "Saldo Tersedia" di layar BYOND, sehingga Saldo Buku = Tersedia + Saldo Tertahan (Rp 50.000)
-    const targetBuku = isBsi ? (inputLayar + saldoTertahanBSI) : inputLayar;
-    const saldoSistem = isBsi ? saldoKumulatifSistem.bankBSI : saldoKumulatifSistem.bankBCA;
-    const selisih = targetBuku - saldoSistem;
-    if (selisih === 0) {
-      alert(`✅ Saldo ${kodeBank} di sistem sudah 100% BALANCE (${formatRp(inputLayar)}${isBsi ? ` + tertahan ${formatRp(saldoTertahanBSI)}` : ''})!`);
-      return;
-    }
-
-    const tipe = selisih > 0 ? 'Pemasukan' : 'Pengeluaran';
-    const nominal = Math.abs(selisih);
-    const labelAksi = selisih > 0
-      ? `Menambah koreksi masuk sebesar ${formatRp(nominal)}`
-      : `Mencatat penyesuaian/prive keluar sebesar ${formatRp(nominal)}`;
-
-    const konfirmasi = window.confirm(
-      `Balance Saldo ${kodeBank} ke m-Banking Riil?\n\n` +
-      `• Saldo Buku Sistem     : ${formatRp(saldoSistem)}${isBsi ? ` (Tersedia ${formatRp(saldoTersediaBSISistem)})` : ''}\n` +
-      `• Saldo Layar m-Banking : ${formatRp(inputLayar)}${isBsi ? ` (+ tertahan ${formatRp(saldoTertahanBSI)} = ${formatRp(targetBuku)})` : ''}\n` +
-      `• Aksi sistem           : ${labelAksi}\n\n` +
-      `Setelah ini saldo ${kodeBank} di sistem akan 100% balance (selisih Rp 0). Lanjutkan?`
-    );
-    if (!konfirmasi) return;
-
-    setProcessingRekonsiliasi(true);
-    try {
-      const now = new Date();
-      const currYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-      let tglOpname = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-      // Bila sedang mengaudit bulan lampau, taruh tanggal di akhir bulan tsb agar tidak mencemari bulan berjalan
-      if (bulanPilihan < currYm) {
-        const [yr, mo] = bulanPilihan.split('-').map(Number);
-        const akhir = new Date(yr, mo, 0).getDate();
-        tglOpname = `${bulanPilihan}-${String(akhir).padStart(2, '0')}`;
-      }
-      await addDoc(collection(db, 'finance_logs'), {
-        type: tipe,
-        date: tglOpname,
-        category: 'Penyesuaian Saldo Bank (Prive/Rekonsiliasi)',
-        amount: nominal,
-        method: 'Transfer',
-        kanal: KANAL.BANK,
-        rekeningBank: kodeBank,
-        refTransfer: `Opname Saldo Riil ${kodeBank}`,
-        note: selisih > 0
-          ? `Penyesuaian Koreksi Masuk ${kodeBank} agar balance ke ${formatRp(targetBuku)}`
-          : `Penyesuaian Saldo ${kodeBank} (Prive / Transaksi Pribadi Tercampur) agar balance ke ${formatRp(targetBuku)}`,
-        statusAudit: 'cocok',
-        statusRekonsiliasi: 'verified',
-        dicatatOleh: 'Owner (Opname Saldo Bank)',
-        createdAt: serverTimestamp(),
-      });
-      await setDoc(doc(db, 'finance_settings', 'umum'), {
-        ...(isBsi ? { lastOpnameBSI: targetBuku, saldoTertahanBSI } : { lastOpnameBCA: targetBuku }),
-        lastOpnameDate: tglOpname,
-      }, { merge: true }).catch(() => {});
-      if (isBsi) setOpnameEditedBSI(false);
-      else setOpnameEditedBCA(false);
-      alert(`✅ Saldo ${kodeBank} sekarang 100% BALANCE dengan m-Banking!`);
-    } catch (err) {
-      console.error('Gagal balance saldo bank:', err);
-      alert('Gagal menyimpan penyesuaian saldo: ' + err.message);
-    } finally {
-      setProcessingRekonsiliasi(false);
     }
   };
 
@@ -1359,7 +1145,7 @@ export default function PanelAuditMutasiOwner({
         </div>
       </div>
 
-      {/* 2C. PENYELARASAN SALDO BANK RIIL & BIAYA ADMIN BANK (ANTI-KEBOCORAN BANK) */}
+      {/* 2C. DETEKTOR SELISIH SALDO BANK (100% HANYA BACA — DILARANG MENGUBAH BUKU) */}
       <div style={{
         background: '#ffffff', border: '2px solid #cbd5e1', borderRadius: 16, padding: '18px 20px',
         display: 'flex', flexDirection: 'column', gap: 14,
@@ -1367,113 +1153,159 @@ export default function PanelAuditMutasiOwner({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div>
             <h4 style={{ margin: 0, fontSize: 14.5, fontWeight: 900, color: '#0f172a' }}>
-              ⚖️ Penyelarasan Saldo Bank Riil (Opname BSI & BCA) & Biaya Admin Bank
+              🔍 Detektor Selisih Saldo Bank (Cek Cocok m-Banking — Tanpa Ubah Buku)
             </h4>
-            <p style={{ margin: '2px 0 0', fontSize: 11.5, color: '#64748b' }}>
-              Samakan saldo bank di aplikasi 100% dengan m-Banking asli Anda agar tidak ada kebocoran biaya admin atau transaksi pribadi tercampur.
+            <p style={{ margin: '3px 0 0', fontSize: 11.5, color: '#64748b', lineHeight: 1.5 }}>
+              Ketik saldo asli di layar m-Banking Anda untuk mendeteksi ada/tidaknya selisih. <b>Sistem TIDAK pernah mengubah atau mengakali saldo</b> — bila ada selisih (plus/minus), cari transaksi riil yang terlewat, dobel, atau salah kanal lalu perbaiki langsung di buku mutasi.
             </p>
           </div>
-          <button
-            type="button"
-            disabled={processingRekonsiliasi || sudahBatchAuditOktNov}
-            onClick={handleJalankanPaketAuditOktNov}
-            style={{
-              padding: '8px 14px', borderRadius: 10, border: 'none',
-              background: sudahBatchAuditOktNov ? '#dcfce7' : '#0f172a',
-              color: sudahBatchAuditOktNov ? '#166534' : '#ffffff',
-              fontSize: 12, fontWeight: 800,
-              cursor: (processingRekonsiliasi || sudahBatchAuditOktNov) ? 'default' : 'pointer',
-            }}
-          >
-            {sudahBatchAuditOktNov
-              ? '✅ Paket Audit & Biaya Admin Okt–Nov Sudah Terinput'
-              : (processingRekonsiliasi ? 'Memproses...' : '📥 1-Klik Input Biaya Admin & Rapikan Okt–Nov 2026')}
-          </button>
+          <span style={{
+            padding: '6px 12px', borderRadius: 999, background: '#f1f5f9', border: '1px solid #cbd5e1',
+            color: '#334155', fontSize: 11, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 5,
+          }}>
+            <Lock size={12} /> Hanya Cek · Anti-Manipulasi Buku
+          </span>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 12 }}>
-          {/* OPNAME BSI */}
+          {/* DETEKTOR SELISIH BSI */}
           {(() => {
-            const targetTersedia = parseInt(saldoRiilBSI, 10) || 0;
-            const targetBuku = targetTersedia + saldoTertahanBSI;
+            const adaInput = String(cekSaldoLayarBSI).trim() !== '';
+            const layarRiil = adaInput ? (parseInt(cekSaldoLayarBSI, 10) || 0) : null;
             const sistemBuku = saldoKumulatifSistem.bankBSI;
-            const selisih = targetBuku - sistemBuku;
+            const targetBuku = layarRiil !== null ? (layarRiil + saldoTertahanBSI) : null;
+            const selisih = targetBuku !== null ? (targetBuku - sistemBuku) : null;
             return (
-              <div style={{ background: '#f8fafc', border: '1px solid #bbf7d0', borderRadius: 12, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: 12.5, fontWeight: 800, color: '#166534' }}>🟢 Opname Saldo BSI (7373265521)</span>
-                  <span style={{ fontSize: 11, fontWeight: 800, color: selisih === 0 ? '#16a34a' : '#d97706' }}>
-                    {selisih === 0 ? '✅ 100% BALANCE' : `Selisih: ${formatRp(selisih)}`}
-                  </span>
+              <div style={{
+                background: '#f8fafc',
+                border: `1.5px solid ${selisih === null ? '#bbf7d0' : (selisih === 0 ? '#22c55e' : '#ef4444')}`,
+                borderRadius: 12, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 8,
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 800, color: '#166534' }}>🟢 Cek Saldo BSI (7373265521)</span>
+                  {selisih !== null && (
+                    <span style={{
+                      fontSize: 11, fontWeight: 900, padding: '2px 8px', borderRadius: 999,
+                      background: selisih === 0 ? '#dcfce7' : '#fee2e2',
+                      color: selisih === 0 ? '#15803d' : '#b91c1c',
+                    }}>
+                      {selisih === 0 ? '✅ 100% COCOK' : `SELISIH ${selisih > 0 ? '+' : ''}${formatRp(selisih)}`}
+                    </span>
+                  )}
                 </div>
                 <div style={{ fontSize: 11.5, color: '#334155', lineHeight: 1.55 }}>
-                  Saldo Layar BYOND (Tersedia): <b style={{ color: '#15803d' }}>{formatRp(saldoTersediaBSISistem)}</b>
-                  <span style={{ color: '#64748b' }}> · Tertahan: {formatRp(saldoTertahanBSI)} · Total Buku: <b>{formatRp(sistemBuku)}</b></span>
+                  Buku Sistem (Tersedia): <b style={{ color: saldoTersediaBSISistem < 0 ? '#dc2626' : '#15803d' }}>{formatRp(saldoTersediaBSISistem)}</b>
+                  <span style={{ color: '#64748b' }}> · Tertahan: {formatRp(saldoTertahanBSI)} · Total Buku: <b style={{ color: sistemBuku < 0 ? '#dc2626' : '#0f172a' }}>{formatRp(sistemBuku)}</b></span>
                 </div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <InputRupiah
-                    value={saldoRiilBSI}
-                    onChange={(e) => { setOpnameEditedBSI(true); setSaldoRiilBSI(e.target.value); }}
-                    placeholder="Ketik saldo di layar BYOND BSI"
-                    style={{ flex: 1, padding: '6px 10px', borderRadius: 8, border: '1px solid #86efac', fontSize: 12.5, fontWeight: 800 }}
+                    value={cekSaldoLayarBSI}
+                    onChange={(e) => setCekSaldoLayarBSI(e.target.value)}
+                    placeholder="Ketik saldo di layar BYOND BSI untuk cek..."
+                    style={{ flex: 1, padding: '7px 10px', borderRadius: 8, border: '1px solid #86efac', fontSize: 12.5, fontWeight: 800, background: '#ffffff' }}
                   />
-                  <button
-                    type="button"
-                    disabled={processingRekonsiliasi || selisih === 0}
-                    onClick={() => handleBalanceSaldoBank(REKENING_BANK.BSI)}
-                    style={{
-                      padding: '7px 12px', borderRadius: 8, border: 'none',
-                      background: selisih === 0 ? '#cbd5e1' : '#16a34a',
-                      color: '#ffffff', fontSize: 11.5, fontWeight: 800,
-                      cursor: (processingRekonsiliasi || selisih === 0) ? 'default' : 'pointer',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    ⚖️ Balance BSI
-                  </button>
+                  {adaInput && (
+                    <button
+                      type="button"
+                      onClick={() => setCekSaldoLayarBSI('')}
+                      style={{
+                        padding: '7px 10px', borderRadius: 8, border: '1px solid #cbd5e1',
+                        background: '#ffffff', color: '#475569', fontSize: 11, fontWeight: 700, cursor: 'pointer',
+                      }}
+                    >
+                      Reset
+                    </button>
+                  )}
                 </div>
+                {selisih === null ? (
+                  <div style={{ fontSize: 11, color: '#64748b' }}>
+                    Masukkan angka saldo tersedia di layar BYOND BSI — alat ini hanya menghitung selisih tanpa mengubah data apa pun.
+                  </div>
+                ) : selisih === 0 ? (
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: '#15803d', background: '#dcfce7', padding: '8px 10px', borderRadius: 8 }}>
+                    ✅ Saldo BSI di buku besar cocok 100% dengan layar BYOND BSI Anda ({formatRp(layarRiil)} + tertahan {formatRp(saldoTertahanBSI)}).
+                  </div>
+                ) : selisih < 0 ? (
+                  <div style={{ fontSize: 11, color: '#991b1b', background: '#fef2f2', border: '1px solid #fecaca', padding: '8px 10px', borderRadius: 8, lineHeight: 1.55 }}>
+                    <b>⚠️ Uang di BYOND BSI lebih KECIL {formatRp(Math.abs(selisih))} dari catatan buku sistem.</b><br />
+                    Cari di mutasi BSI: (1) pengeluaran / transfer gaji / biaya admin bank yang belum dicatat, (2) setor kas brankas yang masih tunai tapi sudah dicatat masuk BSI, atau (3) pemasukan transfer tercatat dobel.
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 11, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', padding: '8px 10px', borderRadius: 8, lineHeight: 1.55 }}>
+                    <b>⚠️ Uang di BYOND BSI lebih BESAR {formatRp(selisih)} dari catatan buku sistem.</b><br />
+                    Cari di mutasi BSI: (1) transfer SPP / setoran kas masuk yang belum dicatat, (2) pengeluaran tercatat dobel di buku, atau (3) transaksi keluar BCA salah dicatat di BSI.
+                  </div>
+                )}
               </div>
             );
           })()}
 
-          {/* OPNAME BCA */}
+          {/* DETEKTOR SELISIH BCA */}
           {(() => {
-            const target = parseInt(saldoRiilBCA, 10) || 0;
+            const adaInput = String(cekSaldoLayarBCA).trim() !== '';
+            const layarRiil = adaInput ? (parseInt(cekSaldoLayarBCA, 10) || 0) : null;
             const sistem = saldoKumulatifSistem.bankBCA;
-            const selisih = target - sistem;
+            const selisih = layarRiil !== null ? (layarRiil - sistem) : null;
             return (
-              <div style={{ background: '#f8fafc', border: '1px solid #bfdbfe', borderRadius: 12, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: 12.5, fontWeight: 800, color: '#1e3a8a' }}>🔵 Opname Saldo BCA (8620553205)</span>
-                  <span style={{ fontSize: 11, fontWeight: 800, color: selisih === 0 ? '#16a34a' : '#d97706' }}>
-                    {selisih === 0 ? '✅ 100% BALANCE' : `Selisih: ${formatRp(selisih)}`}
-                  </span>
+              <div style={{
+                background: '#f8fafc',
+                border: `1.5px solid ${selisih === null ? '#bfdbfe' : (selisih === 0 ? '#22c55e' : '#ef4444')}`,
+                borderRadius: 12, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 8,
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 800, color: '#1e3a8a' }}>🔵 Cek Saldo BCA (8620553205)</span>
+                  {selisih !== null && (
+                    <span style={{
+                      fontSize: 11, fontWeight: 900, padding: '2px 8px', borderRadius: 999,
+                      background: selisih === 0 ? '#dcfce7' : '#fee2e2',
+                      color: selisih === 0 ? '#15803d' : '#b91c1c',
+                    }}>
+                      {selisih === 0 ? '✅ 100% COCOK' : `SELISIH ${selisih > 0 ? '+' : ''}${formatRp(selisih)}`}
+                    </span>
+                  )}
                 </div>
                 <div style={{ fontSize: 11.5, color: '#334155', lineHeight: 1.55 }}>
-                  Saldo Sistem (Kumulatif): <b style={{ color: '#1d4ed8' }}>{formatRp(sistem)}</b>
+                  Buku Sistem (Kumulatif): <b style={{ color: sistem < 0 ? '#dc2626' : '#1d4ed8' }}>{formatRp(sistem)}</b>
                 </div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <InputRupiah
-                    value={saldoRiilBCA}
-                    onChange={(e) => { setOpnameEditedBCA(true); setSaldoRiilBCA(e.target.value); }}
-                    placeholder="Ketik saldo riil m-Banking BCA"
-                    style={{ flex: 1, padding: '6px 10px', borderRadius: 8, border: '1px solid #93c5fd', fontSize: 12.5, fontWeight: 800 }}
+                    value={cekSaldoLayarBCA}
+                    onChange={(e) => setCekSaldoLayarBCA(e.target.value)}
+                    placeholder="Ketik saldo di layar m-Banking BCA untuk cek..."
+                    style={{ flex: 1, padding: '7px 10px', borderRadius: 8, border: '1px solid #93c5fd', fontSize: 12.5, fontWeight: 800, background: '#ffffff' }}
                   />
-                  <button
-                    type="button"
-                    disabled={processingRekonsiliasi || selisih === 0}
-                    onClick={() => handleBalanceSaldoBank(REKENING_BANK.BCA)}
-                    style={{
-                      padding: '7px 12px', borderRadius: 8, border: 'none',
-                      background: selisih === 0 ? '#cbd5e1' : '#2563eb',
-                      color: '#ffffff', fontSize: 11.5, fontWeight: 800,
-                      cursor: (processingRekonsiliasi || selisih === 0) ? 'default' : 'pointer',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    ⚖️ Balance BCA
-                  </button>
+                  {adaInput && (
+                    <button
+                      type="button"
+                      onClick={() => setCekSaldoLayarBCA('')}
+                      style={{
+                        padding: '7px 10px', borderRadius: 8, border: '1px solid #cbd5e1',
+                        background: '#ffffff', color: '#475569', fontSize: 11, fontWeight: 700, cursor: 'pointer',
+                      }}
+                    >
+                      Reset
+                    </button>
+                  )}
                 </div>
+                {selisih === null ? (
+                  <div style={{ fontSize: 11, color: '#64748b' }}>
+                    Masukkan angka saldo di m-Banking BCA — alat ini hanya menghitung selisih tanpa mengubah data apa pun.
+                  </div>
+                ) : selisih === 0 ? (
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: '#15803d', background: '#dcfce7', padding: '8px 10px', borderRadius: 8 }}>
+                    ✅ Saldo BCA di buku besar cocok 100% dengan layar m-Banking BCA Anda ({formatRp(layarRiil)}).
+                  </div>
+                ) : selisih < 0 ? (
+                  <div style={{ fontSize: 11, color: '#991b1b', background: '#fef2f2', border: '1px solid #fecaca', padding: '8px 10px', borderRadius: 8, lineHeight: 1.55 }}>
+                    <b>⚠️ Uang di m-Banking BCA lebih KECIL {formatRp(Math.abs(selisih))} dari catatan buku sistem.</b><br />
+                    Cari di mutasi BCA: biaya admin bulanan BCA (Rp 10.000), biaya BI-FAST, atau transaksi keluar/belanja operasional yang belum dicatat.
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 11, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', padding: '8px 10px', borderRadius: 8, lineHeight: 1.55 }}>
+                    <b>⚠️ Uang di m-Banking BCA lebih BESAR {formatRp(selisih)} dari catatan buku sistem.</b><br />
+                    Cari di mutasi BCA: pemasukan transfer yang belum dicatat atau pengeluaran yang tercatat dobel / salah pilih rekening.
+                  </div>
+                )}
               </div>
             );
           })()}

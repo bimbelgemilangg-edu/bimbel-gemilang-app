@@ -271,7 +271,7 @@ export default function PanelAudit({ logs = [], rp = (n) => String(n), isMobile 
               <div style={st.label}>🏦 SALDO REKENING BANK RIIL (KUMULATIF)</div>
               <div style={st.angka('#0f766e')}>{rp(saldoSemua.bank)}</div>
               <div style={{ fontSize: 11, color: '#475569', marginTop: 4, lineHeight: 1.55 }}>
-                🟢 <b>BSI (7373265521):</b> {rp(saldoSemua.bankBSI)} <span style={{ color: '#64748b' }}>(tersedia {rp(Math.max(0, saldoSemua.bankBSI - 50000))})</span><br />
+                🟢 <b>BSI (7373265521):</b> {rp(saldoSemua.bankBSI)} <span style={{ color: '#64748b' }}>(tersedia {rp(saldoSemua.bankBSI - 50000)})</span><br />
                 🔵 <b>BCA (8620553205):</b> {rp(saldoSemua.bankBCA)}
               </div>
             </div>
