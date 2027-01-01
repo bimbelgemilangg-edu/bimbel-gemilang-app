@@ -23,6 +23,7 @@ import { KANAL } from '../../../utils/kanalUang';
 import { ambilNomorKwitansiBerikutnya, cetakKwitansi, cetakLewatIframe, KERTAS_KWITANSI } from '../../../utils/kwitansi';
 import { ambilNomorKartuCicilanBerikutnya, pastikanDanCetakKartuCicilan, htmlKartuCicilanRangkapDua } from '../../../utils/kartuCicilan';
 import { buatLinkWaStrukBayar } from '../../../utils/penagihanCicilan';
+import { KODE_ALASAN_HARGA, LABEL_KODE_ALASAN } from '../../../utils/hargaFleksibelUtils';
 import { bangunPenyesuaianTagihan } from '../../../utils/penyesuaianTagihan';
 // 🔥 BARU (21 Okt 2026, keluhan owner: "paket bisa 2 bulan, 4, dll sesuai
 // kadang promonya"): durasi perpanjangan bebas (preset 1/2/3/4/6/12/24 +
@@ -105,7 +106,7 @@ const StudentFinance = () => {
   // 🔥 21 Okt (durasi bebas + promo): `durasi` = durasi paket kesepakatan
   // (bulan, opsional) — paket promo 2/4/x bulan bisa menyesuaikan nominal
   // DAN lama paket sekaligus; kosong/0 = durasi tidak diubah.
-  const [penyesuaianData, setPenyesuaianData] = useState({ kesepakatan: '', alasan: '', rincian: '', durasi: '' });
+  const [penyesuaianData, setPenyesuaianData] = useState({ kesepakatan: '', kodeAlasan: '', alasan: '', rincian: '', durasi: '' });
   const [isPenyesuaianProcessing, setIsPenyesuaianProcessing] = useState(false);
   const [koreksiData, setKoreksiData] = useState(null);
   const [isKoreksiProcessing, setIsKoreksiProcessing] = useState(false);
@@ -1649,6 +1650,7 @@ const StudentFinance = () => {
     e.preventDefault();
     const kesepakatan = parseInt(penyesuaianData.kesepakatan, 10);
     if (!Number.isFinite(kesepakatan) || kesepakatan <= 0) return showAlert('⚠️ Nominal kesepakatan tidak valid!');
+    if (!String(penyesuaianData.kodeAlasan || '').trim()) return showAlert('⚠️ Pilih Kategori Alasan baku terlebih dahulu (masuk Radar Konfirmasi Owner)!');
     if (!String(penyesuaianData.alasan || '').trim()) return showAlert('⚠️ Alasan penawaran wajib diisi (jejak audit untuk owner).');
     // 🔥 BARU (21 Okt, durasi kesepakatan): field durasi OPSIONAL — tapi
     // kalau admin MENGISI sesuatu yang tidak valid (0, 99, teks), tolak
@@ -1674,22 +1676,24 @@ const StudentFinance = () => {
       if (tagihan && hasil.tagihan) batch.set(doc(db, 'finance_tagihan', tagihan.id), hasil.tagihan, { merge: true });
       batch.set(doc(collection(db, 'koreksi_data_log')), {
         studentId: kodeUnik,
+        namaSiswa: student?.nama || '',
         jenis: 'penyesuaian_harga',
         totalKatalog: hasil.totalKatalog,
         kesepakatan,
         selisihPenawaran: hasil.selisih,
         sisaSetelahPenyesuaian: hasil.sisa,
-        // 🔥 BARU: jejak durasi kesepakatan (0 = durasi tidak diubah) —
-        // owner bisa audit paket promo 2/4 bulan dari log yang sama.
         durasiKesepakatan: durasiKesepakatan || 0,
         tanggalSelesaiBaru: hasil.durasi?.tanggalSelesai || '',
+        kodeAlasanHarga: penyesuaianData.kodeAlasan,
+        labelAlasanHarga: LABEL_KODE_ALASAN[penyesuaianData.kodeAlasan] || penyesuaianData.kodeAlasan,
         alasan: penyesuaianData.alasan,
         rincian: penyesuaianData.rincian || '',
+        statusKonfirmasiOwner: 'menunggu',
         createdAt: serverTimestamp(),
       });
       await batch.commit();
       setShowPenyesuaianModal(false);
-      setPenyesuaianData({ kesepakatan: '', alasan: '', rincian: '', durasi: '' });
+      setPenyesuaianData({ kesepakatan: '', kodeAlasan: '', alasan: '', rincian: '', durasi: '' });
       const infoDurasi = hasil.durasi
         ? (hasil.durasi.tanggalSelesai
           ? ` Lama paket jadi ${hasil.durasi.durasiBulan} bulan (s.d. ${hasil.durasi.tanggalSelesai}).`
@@ -2027,7 +2031,8 @@ const StudentFinance = () => {
         tanggalMulai: student.tanggalMulai,
         attendanceList: englishAttendance,
         teacherLogs: englishTeacherLogs,
-        student
+        student,
+        totalSesiCustom: student.totalSesiCustom || null,
       })
     : null;
 
@@ -3446,6 +3451,13 @@ const StudentFinance = () => {
               <form onSubmit={handlePenyesuaian}>
                 <label style={styles.formLabel}>Nominal kesepakatan (Rp)</label>
                 <InputRupiah value={penyesuaianData.kesepakatan} onChange={(e) => setPenyesuaianData({ ...penyesuaianData, kesepakatan: e.target.value })} style={styles.formInput} placeholder="Contoh: 1.500.000" required />
+                <label style={styles.formLabel}>Kategori Alasan Baku (wajib — masuk Radar Owner)</label>
+                <select value={penyesuaianData.kodeAlasan || ''} onChange={(e) => setPenyesuaianData({ ...penyesuaianData, kodeAlasan: e.target.value })} style={styles.formInput} required>
+                  <option value="">-- Pilih Kategori Alasan --</option>
+                  {KODE_ALASAN_HARGA.map((k) => (
+                    <option key={k.kode} value={k.kode}>{k.label}</option>
+                  ))}
+                </select>
                 <label style={styles.formLabel}>Alasan penawaran (wajib — jejak audit)</label>
                 <input type="text" value={penyesuaianData.alasan} onChange={(e) => setPenyesuaianData({ ...penyesuaianData, alasan: e.target.value })} style={styles.formInput} placeholder="mis. penawaran keluarga, paket pecah 2 modul, diskon saudara" required />
                 <label style={styles.formLabel}>Rincian paket pecah (opsional)</label>

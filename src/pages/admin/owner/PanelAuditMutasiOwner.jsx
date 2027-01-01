@@ -28,21 +28,28 @@ import { rp as defaultRp } from '../manajemen/manajemenUtils';
 import InputRupiah from '../../../components/InputRupiah';
 import { hapusLogDanSinkronkanSiswa } from '../../../utils/sinkronKeuanganSiswa';
 import { isTerverifikasiOwner, isPenyesuaianSaldo } from '../../../utils/keuanganAudit';
+import { saringRadarHargaKhusus, LABEL_KODE_ALASAN } from '../../../utils/hargaFleksibelUtils';
 
 const DAFTAR_BULAN_2026 = (() => {
   const now = new Date();
+  const currYear = Math.max(2026, now.getFullYear());
   const currYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const namaBulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-  return namaBulan.map((nm, i) => {
-    const id = `2026-${String(i + 1).padStart(2, '0')}`;
-    return { id, label: id === currYm ? `${nm} 2026 (Bulan Berjalan)` : `${nm} 2026` };
-  });
+  const list = [];
+  for (let thn = 2026; thn <= currYear; thn++) {
+    namaBulan.forEach((nm, i) => {
+      const id = `${thn}-${String(i + 1).padStart(2, '0')}`;
+      list.push({ id, label: id === currYm ? `${nm} ${thn} (Bulan Berjalan)` : `${nm} ${thn}` });
+    });
+  }
+  return list;
 })();
 
 export default function PanelAuditMutasiOwner({
   logs = [],
   teacherLogs = [],
   students = [],
+  koreksiLogs = [],
   financeSettings = {},
   rp: rpProp,
   isMobile = false,
@@ -72,6 +79,24 @@ export default function PanelAuditMutasiOwner({
 
   // Modal Preview Bukti Transfer
   const [previewBukti, setPreviewBukti] = useState(null);
+
+  // 🎯 TAHAP 3: Radar Konfirmasi Harga Khusus, Diskon, Prorata & Geser Tenggat (Real-time dari koreksi_data_log)
+  const radarHargaKhusus = useMemo(() => saringRadarHargaKhusus(koreksiLogs), [koreksiLogs]);
+  const [sedangKonfirmasiHarga, setSedangKonfirmasiHarga] = useState('');
+
+  const handleKonfirmasiHargaOwner = async (docId, statusBaru) => {
+    if (!docId) return;
+    setSedangKonfirmasiHarga(docId);
+    try {
+      await updateDoc(doc(db, 'koreksi_data_log', docId), {
+        statusKonfirmasiOwner: statusBaru,
+        dikonfirmasiOwnerPada: serverTimestamp(),
+      });
+    } catch (err) {
+      alert('❌ Gagal menyimpan konfirmasi Owner: ' + err.message);
+    }
+    setSedangKonfirmasiHarga('');
+  };
 
   const handleGantiBulan = (bln) => {
     setBulanPilihan(bln);
@@ -1317,6 +1342,140 @@ export default function PanelAuditMutasiOwner({
             {radarKejanggalan.penyesuaianLama.map((p) => `${p.date} ${rekeningBankDariLog(p) || 'BSI'} ${p.type === 'Pemasukan' ? '+' : '-'}${formatRp(p.amount)}`).join(' · ')}
             ). Baris ini tidak disembunyikan dan tetap terlihat di buku besar agar bisa diaudit kapan saja.
           </div>
+        )}
+      </div>
+
+      {/* 2B. RADAR KONFIRMASI HARGA KHUSUS, DISKON, PRORATA & GESER TENGGAT (TAHAP 3 — 2027) */}
+      <div style={{
+        background: radarHargaKhusus.totalPerluPerhatian > 0 ? '#fffbeb' : '#f8fafc',
+        border: `2px solid ${radarHargaKhusus.totalPerluPerhatian > 0 ? '#f59e0b' : '#e2e8f0'}`,
+        borderRadius: 16,
+        padding: '18px 20px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 12,
+      }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div>
+            <h4 style={{ margin: 0, fontSize: 14.5, fontWeight: 900, color: radarHargaKhusus.totalPerluPerhatian > 0 ? '#92400e' : '#0f172a' }}>
+              🎯 Radar Konfirmasi Harga Khusus, Prorata &amp; Geser Tenggat
+              {radarHargaKhusus.totalPerluPerhatian > 0
+                ? ` — ${radarHargaKhusus.totalPerluPerhatian} Menunggu Cek Owner`
+                : ' — Semua Sudah Terkonfirmasi'}
+            </h4>
+            <p style={{ margin: '2px 0 0', fontSize: 11.5, color: '#64748b', lineHeight: 1.45 }}>
+              Setiap kali admin memberi diskon, harga kesepakatan, prorata jelang TKA/English, bebas biaya pendaftaran, atau menggeser tenggat cicilan, datanya otomatis muncul di sini agar fleksibilitas tetap 100% di bawah kendali Owner.
+            </p>
+          </div>
+          {radarHargaKhusus.totalPotonganMenunggu > 0 && (
+            <span style={{ fontSize: 11, fontWeight: 800, padding: '4px 10px', borderRadius: 999, background: '#f59e0b', color: '#ffffff' }}>
+              Total Selisih/Diskon Menunggu: {formatRp(radarHargaKhusus.totalPotonganMenunggu)}
+            </span>
+          )}
+        </div>
+
+        {radarHargaKhusus.totalPerluPerhatian === 0 ? (
+          <div style={{ fontSize: 12, color: '#15803d', fontWeight: 700, background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: '10px 12px' }}>
+            ✅ Tidak ada diskon, prorata khusus, bebas biaya daftar, atau geser tenggat yang menunggu konfirmasi Owner.
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {[...radarHargaKhusus.cekUlang, ...radarHargaKhusus.menunggu].slice(0, 15).map((item) => {
+              const labelJenis = item.jenis === 'prorata_pendaftaran' ? '⏱️ Prorata Khusus'
+                : item.jenis === 'harga_khusus_pendaftaran' ? '🏷️ Diskon Pendaftaran'
+                : item.jenis === 'bebas_biaya_pendaftaran' ? '🧾 Bebas Biaya Daftar'
+                : item.jenis === 'geser_tenggat_cicilan' ? '📅 Geser Tenggat Cicilan'
+                : '🤝 Penyesuaian Harga';
+              const isCekUlang = item.statusOwner === 'cek_ulang';
+              return (
+                <div key={item.id} style={{
+                  display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10,
+                  padding: '10px 12px', borderRadius: 10,
+                  background: isCekUlang ? '#fef2f2' : '#ffffff',
+                  border: `1.5px solid ${isCekUlang ? '#fca5a5' : '#fde68a'}`,
+                }}>
+                  <div style={{ flex: 1, minWidth: 220 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 12, fontWeight: 800, color: '#0f172a' }}>
+                      <span style={{ padding: '2px 7px', borderRadius: 6, background: isCekUlang ? '#fee2e2' : '#fef3c7', color: isCekUlang ? '#b91c1c' : '#92400e', fontSize: 10.5 }}>
+                        {labelJenis}
+                      </span>
+                      <span>{item.namaSiswa || item.studentId || 'Siswa'}</span>
+                      {item.jenis === 'geser_tenggat_cicilan' ? (
+                        <span style={{ color: '#b45309' }}>
+                          Cicilan #{item.bulanKe}: {item.dari} → {item.ke}
+                        </span>
+                      ) : item.jenis === 'bebas_biaya_pendaftaran' ? (
+                        <span style={{ color: '#b45309' }}>
+                          Bebas {formatRp(item.nominalDibebaskan || 25000)}
+                        </span>
+                      ) : (
+                        <span style={{ color: '#0f766e' }}>
+                          Katalog {formatRp(item.totalKatalog || 0)} → Deal {formatRp(item.kesepakatan || 0)}
+                          {item.selisih > 0 ? ` (-${formatRp(item.selisih)})` : ''}
+                        </span>
+                      )}
+                      {isCekUlang && (
+                        <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 4, background: '#dc2626', color: '#ffffff' }}>
+                          🚨 PERLU CEK ULANG
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: 11, color: '#475569', marginTop: 3, lineHeight: 1.45 }}>
+                      {item.kodeAlasanHarga && (
+                        <b>[{LABEL_KODE_ALASAN[item.kodeAlasanHarga] || item.labelAlasanHarga || item.kodeAlasanHarga}] </b>
+                      )}
+                      {item.rincianProrata ? `${item.rincianProrata} • ` : ''}
+                      Alasan: <i>&ldquo;{item.alasan || '-'}&rdquo;</i>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                    <button
+                      type="button"
+                      disabled={sedangKonfirmasiHarga === item.id}
+                      onClick={() => handleKonfirmasiHargaOwner(item.id, 'sah')}
+                      style={{
+                        padding: '6px 10px', borderRadius: 8, border: 'none', background: '#16a34a',
+                        color: '#ffffff', fontSize: 11, fontWeight: 800, cursor: 'pointer',
+                      }}
+                    >
+                      ✅ Sah (Sesuai Arahan)
+                    </button>
+                    {!isCekUlang && (
+                      <button
+                        type="button"
+                        disabled={sedangKonfirmasiHarga === item.id}
+                        onClick={() => handleKonfirmasiHargaOwner(item.id, 'cek_ulang')}
+                        style={{
+                          padding: '6px 10px', borderRadius: 8, border: '1px solid #fca5a5', background: '#fef2f2',
+                          color: '#b91c1c', fontSize: 11, fontWeight: 800, cursor: 'pointer',
+                        }}
+                      >
+                        🚨 Cek Ulang
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {radarHargaKhusus.sah.length > 0 && (
+          <details style={{ fontSize: 11.5, color: '#475569' }}>
+            <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#15803d' }}>
+              📁 Riwayat Sudah Dikonfirmasi Sah oleh Owner ({radarHargaKhusus.sah.length} item)
+            </summary>
+            <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 5 }}>
+              {radarHargaKhusus.sah.slice(0, 10).map((item) => (
+                <div key={item.id} style={{ padding: '6px 10px', borderRadius: 8, background: '#ffffff', border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                  <span>
+                    ✅ <b>{item.namaSiswa || item.studentId}</b> ({item.jenis}) — {item.alasan || '-'}
+                  </span>
+                  {item.selisih > 0 && <b style={{ color: '#64748b' }}>Selisih: {formatRp(item.selisih)}</b>}
+                </div>
+              ))}
+            </div>
+          </details>
         )}
       </div>
 

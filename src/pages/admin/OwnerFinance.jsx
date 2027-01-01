@@ -66,6 +66,7 @@ const OwnerFinance = () => {
   const [studentsRaw, setStudentsRaw] = useState([]);
   const [tagihanRaw, setTagihanRaw] = useState([]);
   const [teacherRaw, setTeacherRaw] = useState([]);
+  const [koreksiRaw, setKoreksiRaw] = useState([]);
   const [settings, setSettings] = useState({});
   const [financeSettings, setFinanceSettings] = useState({});
   const [siap, setSiap] = useState({ logs: false, students: false, tagihan: false, teacher: false, settings: false });
@@ -114,8 +115,12 @@ const OwnerFinance = () => {
       setFinanceSettings(snap.exists() ? snap.data() : {});
     }, () => {});
 
+    const unsubKoreksi = onSnapshot(collection(db, 'koreksi_data_log'), (snap) => {
+      setKoreksiRaw(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    }, () => {});
+
     return () => {
-      unsubLogs(); unsubStudents(); unsubTagihan(); unsubTeacher(); unsubSettings(); unsubFinSett();
+      unsubLogs(); unsubStudents(); unsubTagihan(); unsubTeacher(); unsubSettings(); unsubFinSett(); unsubKoreksi();
     };
   }, []);
 
@@ -154,7 +159,7 @@ const OwnerFinance = () => {
   }
 
   const panelProps = {
-    logs, students, tagihanList, teacherLogs, settings, financeSettings,
+    logs, students, tagihanList, teacherLogs, koreksiLogs: koreksiRaw, settings, financeSettings,
     rp, isMobile, privacyMode, onPindahTab: setTab,
   };
 

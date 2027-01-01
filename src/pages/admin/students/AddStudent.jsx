@@ -24,6 +24,13 @@ import { rincianAmortisasi } from '../owner/keuanganOwnerUtils';
 import PilihDurasiBulan from '../../../components/admin/PilihDurasiBulan';
 import { tambahBulanKeTanggal, normalisasiDurasi } from '../../../utils/durasiPaket';
 import { buatDaftarJatuhTempo, buatJadwalCicilan, bagiNominalEksak } from '../../../utils/cicilanUtils';
+import {
+  KODE_ALASAN_HARGA,
+  LABEL_KODE_ALASAN,
+  hitungProrataMingguan,
+  hitungProrataSesiEnglish,
+  validasiPengecualianHarga,
+} from '../../../utils/hargaFleksibelUtils';
 import InputRupiah from '../../../components/InputRupiah';
 
 // 🔥 FIX BUG NYATA (zona waktu): sama seperti di StudentFinance.jsx admin --
@@ -100,6 +107,13 @@ const AddStudent = () => {
   // dari paket/cicilan SPP. Jika tidak dicentang, wajib alasan untuk catatan Owner.
   const [metodeBiayaDaftar, setMetodeBiayaDaftar] = useState('Tunai');
   const [alasanBebasDaftar, setAlasanBebasDaftar] = useState('');
+  // 🔥 TAHAP 3 (Harga Fleksibel Terkontrol — Prorata + Kode Alasan Baku):
+  // modeDurasi: 'bulanan' | 'prorata_mingguan' (Reguler/TKA) | 'prorata_sesi' (English Course kasus Arjuna)
+  const [modeDurasi, setModeDurasi] = useState('bulanan');
+  const [jumlahMingguProrata, setJumlahMingguProrata] = useState(6);
+  const [jumlahSesiProrata, setJumlahSesiProrata] = useState(5);
+  const [kodeAlasanHarga, setKodeAlasanHarga] = useState('');
+  const [catatanHargaKhusus, setCatatanHargaKhusus] = useState('');
 
   // 🔥 BARU (anti-bingung alur): setelah pendaftaran lunas tersimpan,
   // JANGAN langsung dilempar ke daftar siswa -- tampilkan panel sukses
@@ -325,9 +339,32 @@ const AddStudent = () => {
     return pkg ? pkg.price : 0;
   };
 
-  const hitungTotalPaketMurni = () => {
+  const getInfoProrata = () => {
+    if (modeDurasi === 'bulanan') return null;
     const basePrice = getBasePrice();
-    const murni = basePrice * parseInt(formData.durasiBulan || 1) - parseInt(formData.diskon || 0);
+    if (formData.programType === 'English') {
+      return hitungProrataSesiEnglish({
+        hargaBulanan: basePrice,
+        jumlahSesi: jumlahSesiProrata,
+        sesiPerBulan: 8,
+        tanggalMulai: formData.tanggalMulai,
+      });
+    }
+    return hitungProrataMingguan({
+      hargaBulanan: basePrice,
+      jumlahMinggu: jumlahMingguProrata,
+      tanggalMulai: formData.tanggalMulai,
+    });
+  };
+
+  const hitungHargaKatalogPaket = () => {
+    const pr = getInfoProrata();
+    if (pr) return pr.nominalProrata;
+    return getBasePrice() * parseInt(formData.durasiBulan || 1);
+  };
+
+  const hitungTotalPaketMurni = () => {
+    const murni = hitungHargaKatalogPaket() - parseInt(formData.diskon || 0);
     return murni > 0 ? murni : 0;
   };
 
@@ -344,8 +381,8 @@ const AddStudent = () => {
 
   const getTanggalSelesai = () => {
     if (!formData.tanggalMulai) return '-';
-    // 🔥 21 Okt: pakai util murni tambahBulanKeTanggal (clamp akhir bulan)
-    // — setMonth mentah dulu bikin 31 Jan + 1 bulan = 3 Mar (meleset).
+    const pr = getInfoProrata();
+    if (pr && pr.tanggalSelesai) return pr.tanggalSelesai;
     return tambahBulanKeTanggal(formData.tanggalMulai, parseInt(formData.durasiBulan || 0)) || '-';
   };
 
@@ -415,6 +452,30 @@ const AddStudent = () => {
     if (selectedMapelCodes.length === 0) {
       showAlert('⚠️ Pilih minimal 1 mapel di bagian "Akses Mapel" sebelum menyimpan!');
       return;
+    }
+
+    // 🔒 ATURAN HARGA FLEKSIBEL TERKONTROL (Tahap 3 — 2027):
+    // Jika ada diskon atau skema prorata tanggung, wajib pilih Kode Alasan Baku + catatan singkat
+    // agar otomatis masuk Radar Konfirmasi Harga Khusus di Portal Owner.
+    const infoProrata = getInfoProrata();
+    const hargaKatalogBulananUtuh = infoProrata
+      ? (getBasePrice() * infoProrata.durasiBulanSetara)
+      : hitungHargaKatalogPaket();
+    const totalPaketDeal = hitungTotalPaketMurni();
+    const adaDiskonAtauProrata = (parseInt(formData.diskon || 0) > 0) || Boolean(infoProrata);
+    if (adaDiskonAtauProrata) {
+      const cekHarga = validasiPengecualianHarga({
+        hargaKatalog: Math.max(hargaKatalogBulananUtuh, hitungHargaKatalogPaket()),
+        hargaDeal: totalPaketDeal === Math.max(hargaKatalogBulananUtuh, hitungHargaKatalogPaket())
+          ? totalPaketDeal - 1 // prorata tetap wajib alasan walau kebetulan kelipatan bulat
+          : totalPaketDeal,
+        kodeAlasan: kodeAlasanHarga,
+        catatan: catatanHargaKhusus,
+      });
+      if (!cekHarga.ok) {
+        showAlert('⚠️ ' + cekHarga.error);
+        return;
+      }
     }
 
     // 🔒 ATURAN BIAYA PENDAFTARAN (Opsi A — 2027):
@@ -506,9 +567,15 @@ const AddStudent = () => {
         },
         tanggalMulai: formData.tanggalMulai,
         tanggalSelesai: tanggalSelesai,
-        durasiBulan: parseInt(formData.durasiBulan),
+        durasiBulan: infoProrata ? infoProrata.durasiBulanSetara : parseInt(formData.durasiBulan),
+        modeDurasi: infoProrata ? infoProrata.mode : 'bulanan',
+        ...(infoProrata?.totalSesiCustom ? { totalSesiCustom: infoProrata.totalSesiCustom } : {}),
+        ...(infoProrata?.jumlahMinggu ? { jumlahMingguProrata: infoProrata.jumlahMinggu } : {}),
         biayaPendaftaran: biayaDaftarRiil,
         nominalPaketMurni: totalPaketMurni,
+        totalKatalog: hitungHargaKatalogPaket() + biayaDaftarRiil,
+        kodeAlasanHarga: adaDiskonAtauProrata ? kodeAlasanHarga : '',
+        catatanHargaKhusus: adaDiskonAtauProrata ? catatanHargaKhusus.trim() : '',
         alasanBebasDaftar: !formData.biayaDaftar ? alasanBebasDaftar.trim() : '',
         diskon: parseInt(formData.diskon || 0),
         totalTagihan: totalTagihan,
@@ -609,6 +676,33 @@ const AddStudent = () => {
           namaSiswa: formData.nama,
           nominalDibebaskan: biayaPendaftaran,
           alasan: alasanBebasDaftar.trim(),
+          statusKonfirmasiOwner: 'menunggu',
+          createdAt: serverTimestamp(),
+        });
+      }
+
+      // Jejak audit otomatis untuk Radar Konfirmasi Harga Khusus Owner (diskon / prorata)
+      if (adaDiskonAtauProrata) {
+        const katalogRef = hitungHargaKatalogPaket();
+        batch.set(doc(collection(db, "koreksi_data_log")), {
+          jenis: infoProrata ? 'prorata_pendaftaran' : 'harga_khusus_pendaftaran',
+          studentId,
+          namaSiswa: formData.nama,
+          program: detailProgram,
+          modeDurasi: infoProrata ? infoProrata.mode : 'bulanan',
+          rincianProrata: infoProrata
+            ? (infoProrata.totalSesiCustom
+                ? `Prorata English Course: ${infoProrata.totalSesiCustom} sesi dari 8/bln (tarif ${rp(infoProrata.tarifPerSesi)}/sesi)`
+                : `Prorata Mingguan: ${infoProrata.jumlahMinggu} minggu (${formData.tanggalMulai} s.d. ${tanggalSelesai})`)
+            : '',
+          totalKatalog: infoProrata ? (getBasePrice() * infoProrata.durasiBulanSetara) : katalogRef,
+          kesepakatan: totalPaketMurni,
+          nominalDiskon: parseInt(formData.diskon || 0),
+          selisihPenawaran: Math.max(0, (infoProrata ? (getBasePrice() * infoProrata.durasiBulanSetara) : katalogRef) - totalPaketMurni),
+          kodeAlasanHarga,
+          labelAlasanHarga: LABEL_KODE_ALASAN[kodeAlasanHarga] || kodeAlasanHarga,
+          alasan: catatanHargaKhusus.trim(),
+          statusKonfirmasiOwner: 'menunggu',
           createdAt: serverTimestamp(),
         });
       }
@@ -630,14 +724,14 @@ const AddStudent = () => {
         noKartuCicilan,
         installments: installmentsFinal,
         refTransfer: daftarRef.trim(),
-        durasiBulan: parseInt(formData.durasiBulan) || 1,
+        durasiBulan: infoProrata ? infoProrata.durasiBulanSetara : (parseInt(formData.durasiBulan) || 1),
         tanggalMulai: formData.tanggalMulai,
         tanggalSelesai,
         username: studentData.username,
         password: studentData.password,
         // Amortisasi HANYA dari paket SPP murni (Biaya Pendaftaran 1x diakui 100% langsung di bulan daftar!)
         amortisasi: (formData.metodeBayar === 'Tunai' || formData.metodeBayar === 'Transfer')
-          ? rincianAmortisasi(totalPaketMurni, formData.durasiBulan, formData.tanggalMulai)
+          ? rincianAmortisasi(totalPaketMurni, infoProrata ? infoProrata.durasiBulanSetara : formData.durasiBulan, formData.tanggalMulai)
           : null,
         cicilanPerBulan: formData.metodeBayar === 'Cicilan' ? hitungCicilan() : 0,
         tenor: formData.tenor,
@@ -647,6 +741,9 @@ const AddStudent = () => {
       setDaftarBukti(null);
       setAlasanBebasDaftar('');
       setMetodeBiayaDaftar('Tunai');
+      setModeDurasi('bulanan');
+      setKodeAlasanHarga('');
+      setCatatanHargaKhusus('');
 
     } catch (error) {
       console.error("Error:", error);
@@ -940,7 +1037,37 @@ const AddStudent = () => {
 
         <div style={styles.sectionHeader}>
           <Calendar size={20} color="#8b5cf6" />
-          <h3 style={styles.sectionTitle}>Masa Aktif Paket</h3>
+          <h3 style={styles.sectionTitle}>Masa Aktif &amp; Skema Durasi Paket</h3>
+        </div>
+
+        {/* 🔥 TAHAP 3 (Harga Fleksibel Terkontrol): Pilih Bulanan vs Prorata Tanggung */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
+          <button
+            type="button"
+            onClick={() => setModeDurasi('bulanan')}
+            style={{
+              padding: '9px 10px', borderRadius: 10, cursor: 'pointer', fontWeight: 800, fontSize: 12,
+              border: modeDurasi === 'bulanan' ? '2px solid #7c3aed' : '1px solid #cbd5e1',
+              background: modeDurasi === 'bulanan' ? '#f5f3ff' : '#ffffff',
+              color: modeDurasi === 'bulanan' ? '#5b21b6' : '#475569',
+            }}
+          >
+            📅 Bulanan Standar (1–60 bln)
+          </button>
+          <button
+            type="button"
+            onClick={() => setModeDurasi(formData.programType === 'English' ? 'prorata_sesi' : 'prorata_mingguan')}
+            style={{
+              padding: '9px 10px', borderRadius: 10, cursor: 'pointer', fontWeight: 800, fontSize: 12,
+              border: modeDurasi !== 'bulanan' ? '2px solid #0284c7' : '1px solid #cbd5e1',
+              background: modeDurasi !== 'bulanan' ? '#f0f9ff' : '#ffffff',
+              color: modeDurasi !== 'bulanan' ? '#0369a1' : '#475569',
+            }}
+          >
+            {formData.programType === 'English'
+              ? '⏱️ Prorata per Sesi (English)'
+              : '⏱️ Prorata Mingguan (Jelang TKA / Libur)'}
+          </button>
         </div>
 
         <div style={styles.row2}>
@@ -948,26 +1075,64 @@ const AddStudent = () => {
             <label style={styles.label}>Tanggal Mulai</label>
             <input type="date" style={styles.input} value={formData.tanggalMulai} onChange={e => updateField('tanggalMulai', e.target.value)} />
           </div>
-          <div style={styles.inputGroup}>
-            <label style={styles.label}>Durasi (Bulan)</label>
-            {/* 🔥 21 Okt (durasi bebas + promo): preset 1/2/3/4/6/12/24 +
-                "Lainnya (custom)" 1–60 bulan — paket promo 2/4 bulan dst.
-                sah dipilih tanpa mengarang paket baru di Settings. */}
-            <PilihDurasiBulan
-              value={formData.durasiBulan}
-              onChange={(n) => updateField('durasiBulan', n)}
-              hargaPerBulan={getBasePrice()}
-              style={styles.input}
-            />
-          </div>
+          {modeDurasi === 'bulanan' ? (
+            <div style={styles.inputGroup}>
+              <label style={styles.label}>Durasi (Bulan)</label>
+              <PilihDurasiBulan
+                value={formData.durasiBulan}
+                onChange={(n) => updateField('durasiBulan', n)}
+                hargaPerBulan={getBasePrice()}
+                style={styles.input}
+              />
+            </div>
+          ) : formData.programType === 'English' ? (
+            <div style={styles.inputGroup}>
+              <label style={styles.label}>Jumlah Sesi English (1 bln = 8 sesi)</label>
+              <input
+                type="number"
+                min={1}
+                max={48}
+                style={styles.input}
+                value={jumlahSesiProrata}
+                onChange={e => setJumlahSesiProrata(Math.max(1, Math.min(48, parseInt(e.target.value, 10) || 1)))}
+              />
+              <div style={{ fontSize: 10.5, color: '#0369a1', marginTop: 4 }}>
+                Rumus resmi: ({rp(getBasePrice())} ÷ 8) × {jumlahSesiProrata} sesi, dibulatkan ke Rp 5.000. Kuota tracker otomatis terkunci di <b>{jumlahSesiProrata} sesi</b>!
+              </div>
+            </div>
+          ) : (
+            <div style={styles.inputGroup}>
+              <label style={styles.label}>Jumlah Minggu Efektif (1 bln = 4 minggu)</label>
+              <input
+                type="number"
+                min={1}
+                max={52}
+                style={styles.input}
+                value={jumlahMingguProrata}
+                onChange={e => setJumlahMingguProrata(Math.max(1, Math.min(52, parseInt(e.target.value, 10) || 1)))}
+              />
+              <div style={{ fontSize: 10.5, color: '#0369a1', marginTop: 4 }}>
+                Rumus resmi: ({rp(getBasePrice())} ÷ 4) × {jumlahMingguProrata} minggu, dibulatkan ke Rp 5.000. Cocok untuk kelas 6/9/12 jelang TKA atau kepotong libur!
+              </div>
+            </div>
+          )}
         </div>
 
         <div style={styles.infoBox}>
           <div style={styles.infoRow}><span>📅 Mulai:</span><strong>{formData.tanggalMulai}</strong></div>
           <div style={styles.infoRow}><span>🏁 Selesai:</span><strong style={{color: '#ef4444'}}>{getTanggalSelesai()}</strong></div>
-          <div style={styles.infoRow}><span>⏳ Durasi:</span><strong>{formData.durasiBulan} bulan</strong></div>
+          <div style={styles.infoRow}>
+            <span>⏳ Durasi:</span>
+            <strong>
+              {getInfoProrata()
+                ? (getInfoProrata().totalSesiCustom
+                    ? `Prorata ${getInfoProrata().totalSesiCustom} Sesi (English Course)`
+                    : `Prorata ${getInfoProrata().jumlahMinggu} Minggu`)
+                : `${formData.durasiBulan} bulan`}
+            </strong>
+          </div>
           {selectedPkg && (
-            <div style={styles.infoRow}><span>💰 Total Paket:</span><strong>Rp {(selectedPkg.price * formData.durasiBulan).toLocaleString()}</strong></div>
+            <div style={styles.infoRow}><span>💰 Harga Paket Murni:</span><strong>Rp {hitungHargaKatalogPaket().toLocaleString()}</strong></div>
           )}
         </div>
 
@@ -1014,8 +1179,14 @@ const AddStudent = () => {
         {selectedPkg && (
           <div style={styles.paymentCard}>
             <div style={styles.paymentRow}>
-              <span>Paket {selectedPkg.name} × {formData.durasiBulan} bulan</span>
-              <span>Rp {(selectedPkg.price * formData.durasiBulan).toLocaleString()}</span>
+              <span>
+                {getInfoProrata()
+                  ? (getInfoProrata().totalSesiCustom
+                      ? `Paket ${selectedPkg.name} • Prorata ${getInfoProrata().totalSesiCustom} Sesi`
+                      : `Paket ${selectedPkg.name} • Prorata ${getInfoProrata().jumlahMinggu} Minggu`)
+                  : `Paket ${selectedPkg.name} × ${formData.durasiBulan} bulan`}
+              </span>
+              <span>Rp {hitungHargaKatalogPaket().toLocaleString()}</span>
             </div>
             <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 10px', marginBottom: 8, fontSize: 11, color: '#92400e', lineHeight: 1.55 }}>
               📌 <b>Aturan Biaya Pendaftaran (Mutlak 1× di Awal):</b> Pastikan nominal paket/diskon diinput <b>DI LUAR Biaya Pendaftaran (Rp {biayaPendaftaran.toLocaleString()})</b>. Jika ada biaya pendaftaran silakan centang — sistem otomatis menambahkannya <b>terpisah</b> (tidak ikut terbagi ke cicilan maupun amortisasi bulanan).
@@ -1024,6 +1195,30 @@ const AddStudent = () => {
               <span>Diskon Paket SPP (di luar biaya daftar)</span>
               <InputRupiah style={styles.diskonInput} value={formData.diskon} onChange={e => updateField('diskon', e.target.value)} placeholder="0" />
             </div>
+            {(parseInt(formData.diskon || 0) > 0 || Boolean(getInfoProrata())) && (
+              <div style={{ background: '#f0f9ff', border: '1.5px solid #7dd3fc', borderRadius: 10, padding: '10px 12px', margin: '8px 0' }}>
+                <div style={{ fontSize: 11.5, fontWeight: 800, color: '#0369a1', marginBottom: 6 }}>
+                  🎯 Wajib Alasan Harga Khusus / Prorata (Masuk Radar Konfirmasi Owner)
+                </div>
+                <select
+                  style={{ ...styles.input, marginBottom: 6, background: '#ffffff', fontSize: 12 }}
+                  value={kodeAlasanHarga}
+                  onChange={e => setKodeAlasanHarga(e.target.value)}
+                >
+                  <option value="">-- Pilih Kategori Alasan Baku *wajib --</option>
+                  {KODE_ALASAN_HARGA.map((k) => (
+                    <option key={k.kode} value={k.kode}>{k.label}</option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  style={{ ...styles.input, background: '#ffffff', fontSize: 12 }}
+                  value={catatanHargaKhusus}
+                  onChange={e => setCatatanHargaKhusus(e.target.value)}
+                  placeholder="Catatan singkat (mis. Arahan Owner via WA / Kelas 6 jelang TKA 6 minggu)"
+                />
+              </div>
+            )}
             <div style={{ ...styles.paymentRow, color: '#0f766e', fontWeight: 700 }}>
               <span>Subtotal Paket SPP Murni</span>
               <span>Rp {hitungTotalPaketMurni().toLocaleString()}</span>
