@@ -14,7 +14,8 @@ import { uploadElearningFile } from '../../../services/uploadService';
 import { KANAL } from '../../../utils/kanalUang';
 import { saringMapelUntukSiswa, pangkasKodeMapelTerpilih } from '../../../utils/aksesMapelPerJenjang';
 import { jenjangDariKelas, normalisasiKelasDanJenjang, DAFTAR_KELAS_PER_JENJANG } from '../../../utils/normalisasiKelasJenjang';
-import { ambilNomorKwitansiBerikutnya, cetakKwitansi, rp } from '../../../utils/kwitansi';
+import { ambilNomorKwitansiBerikutnya, cetakKwitansi, cetakLewatIframe, KERTAS_KWITANSI, rp } from '../../../utils/kwitansi';
+import { ambilNomorKartuCicilanBerikutnya, htmlKartuCicilanRangkapDua } from '../../../utils/kartuCicilan';
 import { rincianAmortisasi } from '../owner/keuanganOwnerUtils';
 // 🔥 BARU (21 Okt 2026, durasi paket bebas + promo): dropdown durasi tak
 // lagi terpaku 1/3/6/12 — paket 2, 4, dst. bisa dipilih/diketik custom,
@@ -94,6 +95,11 @@ const AddStudent = () => {
   // Transfer, supaya owner bisa mencocokkan mutasi rekening).
   const [daftarRef, setDaftarRef] = useState('');
   const [daftarBukti, setDaftarBukti] = useState(null);
+  // 🔥 TAHAP 2 (Opsi A Biaya Pendaftaran + Audit):
+  // Biaya Pendaftaran 1x (Rp 25.000) selalu dibayar lunas di hari mendaftar & dipisah
+  // dari paket/cicilan SPP. Jika tidak dicentang, wajib alasan untuk catatan Owner.
+  const [metodeBiayaDaftar, setMetodeBiayaDaftar] = useState('Tunai');
+  const [alasanBebasDaftar, setAlasanBebasDaftar] = useState('');
 
   // 🔥 BARU (anti-bingung alur): setelah pendaftaran lunas tersimpan,
   // JANGAN langsung dilempar ke daftar siswa -- tampilkan panel sukses
@@ -319,17 +325,21 @@ const AddStudent = () => {
     return pkg ? pkg.price : 0;
   };
 
-  const hitungTotal = () => {
+  const hitungTotalPaketMurni = () => {
     const basePrice = getBasePrice();
-    let total = basePrice * parseInt(formData.durasiBulan || 1);
-    if (formData.biayaDaftar) total += biayaPendaftaran;
-    total -= parseInt(formData.diskon || 0);
-    return total > 0 ? total : 0;
+    const murni = basePrice * parseInt(formData.durasiBulan || 1) - parseInt(formData.diskon || 0);
+    return murni > 0 ? murni : 0;
   };
 
+  const hitungBiayaDaftar = () => (formData.biayaDaftar ? biayaPendaftaran : 0);
+
+  const hitungTotal = () => hitungTotalPaketMurni() + hitungBiayaDaftar();
+
+  // Cicilan HANYA membagi nominal paket SPP murni — Biaya Pendaftaran Rp 25.000 tidak pernah ikut terbagi!
   const hitungCicilan = () => {
-    const bagian = bagiNominalEksak(hitungTotal(), formData.tenor || 1);
-    return bagian[0] || hitungTotal();
+    const paketMurni = hitungTotalPaketMurni();
+    const bagian = bagiNominalEksak(paketMurni, formData.tenor || 1);
+    return bagian[0] || paketMurni;
   };
 
   const getTanggalSelesai = () => {
@@ -407,21 +417,26 @@ const AddStudent = () => {
       return;
     }
 
-    // 🔥 BARU (modul rekonsiliasi): pendaftaran via TRANSFER BANK wajib
-    // meninggalkan jejak -- nomor referensi struk ATAU foto bukti.
-    if (formData.metodeBayar === 'Transfer' && !daftarRef.trim()) {
-      showAlert('⛔ Pendaftaran via Transfer WAJIB mengisi Nama Pemilik Rekening Pengirim (di m-banking) agar Owner bisa mencocokkan mutasi!');
+    // 🔒 ATURAN BIAYA PENDAFTARAN (Opsi A — 2027):
+    // Jika admin melepas centang biaya pendaftaran, wajib isi alasan resmi untuk audit Owner.
+    if (!formData.biayaDaftar && alasanBebasDaftar.trim().length < 4) {
+      showAlert('⚠️ Biaya Pendaftaran dilepas — WAJIB isi alasan bebas biaya pendaftaran (min. 4 karakter) untuk catatan Owner!');
       return;
     }
-    if (formData.metodeBayar === 'Transfer' && !daftarRef.trim() && !daftarBukti) {
-      showAlert('⛔ Pendaftaran transfer WAJIB diisi No. Referensi struk ATAU upload foto bukti transfer -- buat dicocokkan owner dengan mutasi rekening.');
+
+    const butuhTransfer = formData.metodeBayar === 'Transfer'
+      || (formData.metodeBayar === 'Cicilan' && formData.biayaDaftar && metodeBiayaDaftar === 'Transfer');
+    if (butuhTransfer && !daftarRef.trim()) {
+      showAlert('⛔ Pembayaran via Transfer WAJIB mengisi Nama Pemilik Rekening Pengirim (di m-banking) agar Owner bisa mencocokkan mutasi!');
       return;
     }
 
     setLoading(true);
     try {
       const studentId = await generateStudentId();
-      const totalTagihan = hitungTotal();
+      const totalPaketMurni = hitungTotalPaketMurni();
+      const biayaDaftarRiil = hitungBiayaDaftar();
+      const totalTagihan = totalPaketMurni + biayaDaftarRiil;
       const tanggalSelesai = getTanggalSelesai();
       const tanggalLahirStr = getTanggalLahirStr();
       const today = tanggalLokalHariIni();
@@ -439,8 +454,6 @@ const AddStudent = () => {
         }
       }
 
-      // 🔥 Upload bukti transfer dulu (kalau ada) -- gagal upload = batal
-      // semua (batch di bawah belum dijalankan, tidak ada data setengah).
       let buktiUrl = '';
       if (daftarBukti) {
         const hasil = await uploadElearningFile(daftarBukti, `bukti_transfer/${today.replace(/-/g, '')}`);
@@ -448,13 +461,19 @@ const AddStudent = () => {
         else throw new Error('Upload bukti gagal: ' + (hasil?.error || 'tidak ada URL'));
       }
 
-      // 🔥 BARU (modul kwitansi): pembayaran LUNAS (Tunai/Transfer) =
-      // uang riil diterima -> terbit kwitansi bernomor otomatis. Jalur
-      // CICILAN = baru komitmen (uang belum masuk) -> TIDAK ada kwitansi
-      // sekarang; kwitansi terbit tiap kali cicilannya beneran dibayar
-      // dari halaman Keuangan Siswa.
-      const noKwitansi = (formData.metodeBayar === 'Tunai' || formData.metodeBayar === 'Transfer')
+      // Nomor kwitansi terbit jika ada uang riil diterima hari ini:
+      // - Lunas (Tunai/Transfer): kwitansi total (paket + pendaftaran)
+      // - Cicilan + Biaya Daftar dicentang (Opsi A): kwitansi khusus Biaya Pendaftaran 1x (Rp 25.000)
+      const adaUangHariIni = formData.metodeBayar === 'Tunai'
+        || formData.metodeBayar === 'Transfer'
+        || (formData.metodeBayar === 'Cicilan' && biayaDaftarRiil > 0);
+      const noKwitansi = adaUangHariIni
         ? await ambilNomorKwitansiBerikutnya(new Date(`${today}T00:00:00`))
+        : '';
+
+      // Nomor seri Kartu Cicilan (KCL-YYYYMM-NNN) khusus jalur Cicilan
+      const noKartuCicilan = formData.metodeBayar === 'Cicilan'
+        ? await ambilNomorKartuCicilanBerikutnya(new Date(`${today}T00:00:00`))
         : '';
 
       const paketName = pkg.name || pkg.id;
@@ -488,15 +507,18 @@ const AddStudent = () => {
         tanggalMulai: formData.tanggalMulai,
         tanggalSelesai: tanggalSelesai,
         durasiBulan: parseInt(formData.durasiBulan),
-        biayaPendaftaran: formData.biayaDaftar ? biayaPendaftaran : 0,
+        biayaPendaftaran: biayaDaftarRiil,
+        nominalPaketMurni: totalPaketMurni,
+        alasanBebasDaftar: !formData.biayaDaftar ? alasanBebasDaftar.trim() : '',
         diskon: parseInt(formData.diskon || 0),
         totalTagihan: totalTagihan,
-        totalBayar: formData.metodeBayar === 'Tunai' || formData.metodeBayar === 'Transfer' ? totalTagihan : 0,
+        // Jalur Cicilan Opsi A: Biaya Pendaftaran 1x sudah dibayar lunas hari ini, sisa = 100% paket SPP murni!
+        totalBayar: (formData.metodeBayar === 'Tunai' || formData.metodeBayar === 'Transfer')
+          ? totalTagihan
+          : biayaDaftarRiil,
         metodeBayar: formData.metodeBayar,
         status: 'Aktif',
         isBlocked: false,
-        // 🔥 BARU: akses mapel diisi LANGSUNG pas pendaftaran -- gak perlu
-        // lagi bolak-balik ke halaman Edit Siswa buat ngisi ini belakangan.
         enrolledSubjects: selectedMapelCodes,
         createdAt: serverTimestamp()
       };
@@ -505,6 +527,8 @@ const AddStudent = () => {
 
       const studentRef = doc(collection(db, "students"));
       batch.set(studentRef, studentData);
+
+      let installmentsFinal = [];
 
       if (formData.metodeBayar === 'Tunai' || formData.metodeBayar === 'Transfer') {
         const financeLogRef = doc(collection(db, "finance_logs"));
@@ -515,13 +539,11 @@ const AddStudent = () => {
           type: 'Pemasukan',
           category: 'Pendaftaran',
           amount: totalTagihan,
+          biayaPendaftaran: biayaDaftarRiil,
+          nominalPaketMurni: totalPaketMurni,
           method: formData.metodeBayar,
-          note: `Pendaftaran Baru: ${formData.nama} (${detailProgram}) - LUNAS (${formData.durasiBulan} bulan)`
+          note: `Pendaftaran Baru: ${formData.nama} (${detailProgram}) - LUNAS (${formData.durasiBulan} bulan${biayaDaftarRiil > 0 ? ` + Biaya Daftar Rp ${biayaDaftarRiil.toLocaleString()}` : ''})`
             + (daftarRef.trim() ? ` [Rek. Pengirim: ${daftarRef.trim()}]` : ''),
-          // 🔥 BARU (modul kanal uang & rekonsiliasi & kwitansi): kanal
-          // eksplisit (Tunai = brankas admin, Transfer = rekening bimbel),
-          // jejak bukti transfer, nomor kwitansi resmi, dan status 'pending'
-          // buat transfer (menunggu dicocokkan owner dengan mutasi bank).
           kanal: formData.metodeBayar === 'Tunai' ? KANAL.KAS_ADMIN : KANAL.BANK,
           refTransfer: daftarRef.trim(),
           buktiUrl,
@@ -530,8 +552,33 @@ const AddStudent = () => {
           createdAt: serverTimestamp()
         });
       } else if (formData.metodeBayar === 'Cicilan') {
-        const installments = buatJadwalCicilan({
-          totalTagihan,
+        // Opsi A: Biaya Pendaftaran 1x dicatat lunas terpisah di finance_logs (tidak pernah ikut terbagi ke cicilan!)
+        if (biayaDaftarRiil > 0) {
+          const daftarLogRef = doc(collection(db, "finance_logs"));
+          batch.set(daftarLogRef, {
+            studentId: studentId,
+            namaSiswa: formData.nama,
+            date: today,
+            type: 'Pemasukan',
+            category: 'Pendaftaran',
+            amount: biayaDaftarRiil,
+            biayaPendaftaran: biayaDaftarRiil,
+            nominalPaketMurni: 0,
+            method: metodeBiayaDaftar,
+            note: `Biaya Pendaftaran 1x: ${formData.nama} (${detailProgram}) — Lunas terpisah dari cicilan SPP`
+              + (metodeBiayaDaftar === 'Transfer' && daftarRef.trim() ? ` [Rek. Pengirim: ${daftarRef.trim()}]` : ''),
+            kanal: metodeBiayaDaftar === 'Tunai' ? KANAL.KAS_ADMIN : KANAL.BANK,
+            refTransfer: metodeBiayaDaftar === 'Transfer' ? daftarRef.trim() : '',
+            buktiUrl: metodeBiayaDaftar === 'Transfer' ? buktiUrl : '',
+            noKwitansi,
+            statusRekonsiliasi: metodeBiayaDaftar === 'Transfer' ? 'pending' : '',
+            createdAt: serverTimestamp()
+          });
+        }
+
+        // Jadwal cicilan HANYA membagi totalPaketMurni (100% angka SPP murni, bebas pecahan biaya daftar!)
+        installmentsFinal = buatJadwalCicilan({
+          totalTagihan: totalPaketMurni,
           tenor: formData.tenor,
           tanggalCicilan1: formData.tanggalCicilan1,
           customDueDates,
@@ -542,40 +589,55 @@ const AddStudent = () => {
           studentId: studentId,
           namaSiswa: formData.nama,
           noHp: noHpBersih,
+          noKartuCicilan,
           durasiBulan: parseInt(formData.durasiBulan) || 1,
-          tenor: parseInt(formData.tenor) || installments.length,
+          tenor: parseInt(formData.tenor) || installmentsFinal.length,
           totalTagihan: totalTagihan,
-          sisaTagihan: totalTagihan,
-          detailCicilan: installments,
+          totalTagihanPaket: totalPaketMurni,
+          biayaPendaftaran: biayaDaftarRiil,
+          sisaTagihan: totalPaketMurni,
+          detailCicilan: installmentsFinal,
           createdAt: serverTimestamp()
+        });
+      }
+
+      // Jejak audit otomatis jika Biaya Pendaftaran dibebaskan (uncheck)
+      if (!formData.biayaDaftar) {
+        batch.set(doc(collection(db, "koreksi_data_log")), {
+          jenis: 'bebas_biaya_pendaftaran',
+          studentId,
+          namaSiswa: formData.nama,
+          nominalDibebaskan: biayaPendaftaran,
+          alasan: alasanBebasDaftar.trim(),
+          createdAt: serverTimestamp(),
         });
       }
 
       await batch.commit();
 
-      // 🔥 UPGRADE ALUR (anti-bingung pendaftaran): sebelumnya layar cuma
-      // nge-toast "berhasil" lalu 1,5 detik kemudian DILEMPAR OTOMATIS ke
-      // daftar siswa -- admin gak sempat baca, gak sempat cetak kwitansi,
-      // dan gak pernah lihat bagaimana uang paket multi-bulan dipecah
-      // sistem (kas diterima vs omzet diakui vs dana titipan). Sekarang
-      // muncul PANEL SUKSES: rincian lengkap + amortisasi + tombol cetak
-      // kwitansi, dan admin sendiri yang pilih lanjut ke mana.
       setSuksesDaftar({
         studentId,
         studentDocId: studentRef.id,
         nama: formData.nama,
+        kelas: formData.programType === 'English' ? 'Umum' : formData.kelasSekolah,
         detailProgram,
         totalTagihan,
+        totalPaketMurni,
+        biayaDaftarRiil,
+        metodeBiayaDaftar,
         metodeBayar: formData.metodeBayar,
         noKwitansi,
+        noKartuCicilan,
+        installments: installmentsFinal,
         refTransfer: daftarRef.trim(),
         durasiBulan: parseInt(formData.durasiBulan) || 1,
         tanggalMulai: formData.tanggalMulai,
         tanggalSelesai,
         username: studentData.username,
         password: studentData.password,
+        // Amortisasi HANYA dari paket SPP murni (Biaya Pendaftaran 1x diakui 100% langsung di bulan daftar!)
         amortisasi: (formData.metodeBayar === 'Tunai' || formData.metodeBayar === 'Transfer')
-          ? rincianAmortisasi(totalTagihan, formData.durasiBulan, formData.tanggalMulai)
+          ? rincianAmortisasi(totalPaketMurni, formData.durasiBulan, formData.tanggalMulai)
           : null,
         cicilanPerBulan: formData.metodeBayar === 'Cicilan' ? hitungCicilan() : 0,
         tenor: formData.tenor,
@@ -583,6 +645,8 @@ const AddStudent = () => {
       });
       setDaftarRef('');
       setDaftarBukti(null);
+      setAlasanBebasDaftar('');
+      setMetodeBiayaDaftar('Tunai');
 
     } catch (error) {
       console.error("Error:", error);
@@ -953,19 +1017,39 @@ const AddStudent = () => {
               <span>Paket {selectedPkg.name} × {formData.durasiBulan} bulan</span>
               <span>Rp {(selectedPkg.price * formData.durasiBulan).toLocaleString()}</span>
             </div>
-            <div style={styles.paymentRow}>
-              <span><label style={{cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6}}>
-                <input type="checkbox" checked={formData.biayaDaftar} onChange={e => updateField('biayaDaftar', e.target.checked)} />
-                Biaya Pendaftaran
-              </label></span>
-              <span>Rp {biayaPendaftaran.toLocaleString()}</span>
+            <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 10px', marginBottom: 8, fontSize: 11, color: '#92400e', lineHeight: 1.55 }}>
+              📌 <b>Aturan Biaya Pendaftaran (Mutlak 1× di Awal):</b> Pastikan nominal paket/diskon diinput <b>DI LUAR Biaya Pendaftaran (Rp {biayaPendaftaran.toLocaleString()})</b>. Jika ada biaya pendaftaran silakan centang — sistem otomatis menambahkannya <b>terpisah</b> (tidak ikut terbagi ke cicilan maupun amortisasi bulanan).
             </div>
             <div style={styles.paymentRow}>
-              <span>Diskon</span>
+              <span>Diskon Paket SPP (di luar biaya daftar)</span>
               <InputRupiah style={styles.diskonInput} value={formData.diskon} onChange={e => updateField('diskon', e.target.value)} placeholder="0" />
             </div>
+            <div style={{ ...styles.paymentRow, color: '#0f766e', fontWeight: 700 }}>
+              <span>Subtotal Paket SPP Murni</span>
+              <span>Rp {hitungTotalPaketMurni().toLocaleString()}</span>
+            </div>
+            <div style={styles.paymentRow}>
+              <span><label style={{cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700}}>
+                <input type="checkbox" checked={formData.biayaDaftar} onChange={e => updateField('biayaDaftar', e.target.checked)} />
+                Biaya Pendaftaran 1× (Terpisah dari SPP)
+              </label></span>
+              <span style={{ fontWeight: 700, color: formData.biayaDaftar ? '#1e293b' : '#94a3b8' }}>
+                {formData.biayaDaftar ? `+ Rp ${biayaPendaftaran.toLocaleString()}` : 'Rp 0 (Dibebaskan)'}
+              </span>
+            </div>
+            {!formData.biayaDaftar && (
+              <div style={{ marginTop: 6, marginBottom: 8 }}>
+                <input
+                  type="text"
+                  style={{ ...styles.input, borderColor: '#f59e0b', background: '#fffbeb', fontSize: 11.5 }}
+                  value={alasanBebasDaftar}
+                  onChange={e => setAlasanBebasDaftar(e.target.value)}
+                  placeholder="Wajib isi alasan bebas Biaya Pendaftaran (mis. promo gratis daftar / siswa lama aktif kembali)"
+                />
+              </div>
+            )}
             <div style={styles.paymentTotal}>
-              <span>TOTAL</span>
+              <span>TOTAL KESELURUHAN</span>
               <span>Rp {total.toLocaleString()}</span>
             </div>
           </div>
@@ -982,7 +1066,7 @@ const AddStudent = () => {
 
         {/* 🔥 BARU (modul rekonsiliasi): pendaftaran transfer wajib
             meninggalkan jejak -- nomor struk / foto bukti transfer. */}
-        {formData.metodeBayar === 'Transfer' && (
+        {(formData.metodeBayar === 'Transfer' || (formData.metodeBayar === 'Cicilan' && formData.biayaDaftar && metodeBiayaDaftar === 'Transfer')) && (
           <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: '12px 12px 2px', marginBottom: 14 }}>
             <div style={styles.inputGroup}>
               <label style={styles.label}>
@@ -1021,14 +1105,28 @@ const AddStudent = () => {
         )}
         {selectedPkg && formData.metodeBayar === 'Cicilan' && (
           <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '10px 12px', marginBottom: 14, fontSize: 10.5, color: '#92400e', lineHeight: 1.7 }}>
-            📋 <b>Alur CICILAN:</b> hari ini baru tercatat KOMITMEN — belum ada uang masuk, belum ada kwitansi, siswa mulai belajar dengan jadwal cicilan.
-            Setiap cicilan yang beneran dibayar nanti dicatat (dari halaman Keuangan Siswa) lengkap dengan kwitansinya sendiri.
+            📋 <b>Alur CICILAN (Opsi A — Bebas Pecahan):</b>{' '}
+            {formData.biayaDaftar
+              ? <>Biaya Pendaftaran <b>Rp {biayaPendaftaran.toLocaleString()}</b> dibayar <b>LUNAS 1× hari ini</b> (kwitansi terpisah). Sisa paket SPP murni <b>Rp {hitungTotalPaketMurni().toLocaleString()}</b> dibagi rata ke jadwal cicilan dan langsung bisa dicetak <b>Kartu Cicilan ½ A4 Rangkap 2</b>!</>
+              : <>Total paket SPP murni <b>Rp {hitungTotalPaketMurni().toLocaleString()}</b> masuk jadwal cicilan (belum ada uang masuk hari ini) dan langsung bisa dicetak <b>Kartu Cicilan ½ A4 Rangkap 2</b>.</>
+            }
           </div>
         )}
 
         {formData.metodeBayar === 'Cicilan' && (
           <div style={styles.cicilanBox}>
-            <label style={styles.label}>Tenor Cicilan</label>
+            {formData.biayaDaftar && (
+              <div style={{ background: '#f0fdf4', border: '1px solid #86efac', borderRadius: 8, padding: '10px 12px', marginBottom: 12 }}>
+                <label style={{ ...styles.label, color: '#166534', marginBottom: 6 }}>
+                  🧾 Metode Bayar Biaya Pendaftaran 1× (Rp {biayaPendaftaran.toLocaleString()} — Lunas Hari Ini)
+                </label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <button type="button" onClick={() => setMetodeBiayaDaftar('Tunai')} style={styles.methodBtn(metodeBiayaDaftar === 'Tunai')}>💵 Tunai (Kasir)</button>
+                  <button type="button" onClick={() => setMetodeBiayaDaftar('Transfer')} style={styles.methodBtn(metodeBiayaDaftar === 'Transfer')}>💳 Transfer Bank</button>
+                </div>
+              </div>
+            )}
+            <label style={styles.label}>Tenor Cicilan (Khusus SPP Murni: Rp {hitungTotalPaketMurni().toLocaleString()})</label>
             <div style={styles.tenorRow}>
               {[1,2,3,4,5,6].map(t => (
                 <button key={t} type="button" onClick={() => updateField('tenor', t)} style={styles.tenorBtn(formData.tenor === t)}>{t}x</button>
@@ -1040,8 +1138,9 @@ const AddStudent = () => {
             </div>
             <div style={styles.cicilanPreview}>
               {(() => {
+                const paketMurni = hitungTotalPaketMurni();
                 const jadwalPreview = buatJadwalCicilan({
-                  totalTagihan: total,
+                  totalTagihan: paketMurni,
                   tenor: formData.tenor,
                   tanggalCicilan1: formData.tanggalCicilan1,
                   customDueDates,
@@ -1049,7 +1148,7 @@ const AddStudent = () => {
                 return (
                   <>
                     <p style={{fontWeight: 'bold', marginBottom: 8}}>
-                      {formData.tenor}x Cicilan (Total pas: Rp {total.toLocaleString()})
+                      {formData.tenor}x Cicilan SPP Murni (Total pas: Rp {paketMurni.toLocaleString()})
                     </p>
                     {jadwalPreview.map((item, idx) => (
                       <div key={idx} style={styles.cicilanItem}>
@@ -1138,27 +1237,29 @@ const AddStudent = () => {
 
           {lunas ? (
             <>
-              {/* 🔥 PECAHAN AMORTISASI (modul SPP paket / deferred revenue) */}
+              {/* 🔥 PECAHAN AMORTISASI (Biaya Daftar 1x diakui langsung, HANYA SPP murni yg diamortisasi) */}
               <div style={styles.amortBox}>
                 <div style={{ fontSize: 11, fontWeight: 900, color: '#166534', marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 }}>
                   💰 Ke Mana Perginya Uang Paket {s.durasiBulan} Bulan?
                 </div>
+                {s.biayaDaftarRiil > 0 && (
+                  <div style={styles.amortRow('#f0fdf4')}>
+                    <span><b>BIAYA PENDAFTARAN 1×</b> (100% pendapatan langsung bulan ini — tidak dibagi)</span>
+                    <b>{rp(s.biayaDaftarRiil)}</b>
+                  </div>
+                )}
                 <div style={styles.amortRow('#dcfce7')}>
-                  <span><b>KAS DITERIMA</b> (uang masuk hari ini, {s.metodeBayar})</span>
+                  <span><b>PAKET SPP MURNI DITERIMA</b> ({s.metodeBayar})</span>
                   <b>{rp(s.amortisasi.total)}</b>
                 </div>
                 <div style={styles.amortRow('#eff6ff')}>
-                  <span><b>OMZET DIAKUI</b> bulan ini (hak {s.amortisasi.bulanTerpakai} bulan pertama)</span>
+                  <span><b>OMZET SPP DIAKUI</b> bulan ini (hak {s.amortisasi.bulanTerpakai} bulan pertama)</span>
                   <b>{rp(s.amortisasi.sudahJadiHak)}</b>
                 </div>
                 <div style={styles.amortRow('#fffbeb')}>
-                  <span><b>DANA TITIPAN / KERAMAT</b> (cair {rp(s.amortisasi.hakPerBulan)}/bln ke laporan, s.d. {s.tanggalSelesai})</span>
+                  <span><b>DANA TITIPAN / KERAMAT</b> (cair {rp(s.amortisasi.hakPerBulan)}/bln, s.d. {s.tanggalSelesai})</span>
                   <b style={{ color: '#b45309' }}>{rp(s.amortisasi.masihTitipan)}</b>
                 </div>
-                <p style={{ margin: '8px 0 0', fontSize: 10, color: '#475569', lineHeight: 1.6 }}>
-                  Uang titipan ini otomatis "cair" jadi omzet {rp(s.amortisasi.hakPerBulan)} tiap bulan seiring sesi belajar
-                  berjalan — terlihat di Portal Owner (Dana Keramat & Analisis). Kas fisiknya TIDAK boleh dipakai semua hari ini.
-                </p>
               </div>
 
               {/* Kwitansi */}
@@ -1169,7 +1270,7 @@ const AddStudent = () => {
                     Kwitansi Resmi {s.noKwitansi}
                   </div>
                   <div style={{ fontSize: 10.5, color: '#64748b' }}>
-                    {rp(s.totalTagihan)} via {s.metodeBayar}{s.refTransfer ? ` • ref: ${s.refTransfer}` : ''} — berlogo & bernomor, sah sebagai bukti bayar.
+                    {rp(s.totalTagihan)} via {s.metodeBayar}{s.refTransfer ? ` • ref: ${s.refTransfer}` : ''} — berlogo &amp; bernomor, sah sebagai bukti bayar.
                   </div>
                 </div>
                 <button
@@ -1177,7 +1278,7 @@ const AddStudent = () => {
                     nomor: s.noKwitansi, tanggal: s.tanggal,
                     diterimaDari: s.nama, studentId: s.studentId,
                     jumlah: s.totalTagihan,
-                    keperluan: `Pendaftaran Baru ${s.detailProgram} - PAKET ${s.durasiBulan} BULAN (s.d. ${s.tanggalSelesai})`,
+                    keperluan: `Pendaftaran Baru ${s.detailProgram} - PAKET ${s.durasiBulan} BULAN (s.d. ${s.tanggalSelesai})${s.biayaDaftarRiil > 0 ? ` [termasuk Biaya Daftar 1x ${rp(s.biayaDaftarRiil)}]` : ''}`,
                     metode: s.metodeBayar, refTransfer: s.refTransfer,
                   })}
                   style={styles.btnCetakSukses}
@@ -1187,21 +1288,89 @@ const AddStudent = () => {
               </div>
             </>
           ) : (
-            <div style={styles.amortBox}>
-              <div style={{ fontSize: 11, fontWeight: 900, color: '#92400e', marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                📋 Jalur Cicilan — Belum Ada Uang Masuk
+            <>
+              <div style={styles.amortBox}>
+                <div style={{ fontSize: 11, fontWeight: 900, color: '#92400e', marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                  📋 Jalur Cicilan — Kartu Segitiga Verifikasi Siap Dicetak!
+                </div>
+                {s.biayaDaftarRiil > 0 && (
+                  <div style={styles.amortRow('#dcfce7')}>
+                    <span>✅ <b>Biaya Pendaftaran 1×</b> (Lunas via {s.metodeBiayaDaftar} • {s.noKwitansi})</span>
+                    <b>{rp(s.biayaDaftarRiil)}</b>
+                  </div>
+                )}
+                <div style={styles.amortRow('#fffbeb')}>
+                  <span>Sisa Paket SPP Murni (dicicil {s.tenor}×)</span><b>{rp(s.totalPaketMurni ?? s.totalTagihan)}</b>
+                </div>
+                <div style={styles.amortRow('#f8fafc')}>
+                  <span>No. Kartu Cicilan Resmi</span><b style={{ fontFamily: 'monospace', color: '#5b21b6' }}>{s.noKartuCicilan || '-'}</b>
+                </div>
               </div>
-              <div style={styles.amortRow('#fffbeb')}>
-                <span>Komitmen total tagihan</span><b>{rp(s.totalTagihan)}</b>
+
+              {/* Cetak Kartu Cicilan 1/2 A4 Rangkap 2 (Orang Tua + Arsip Admin) */}
+              <div style={{ ...styles.kwitansiBox, background: '#f5f3ff', borderColor: '#c4b5fd', marginBottom: 10 }}>
+                <CreditCard size={18} color="#6d28d9" />
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: 12, fontWeight: 800, color: '#4c1d95' }}>
+                    🪪 Kartu Cicilan ½ A4 Rangkap 2 ({s.noKartuCicilan})
+                  </div>
+                  <div style={{ fontSize: 10.5, color: '#64748b' }}>
+                    1 lembar A4 = 50% Atas (Orang Tua) + 50% Bawah (Arsip Kliping Admin). Potong di garis tengah!
+                  </div>
+                </div>
+                <button
+                  onClick={() => {
+                    const html = htmlKartuCicilanRangkapDua({
+                      noKartu: s.noKartuCicilan,
+                      namaSiswa: s.nama,
+                      studentId: s.studentId,
+                      program: s.detailProgram,
+                      kelas: s.kelas,
+                      durasiBulan: s.durasiBulan,
+                      tanggalMulai: s.tanggalMulai,
+                      tanggalSelesai: s.tanggalSelesai,
+                      totalTagihanPaket: s.totalPaketMurni ?? s.totalTagihan,
+                      biayaPendaftaranLunas: s.biayaDaftarRiil || 0,
+                      tenor: s.tenor,
+                      detailCicilan: s.installments || [],
+                      riwayatBayar: [],
+                      tanggalCetak: s.tanggal,
+                      isSalinan: false,
+                    });
+                    cetakLewatIframe(html, `Kartu Cicilan ${s.noKartuCicilan} - ${s.nama}`, { kertas: KERTAS_KWITANSI });
+                  }}
+                  style={{ ...styles.btnCetakSukses, background: '#6d28d9' }}
+                >
+                  <Printer size={14} /> Cetak Kartu Cicilan (A4)
+                </button>
               </div>
-              <div style={styles.amortRow('#f8fafc')}>
-                <span>Jadwal: {s.tenor}x cicilan @ {rp(s.cicilanPerBulan)}</span><b>per bulan</b>
-              </div>
-              <p style={{ margin: '8px 0 0', fontSize: 10, color: '#475569', lineHeight: 1.6 }}>
-                Kwitansi BELUM terbit (uangnya belum diterima). Setiap kali cicilan dibayar, catat dari halaman
-                <b> Keuangan Siswa</b> — kwitansi per cicilan terbit otomatis di sana, dan tagihannya berkurang.
-              </p>
-            </div>
+
+              {s.biayaDaftarRiil > 0 && s.noKwitansi && (
+                <div style={styles.kwitansiBox}>
+                  <Receipt size={18} color="#059669" />
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 12, fontWeight: 800, color: '#065f46' }}>
+                      Kwitansi Biaya Pendaftaran {s.noKwitansi}
+                    </div>
+                    <div style={{ fontSize: 10.5, color: '#64748b' }}>
+                      {rp(s.biayaDaftarRiil)} via {s.metodeBiayaDaftar} (1× lunas di awal, terpisah dari cicilan SPP).
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => cetakKwitansi({
+                      nomor: s.noKwitansi, tanggal: s.tanggal,
+                      diterimaDari: s.nama, studentId: s.studentId,
+                      jumlah: s.biayaDaftarRiil,
+                      keperluan: `Biaya Pendaftaran 1x ${s.detailProgram} (Terpisah dari Cicilan SPP)`,
+                      metode: s.metodeBiayaDaftar, refTransfer: s.metodeBiayaDaftar === 'Transfer' ? s.refTransfer : '',
+                    })}
+                    style={styles.btnCetakSukses}
+                  >
+                    <Printer size={14} /> Kwitansi Daftar
+                  </button>
+                </div>
+              )}
+            </>
           )}
 
           <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>

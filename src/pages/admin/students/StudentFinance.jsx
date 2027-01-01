@@ -12,7 +12,7 @@ import {
   Calendar, Home, ChevronRight, Wallet,
   DollarSign, Receipt, TrendingUp, X, Save,
   RefreshCw, PlusCircle, Edit3, ShieldAlert, Printer, Eye,
-  Trash2, ShieldCheck, Lock
+  Trash2, ShieldCheck, Lock, MessageCircle
 } from 'lucide-react';
 import { isKeringananAktif } from '../../../utils/statusAkunSiswa';
 import { hapusLogDanSinkronkanSiswa } from '../../../utils/sinkronKeuanganSiswa';
@@ -20,7 +20,9 @@ import { hapusLogDanSinkronkanSiswa } from '../../../utils/sinkronKeuanganSiswa'
 // bernomor resmi untuk pembayaran & perpanjangan siswa.
 import { uploadElearningFile } from '../../../services/uploadService';
 import { KANAL } from '../../../utils/kanalUang';
-import { ambilNomorKwitansiBerikutnya, cetakKwitansi } from '../../../utils/kwitansi';
+import { ambilNomorKwitansiBerikutnya, cetakKwitansi, cetakLewatIframe, KERTAS_KWITANSI } from '../../../utils/kwitansi';
+import { ambilNomorKartuCicilanBerikutnya, pastikanDanCetakKartuCicilan, htmlKartuCicilanRangkapDua } from '../../../utils/kartuCicilan';
+import { buatLinkWaStrukBayar } from '../../../utils/penagihanCicilan';
 import { bangunPenyesuaianTagihan } from '../../../utils/penyesuaianTagihan';
 // 🔥 BARU (21 Okt 2026, keluhan owner: "paket bisa 2 bulan, 4, dll sesuai
 // kadang promonya"): durasi perpanjangan bebas (preset 1/2/3/4/6/12/24 +
@@ -119,6 +121,8 @@ const StudentFinance = () => {
   // 🔥 BARU (Tahap 1 — 2027): Modal resmi Geser Tenggat Cicilan (Reschedule) + wajib alasan audit
   const [rescheduleModal, setRescheduleModal] = useState(null);
   const [isRescheduleProcessing, setIsRescheduleProcessing] = useState(false);
+  // 🔥 BARU (Tahap 2 — 2027): Modal Sukses Bayar Cicilan (Segitiga Verifikasi: No. Kwitansi besar + Cetak Kwitansi + Kirim WA Struk + Cetak Ulang Kartu)
+  const [suksesBayarModal, setSuksesBayarModal] = useState(null);
   // 🔥 BARU: error alasan koreksi ditampilkan INLINE (merah, nempel di field),
   // bukan cuma toast 3,5 detik yang gampang kelewat (akar keluhan "klik
   // Simpan tapi gak terjadi apa-apa").
@@ -1106,25 +1110,32 @@ const StudentFinance = () => {
         });
       }
 
-      // 4. Jika cicilan, buat/update finance_tagihan dengan pembagian nominal eksak (sum === newTotalTagihan)
+      // 4. Jika cicilan, buat/update finance_tagihan dengan pembagian nominal eksak + No. Kartu Cicilan baru (KCL-YYYYMM-NNN)
+      let noKartuBaru = '';
+      let installmentsPerpanjang = [];
       if (perpanjangData.metodeBayar === 'Cicilan') {
+        noKartuBaru = await ambilNomorKartuCicilanBerikutnya(new Date(`${today}T00:00:00`));
         const existingCicilanAman = Array.isArray(tagihan?.detailCicilan) ? tagihan.detailCicilan : [];
         const pastInstallments = [
           ...(Array.isArray(tagihan?.riwayatCicilanLalu) ? tagihan.riwayatCicilanLalu : []),
           ...existingCicilanAman
         ];
-        const installments = buatJadwalCicilan({
+        installmentsPerpanjang = buatJadwalCicilan({
           totalTagihan: newTotalTagihan,
           tenor: perpanjangData.tenor,
           tanggalCicilan1: perpanjangData.tanggalCicilan1,
           customDueDates: perpanjangData.customDueDates,
         });
+        const installments = installmentsPerpanjang;
 
         if (tagihan) {
           batch.update(doc(db, "finance_tagihan", tagihan.id), {
+            noKartuCicilan: noKartuBaru,
             durasiBulan: bulanTotal,
             tenor: parseInt(perpanjangData.tenor) || installments.length,
             totalTagihan: newTotalTagihan,
+            totalTagihanPaket: newTotalTagihan,
+            biayaPendaftaran: 0,
             sisaTagihan: newTotalTagihan,
             detailCicilan: installments,
             riwayatCicilanLalu: pastInstallments,
@@ -1136,9 +1147,12 @@ const StudentFinance = () => {
             studentId: kodeUnik,
             namaSiswa: student?.nama || '',
             noHp: student?.ortu?.hp || '',
+            noKartuCicilan: noKartuBaru,
             durasiBulan: bulanTotal,
             tenor: parseInt(perpanjangData.tenor) || installments.length,
             totalTagihan: newTotalTagihan,
+            totalTagihanPaket: newTotalTagihan,
+            biayaPendaftaran: 0,
             sisaTagihan: newTotalTagihan,
             detailCicilan: installments,
             riwayatCicilanLalu: [],
@@ -1208,6 +1222,30 @@ const StudentFinance = () => {
         `Kwitansi ${noKwitansiPerpanjang} sudah dibuat. Cetak sekarang?`
       )) {
         cetakKwitansi(dataCetakPerpanjang);
+      } else if (noKartuBaru && window.confirm(
+        `✅ Perpanjangan cicilan ${teksBulan} tercatat!\n\n` +
+        `Total cicilan: Rp ${newTotalTagihan.toLocaleString()} (${perpanjangData.tenor}x angsuran).\n` +
+        `No. Kartu Cicilan Resmi: ${noKartuBaru}.\n\n` +
+        `Cetak Kartu Cicilan ½ A4 Rangkap 2 (Atas: Orang Tua | Bawah: Arsip Kliping Admin) sekarang?`
+      )) {
+        const htmlKartu = htmlKartuCicilanRangkapDua({
+          noKartu: noKartuBaru,
+          namaSiswa: student?.nama || 'Siswa',
+          studentId: kodeUnik,
+          program: student?.detailProgram || namaPaketAktif || '-',
+          kelas: student?.kelasSekolah || student?.kelas || '',
+          durasiBulan: bulanTotal,
+          tanggalMulai: newMulaiStr,
+          tanggalSelesai: newSelesaiStr,
+          totalTagihanPaket: newTotalTagihan,
+          biayaPendaftaranLunas: 0,
+          tenor: perpanjangData.tenor,
+          detailCicilan: installmentsPerpanjang,
+          riwayatBayar: [],
+          tanggalCetak: today,
+          isSalinan: false,
+        });
+        cetakLewatIframe(htmlKartu, `Kartu Cicilan ${noKartuBaru} - ${student?.nama || ''}`, { kertas: KERTAS_KWITANSI });
       }
     } catch (error) {
       console.error("Error:", error);
@@ -1479,6 +1517,7 @@ const StudentFinance = () => {
 
       // 3. Susun Tagihan & Cicilan (finance_tagihan)
       if (!isLunasBaru) {
+        const noKartuUpgrade = await ambilNomorKartuCicilanBerikutnya(new Date(`${today}T00:00:00`));
         const detailCicilanBaru = [];
         let counter = 1;
 
@@ -1533,7 +1572,9 @@ const StudentFinance = () => {
 
         if (tagihan) {
           batch.update(doc(db, "finance_tagihan", tagihan.id), {
+            noKartuCicilan: noKartuUpgrade,
             totalTagihan: hargaBaru,
+            totalTagihanPaket: hargaBaru,
             sisaTagihan: sisaTagihanBaru,
             detailCicilan: detailCicilanBaru,
             riwayatCicilanLalu: existingCicilanLalu,
@@ -1545,7 +1586,9 @@ const StudentFinance = () => {
             studentId: kodeUnik,
             namaSiswa: student?.nama || '',
             noHp: student?.ortu?.hp || '',
+            noKartuCicilan: noKartuUpgrade,
             totalTagihan: hargaBaru,
+            totalTagihanPaket: hargaBaru,
             sisaTagihan: sisaTagihanBaru,
             detailCicilan: detailCicilanBaru,
             riwayatCicilanLalu: [],
@@ -1658,6 +1701,79 @@ const StudentFinance = () => {
       showAlert(`❌ Gagal menyimpan penyesuaian: ${err?.message || err}`);
     }
     setIsPenyesuaianProcessing(false);
+  };
+
+  // ===== CETAK KARTU CICILAN 1/2 A4 RANGKAP 2 (ORANG TUA + ARSIP KLIPING ADMIN) =====
+  const handleCetakKartuCicilan = async (opsi = {}) => {
+    if (!student || !tagihan) return showAlert('⚠️ Data cicilan belum tersedia.');
+    try {
+      const today = tanggalLokalHariIni();
+      const det = Array.isArray(tagihan.detailCicilan) ? tagihan.detailCicilan : [];
+      const riwayatBayar = det
+        .filter((c) => isBarisLunas(c))
+        .map((c) => ({
+          tanggal: c.tanggalBayar || c.jatuhTempo || '',
+          nominal: parseInt(c.nominal || 0, 10) || 0,
+          metode: c.metode || 'Tunai',
+          noKwitansi: c.noKwitansi || '-',
+        }));
+
+      const totalPaketKartu = Number(tagihan.totalTagihanPaket || 0) > 0
+        ? Number(tagihan.totalTagihanPaket)
+        : (parseInt(tagihan.totalTagihan || student.totalTagihan || 0, 10) || 0);
+      const biayaDaftarLunas = Number(tagihan.totalTagihanPaket || 0) > 0
+        ? (Number(tagihan.biayaPendaftaran || 0) || 0)
+        : 0;
+      const isSalinan = opsi.isSalinan !== undefined
+        ? Boolean(opsi.isSalinan)
+        : Boolean(tagihan.noKartuCicilan && riwayatBayar.length > 0);
+
+      const noKartu = await pastikanDanCetakKartuCicilan({
+        tagihanId: tagihan.id,
+        noKartuExisting: tagihan.noKartuCicilan || '',
+        tanggalAcuan: new Date(`${today}T00:00:00`),
+        dataKartu: {
+          namaSiswa: student.nama || 'Siswa',
+          studentId: student.studentId || id,
+          program: student.detailProgram || student.paketNama || student.jenjang || '-',
+          kelas: student.kelasSekolah || student.kelas || '',
+          durasiBulan: parseInt(student.durasiBulan || tagihan.durasiBulan || 0, 10) || 0,
+          tanggalMulai: student.tanggalMulai || '',
+          tanggalSelesai: student.tanggalSelesai || '',
+          totalTagihanPaket: totalPaketKartu,
+          biayaPendaftaranLunas: biayaDaftarLunas,
+          tenor: tagihan.tenor || det.length || 1,
+          detailCicilan: det,
+          riwayatBayar,
+          tanggalCetak: today,
+          isSalinan,
+        },
+      });
+      if (!tagihan.noKartuCicilan && noKartu) {
+        fetchData();
+      }
+    } catch (err) {
+      showAlert('❌ Gagal mencetak Kartu Cicilan: ' + err.message);
+    }
+  };
+
+  // ===== KIRIM STRUK BAYAR CICILAN VIA WHATSAPP ORANG TUA (1 KLIK) =====
+  const bukaWaStrukBayar = ({ nominal, metode, tanggalBayar, noKwitansi, cicilanKe, sisaTagihan, jatuhTempoBerikut = '' }) => {
+    const hp = student?.ortu?.hp || student?.noHp || tagihan?.noHp || '';
+    const link = buatLinkWaStrukBayar({
+      hp,
+      nama: student?.nama || 'Ananda',
+      noKwitansi: noKwitansi || '',
+      noKartu: tagihan?.noKartuCicilan || '',
+      tanggalBayar: tanggalBayar || tanggalLokalHariIni(),
+      nominal,
+      metode: metode || 'Tunai',
+      cicilanKe,
+      sisaTagihan: sisaTagihan != null ? sisaTagihan : getSisaTagihan(),
+      jatuhTempoBerikut,
+    });
+    if (!link) return showAlert('⚠️ Nomor HP/WhatsApp orang tua belum terisi di profil siswa.');
+    window.open(link, '_blank', 'noopener,noreferrer');
   };
 
   // ===== GESER TENGGAT CICILAN (RESCHEDULE RESMI + JEJAK AUDIT OWNER) =====
@@ -1855,16 +1971,19 @@ const StudentFinance = () => {
       };
       setPayRef('');
       setPayBukti(null);
+      const barisBelumBerikut = (hasilBayar.detailCicilanBaru || []).find((c) => !isBarisLunas(c));
+      setSuksesBayarModal({
+        noKwitansi,
+        noKartu: tagihan?.noKartuCicilan || '',
+        tanggalBayar: today,
+        nominal,
+        metode: payMethod,
+        cicilanKe: hasilBayar.cicilanKeTercatat,
+        sisaSetelahBayar,
+        jatuhTempoBerikut: barisBelumBerikut?.jatuhTempo || '',
+        dataCetak,
+      });
       fetchData();
-
-      if (window.confirm(
-        `✅ Pembayaran cicilan Rp ${nominal.toLocaleString()} berhasil dibukukan!\n\n` +
-        `Kwitansi Resmi ${noKwitansi} telah terbit.\n` +
-        (sisaSetelahBayar > 0 ? `Sisa tagihan cicilan (otomatis disinkronkan): Rp ${sisaSetelahBayar.toLocaleString()}.\n\n` : `Tagihan SPP kini LUNAS PENUH! 🎉\n\n`) +
-        `Cetak kwitansi cicilan ini sekarang?`
-      )) {
-        cetakKwitansi(dataCetak);
-      }
     } catch (error) { 
       console.error(error); 
       showAlert('❌ Gagal: ' + error.message); 
@@ -2441,7 +2560,38 @@ const StudentFinance = () => {
           <div style={{display: 'flex', flexDirection: 'column', gap: 15}}>
             {tagihan && tagihan.detailCicilan && tagihan.detailCicilan.length > 0 && (
               <div style={styles.card}>
-                <h3 style={styles.cardTitle}><CreditCard size={18} /> Cicilan Paket Berjalan</h3>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12, paddingBottom: 8, borderBottom: '2px solid #f1f5f9' }}>
+                  <div>
+                    <h3 style={{ ...styles.cardTitle, margin: 0, paddingBottom: 0, borderBottom: 'none' }}>
+                      <CreditCard size={18} /> Cicilan Paket Berjalan
+                    </h3>
+                    {tagihan.noKartuCicilan && (
+                      <div style={{ fontSize: 10.5, fontFamily: 'monospace', fontWeight: 700, color: '#6d28d9', marginTop: 2 }}>
+                        🪪 No. Kartu: {tagihan.noKartuCicilan}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCetakKartuCicilan()}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      padding: '6px 10px',
+                      borderRadius: 8,
+                      border: '1px solid #6d28d9',
+                      background: 'linear-gradient(135deg, #6d28d9, #7c3aed)',
+                      color: '#ffffff',
+                      fontSize: 11,
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                    title="Cetak 1 lembar A4 berisi 2 rangkap: 50% Atas (Orang Tua) + 50% Bawah (Arsip Kliping Admin)"
+                  >
+                    <Printer size={12} /> Cetak Kartu Cicilan (2 Rangkap A4)
+                  </button>
+                </div>
                 <div style={styles.cicilanList}>
                   {tagihan.detailCicilan.map((item, idx) => (
                     <div key={idx} style={styles.cicilanItem(item.status)}>
@@ -2482,6 +2632,37 @@ const StudentFinance = () => {
                               title="Cetak Kwitansi Cicilan Ini"
                             >
                               <Printer size={11} /> Kwitansi
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const barisBelum = (tagihan?.detailCicilan || []).find((c) => !isBarisLunas(c));
+                                bukaWaStrukBayar({
+                                  nominal: item.nominal,
+                                  metode: item.metode || 'Tunai',
+                                  tanggalBayar: item.tanggalBayar,
+                                  noKwitansi: item.noKwitansi || '',
+                                  cicilanKe: item.bulanKe || (idx + 1),
+                                  sisaTagihan: getSisaTagihan(),
+                                  jatuhTempoBerikut: barisBelum?.jatuhTempo || '',
+                                });
+                              }}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 3,
+                                padding: '4px 7px',
+                                borderRadius: 6,
+                                border: '1px solid #16a34a',
+                                background: '#f0fdf4',
+                                color: '#15803d',
+                                fontSize: 11,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                              title="Kirim bukti bayar & No. Kwitansi ke WhatsApp Orang Tua"
+                            >
+                              <MessageCircle size={11} /> WA
                             </button>
                           </div>
                         ) : (
@@ -2584,6 +2765,25 @@ const StudentFinance = () => {
                                 kwitansi langsung dari riwayat siswa. */}
                             <button onClick={() => cetakUlangKwitansi(log)} style={styles.btnKwitansiKecil} title="Cetak kwitansi">
                               <Printer size={10} /> {log.noKwitansi ? 'Cetak Ulang' : 'Buat Kwitansi'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const barisBelum = (tagihan?.detailCicilan || []).find((c) => !isBarisLunas(c));
+                                bukaWaStrukBayar({
+                                  nominal: log.amount,
+                                  metode: log.method || 'Tunai',
+                                  tanggalBayar: log.date,
+                                  noKwitansi: log.noKwitansi || '',
+                                  cicilanKe: log.cicilanKe || null,
+                                  sisaTagihan: log.sisaTagihan != null ? log.sisaTagihan : getSisaTagihan(),
+                                  jatuhTempoBerikut: barisBelum?.jatuhTempo || '',
+                                });
+                              }}
+                              style={{ ...styles.btnKwitansiKecil, background: '#f0fdf4', color: '#15803d', borderColor: '#86efac' }}
+                              title="Kirim bukti pembayaran ke WhatsApp Orang Tua"
+                            >
+                              <MessageCircle size={10} /> WA Struk
                             </button>
                             {/* 🔥 BARU: pintu koreksi nominal/metode per baris
                                 buku besar (diskon, salah input, salah metode) --
@@ -3394,6 +3594,89 @@ const StudentFinance = () => {
               fetchData();
             }}
           />
+        )}
+
+        {/* ===== MODAL SUKSES BAYAR CICILAN — CHECKLIST SEGITIGA VERIFIKASI (TAHAP 2) ===== */}
+        {suksesBayarModal && (
+          <div style={styles.modalOverlay} onClick={() => setSuksesBayarModal(null)}>
+            <div style={{ ...styles.modalContent(isMobile), maxWidth: '490px' }} onClick={e => e.stopPropagation()}>
+              <div style={styles.modalHeader}>
+                <h3 style={styles.modalTitle}>
+                  <CheckCircle size={20} color="#16a34a" /> Pembayaran Tercatat di Sistem!
+                </h3>
+                <button onClick={() => setSuksesBayarModal(null)} style={styles.modalClose}><X size={18} /></button>
+              </div>
+              <div style={styles.modalBody}>
+                {/* Nomor Kwitansi Besar — wajib disalin ke kedua kartu fisik! */}
+                <div style={{ background: '#f5f3ff', border: '2px solid #8b5cf6', borderRadius: 12, padding: '12px 14px', textAlign: 'center', marginBottom: 14 }}>
+                  <div style={{ fontSize: 10.5, fontWeight: 800, color: '#6d28d9', textTransform: 'uppercase', letterSpacing: 0.6 }}>
+                    No. Kwitansi Sistem (Salin ke Kedua Kartu Cicilan!)
+                  </div>
+                  <div style={{ fontSize: 22, fontWeight: 900, fontFamily: 'monospace', color: '#4c1d95', marginTop: 4 }}>
+                    {suksesBayarModal.noKwitansi}
+                  </div>
+                  <div style={{ fontSize: 12, color: '#334155', marginTop: 4 }}>
+                    Diterima: <b>Rp {suksesBayarModal.nominal.toLocaleString()}</b> ({suksesBayarModal.metode}) •{' '}
+                    {suksesBayarModal.sisaSetelahBayar > 0
+                      ? <>Sisa Tagihan: <b style={{ color: '#b45309' }}>Rp {suksesBayarModal.sisaSetelahBayar.toLocaleString()}</b></>
+                      : <b style={{ color: '#15803d' }}>LUNAS PENUH 🎉</b>
+                    }
+                  </div>
+                </div>
+
+                {/* Checklist 3 Langkah Segitiga Verifikasi */}
+                <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '10px 12px', marginBottom: 14, fontSize: 11.5, color: '#78350f', lineHeight: 1.65 }}>
+                  <div style={{ fontWeight: 800, marginBottom: 4 }}>🔺 Langkah Wajib Segitiga Verifikasi:</div>
+                  <div>1. ✅ <b>Sistem:</b> Sudah tercatat (<b>{suksesBayarModal.noKwitansi}</b>).</div>
+                  <div>2. ✍️ <b>Kartu Fisik:</b> Tulis tanggal, nominal, nomor <b>{suksesBayarModal.noKwitansi}</b>, &amp; paraf di <b>Lembar Arsip Admin</b> + <b>Lembar Orang Tua</b>.</div>
+                  <div>3. 💬 <b>Jika Ortu Lupa Bawa Kartu / Transfer:</b> Klik tombol <b>Kirim Struk ke WA Ortu</b> di bawah sebagai bukti sah instan!</div>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <button
+                    type="button"
+                    onClick={() => bukaWaStrukBayar({
+                      nominal: suksesBayarModal.nominal,
+                      metode: suksesBayarModal.metode,
+                      tanggalBayar: suksesBayarModal.tanggalBayar,
+                      noKwitansi: suksesBayarModal.noKwitansi,
+                      cicilanKe: suksesBayarModal.cicilanKe,
+                      sisaTagihan: suksesBayarModal.sisaSetelahBayar,
+                      jatuhTempoBerikut: suksesBayarModal.jatuhTempoBerikut,
+                    })}
+                    style={{ width: '100%', padding: '11px 14px', borderRadius: 10, border: 'none', background: '#16a34a', color: '#ffffff', fontWeight: 800, fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+                  >
+                    <MessageCircle size={16} /> Kirim Struk Bukti Bayar ke WA Orang Tua
+                  </button>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                    <button
+                      type="button"
+                      onClick={() => cetakKwitansi(suksesBayarModal.dataCetak)}
+                      style={{ padding: '10px 10px', borderRadius: 10, border: '1px solid #7c3aed', background: '#f5f3ff', color: '#5b21b6', fontWeight: 800, fontSize: 12, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                    >
+                      <Printer size={14} /> Cetak Kwitansi
+                    </button>
+                    {tagihan && (
+                      <button
+                        type="button"
+                        onClick={() => handleCetakKartuCicilan({ isSalinan: true })}
+                        style={{ padding: '10px 10px', borderRadius: 10, border: '1px solid #0284c7', background: '#f0f9ff', color: '#0369a1', fontWeight: 800, fontSize: 12, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                      >
+                        <Printer size={14} /> Cetak Ulang Kartu
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSuksesBayarModal(null)}
+                    style={{ width: '100%', padding: '9px', borderRadius: 10, border: '1px solid #cbd5e1', background: '#ffffff', color: '#475569', fontWeight: 700, fontSize: 12, cursor: 'pointer', marginTop: 2 }}
+                  >
+                    Selesai &amp; Tutup
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* ===== MODAL RESCHEDULE / GESER TENGGAT CICILAN (TAHAP 1 — 2027) ===== */}

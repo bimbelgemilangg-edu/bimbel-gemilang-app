@@ -297,6 +297,66 @@ export function buatLinkWaPerpanjangan(s) {
   return `https://api.whatsapp.com/send?phone=${no}&text=${encodeURIComponent(pesan)}`;
 }
 
+/**
+ * Pesan WA Struk Bukti Pembayaran Cicilan (TAHAP 2 — Pengaman Segitiga Verifikasi):
+ * Dikirim ke orang tua dalam 1 klik setelah pembayaran diinput ke sistem,
+ * berguna terutama saat orang tua lupa membawa Kartu Cicilan fisik atau bayar via transfer.
+ */
+export function buatPesanWaStrukBayar({
+  nama = 'Ananda',
+  noKwitansi = '',
+  noKartu = '',
+  tanggalBayar = '',
+  nominal = 0,
+  metode = 'Tunai',
+  cicilanKe = null,
+  sisaTagihan = 0,
+  jatuhTempoBerikut = '',
+} = {}) {
+  const nom = Math.max(0, Math.round(Number(nominal) || 0));
+  const sisa = Math.max(0, Math.round(Number(sisaTagihan) || 0));
+  const tglLabel = formatTanggalIndo(tanggalBayar, false);
+  const jtBerikutLabel = jatuhTempoBerikut ? formatTanggalIndo(jatuhTempoBerikut, false) : '';
+
+  const baris = [
+    `• Nama Siswa : *${String(nama || 'Ananda').trim()}*`,
+    `• Tanggal Bayar : ${tglLabel}`,
+    `• Nominal Diterima : *Rp ${nom.toLocaleString('id-ID')}* (${metode})`,
+  ];
+  if (cicilanKe) baris.push(`• Keterangan : Pembayaran Cicilan ke-${cicilanKe}`);
+  if (noKwitansi) baris.push(`• No. Kwitansi Sistem : *${noKwitansi}*`);
+  if (noKartu) baris.push(`• No. Kartu Cicilan : ${noKartu}`);
+
+  if (sisa <= 0) {
+    baris.push(`• Status Tagihan : *LUNAS PENUH* 🎉`);
+  } else {
+    baris.push(`• Sisa Tagihan Cicilan : *Rp ${sisa.toLocaleString('id-ID')}*`);
+    if (jtBerikutLabel && jtBerikutLabel !== '—') {
+      baris.push(`• Tenggat Berikutnya : *${jtBerikutLabel}*`);
+    }
+  }
+
+  return [
+    `Assalamu'alaikum / Selamat pagi-siang Ayah/Bunda dari *${String(nama || 'Ananda').trim()}* 🙏`,
+    '',
+    `Terima kasih banyak, pembayaran cicilan belajar Ananda telah kami terima dan tercatat resmi di sistem *Bimbingan Belajar Gemilang*. Berikut bukti sah pembayarannya:`,
+    ...baris,
+    '',
+    `📌 *Catatan:* Apabila hari ini Kartu Cicilan fisik belum dibawa, Ayah/Bunda dapat membawanya pada kunjungan berikutnya agar Admin menyalin No. Kwitansi *${noKwitansi || 'sistem'}* & membubuhkan paraf pada kartu.`,
+    '',
+    'Terima kasih atas kepercayaan Ayah/Bunda. 🙏',
+    '',
+    'Salam hangat,',
+    '*Admin Bimbingan Belajar Gemilang*',
+  ].join('\n');
+}
+
+export function buatLinkWaStrukBayar(data = {}) {
+  const no = normalisasiNomorWa(data?.hp || data?.noHp || '');
+  if (!no) return null;
+  return `https://api.whatsapp.com/send?phone=${no}&text=${encodeURIComponent(buatPesanWaStrukBayar(data))}`;
+}
+
 export default {
   formatTanggalIndo,
   hitungSelisihHari,
@@ -305,4 +365,6 @@ export default {
   buatPesanWaPenagihan,
   buatLinkWaPenagihan,
   buatLinkWaPerpanjangan,
+  buatPesanWaStrukBayar,
+  buatLinkWaStrukBayar,
 };

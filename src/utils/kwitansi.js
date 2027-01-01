@@ -21,6 +21,7 @@ import { db } from '../firebase';
 import {
   KERTAS_A4, KERTAS_KWITANSI, cssAturanPage, htmlKwitansi,
 } from './kwitansiTemplate';
+export { KERTAS_A4, KERTAS_KWITANSI, cssAturanPage, htmlKwitansi };
 import { collection, query, where, getDocs } from 'firebase/firestore';
 
 // ---------- TERBILANG & FORMAT RUPIAH ----------
