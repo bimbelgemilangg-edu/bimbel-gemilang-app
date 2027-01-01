@@ -22,6 +22,7 @@ import { rincianAmortisasi } from '../owner/keuanganOwnerUtils';
 // = 28 Feb, bukan 3 Mar seperti perilaku setMonth lama).
 import PilihDurasiBulan from '../../../components/admin/PilihDurasiBulan';
 import { tambahBulanKeTanggal, normalisasiDurasi } from '../../../utils/durasiPaket';
+import { buatDaftarJatuhTempo, buatJadwalCicilan, bagiNominalEksak } from '../../../utils/cicilanUtils';
 import InputRupiah from '../../../components/InputRupiah';
 
 // 🔥 FIX BUG NYATA (zona waktu): sama seperti di StudentFinance.jsx admin --
@@ -297,14 +298,7 @@ const AddStudent = () => {
   const [customDueDates, setCustomDueDates] = useState([]);
   useEffect(() => {
     if (formData.metodeBayar === 'Cicilan' && formData.tenor > 0) {
-      const dates = [];
-      const startDate = new Date(formData.tanggalCicilan1);
-      for (let i = 0; i < formData.tenor; i++) {
-        const nextDate = new Date(startDate);
-        nextDate.setMonth(startDate.getMonth() + i);
-        dates.push(nextDate.toISOString().split('T')[0]);
-      }
-      setCustomDueDates(dates);
+      setCustomDueDates(buatDaftarJatuhTempo(formData.tanggalCicilan1, formData.tenor));
     }
   }, [formData.metodeBayar, formData.tenor, formData.tanggalCicilan1]);
 
@@ -334,7 +328,8 @@ const AddStudent = () => {
   };
 
   const hitungCicilan = () => {
-    return formData.tenor > 0 ? Math.ceil(hitungTotal() / formData.tenor) : hitungTotal();
+    const bagian = bagiNominalEksak(hitungTotal(), formData.tenor || 1);
+    return bagian[0] || hitungTotal();
   };
 
   const getTanggalSelesai = () => {
@@ -535,20 +530,20 @@ const AddStudent = () => {
           createdAt: serverTimestamp()
         });
       } else if (formData.metodeBayar === 'Cicilan') {
-        const cicilanNominal = hitungCicilan();
-        const installments = customDueDates.map((dateStr, index) => ({
-          bulanKe: index + 1,
-          nominal: cicilanNominal,
-          status: 'Belum Lunas',
-          jatuhTempo: dateStr,
-          tanggalBayar: null
-        }));
+        const installments = buatJadwalCicilan({
+          totalTagihan,
+          tenor: formData.tenor,
+          tanggalCicilan1: formData.tanggalCicilan1,
+          customDueDates,
+        });
 
         const tagihanRef = doc(collection(db, "finance_tagihan"));
         batch.set(tagihanRef, {
           studentId: studentId,
           namaSiswa: formData.nama,
           noHp: noHpBersih,
+          durasiBulan: parseInt(formData.durasiBulan) || 1,
+          tenor: parseInt(formData.tenor) || installments.length,
           totalTagihan: totalTagihan,
           sisaTagihan: totalTagihan,
           detailCicilan: installments,
@@ -1044,13 +1039,36 @@ const AddStudent = () => {
               <input type="date" style={styles.input} value={formData.tanggalCicilan1} onChange={e => updateField('tanggalCicilan1', e.target.value)} />
             </div>
             <div style={styles.cicilanPreview}>
-              <p style={{fontWeight: 'bold', marginBottom: 8}}>{formData.tenor}x Cicilan @ Rp {cicilan.toLocaleString()}</p>
-              {customDueDates.map((date, idx) => (
-                <div key={idx} style={styles.cicilanItem}>
-                  <span>Cicilan ke-{idx + 1}</span>
-                  <span>{date}</span>
-                </div>
-              ))}
+              {(() => {
+                const jadwalPreview = buatJadwalCicilan({
+                  totalTagihan: total,
+                  tenor: formData.tenor,
+                  tanggalCicilan1: formData.tanggalCicilan1,
+                  customDueDates,
+                });
+                return (
+                  <>
+                    <p style={{fontWeight: 'bold', marginBottom: 8}}>
+                      {formData.tenor}x Cicilan (Total pas: Rp {total.toLocaleString()})
+                    </p>
+                    {jadwalPreview.map((item, idx) => (
+                      <div key={idx} style={styles.cicilanItem}>
+                        <span>Cicilan ke-{item.bulanKe} • <b>Rp {item.nominal.toLocaleString()}</b></span>
+                        <input
+                          type="date"
+                          value={customDueDates[idx] || item.jatuhTempo}
+                          onChange={(e) => {
+                            const next = [...customDueDates];
+                            next[idx] = e.target.value;
+                            setCustomDueDates(next);
+                          }}
+                          style={{ padding: '3px 6px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 11.5 }}
+                        />
+                      </div>
+                    ))}
+                  </>
+                );
+              })()}
             </div>
           </div>
         )}

@@ -13,6 +13,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { hitungStatusPascaHapusLog } from './kalkulasiStatusKeuanganSiswa';
+import { sinkronkanNominalBelumLunas } from './cicilanUtils';
 
 /**
  * Menghapus satu dokumen `finance_logs` dan otomatis menyinkronkan:
@@ -101,6 +102,9 @@ export async function hapusLogDanSinkronkanSiswa(db, logId, keteranganAktor = 'A
                 metode: null,
               };
             }
+          }
+          if (updatedDetails.length > 0) {
+            updatedDetails = sinkronkanNominalBelumLunas(updatedDetails, newSisaTagihan);
           }
 
           batch.update(doc(db, 'finance_tagihan', tagihanDoc.id), {

@@ -12,7 +12,7 @@ import {
   Calendar, Home, ChevronRight, Wallet,
   DollarSign, Receipt, TrendingUp, X, Save,
   RefreshCw, PlusCircle, Edit3, ShieldAlert, Printer, Eye,
-  Trash2, ShieldCheck
+  Trash2, ShieldCheck, Lock
 } from 'lucide-react';
 import { isKeringananAktif } from '../../../utils/statusAkunSiswa';
 import { hapusLogDanSinkronkanSiswa } from '../../../utils/sinkronKeuanganSiswa';
@@ -28,6 +28,15 @@ import { bangunPenyesuaianTagihan } from '../../../utils/penyesuaianTagihan';
 // kesepakatan yang bisa membawa durasi paket baru. Logika murni di utils.
 import PilihDurasiBulan from '../../../components/admin/PilihDurasiBulan';
 import { rencanaPaketPromo, normalisasiDurasi, normalisasiBonus, tambahBulanKeTanggal } from '../../../utils/durasiPaket';
+import {
+  buatDaftarJatuhTempo,
+  buatJadwalCicilan,
+  bagiNominalEksak,
+  terapkanPembayaranCicilan,
+  geserTenggatCicilan,
+  sinkronkanNominalBelumLunas,
+  isBarisLunas,
+} from '../../../utils/cicilanUtils';
 // 🔥 BARU (hotfix 2026-10-13): pintu koreksi SATU baris buku besar (diskon /
 // salah nominal / salah metode) + detektor "dua buku tidak cocok".
 import DialogKoreksiTransaksi from '../../../components/DialogKoreksiTransaksi';
@@ -107,6 +116,9 @@ const StudentFinance = () => {
   const [keringananSampai, setKeringananSampai] = useState('');
   const [keringananAlasan, setKeringananAlasan] = useState('');
   const [isKeringananProcessing, setIsKeringananProcessing] = useState(false);
+  // 🔥 BARU (Tahap 1 — 2027): Modal resmi Geser Tenggat Cicilan (Reschedule) + wajib alasan audit
+  const [rescheduleModal, setRescheduleModal] = useState(null);
+  const [isRescheduleProcessing, setIsRescheduleProcessing] = useState(false);
   // 🔥 BARU: error alasan koreksi ditampilkan INLINE (merah, nempel di field),
   // bukan cuma toast 3,5 detik yang gampang kelewat (akar keluhan "klik
   // Simpan tapi gak terjadi apa-apa").
@@ -410,22 +422,25 @@ const StudentFinance = () => {
     return rencanaPerpanjangSaatIni()?.totalTagihan || 0;
   };
 
-  const hitungCicilanPerpanjang = () => {
-    const total = hitungTotalPerpanjangan();
-    return perpanjangData.tenor > 0 ? Math.ceil(total / perpanjangData.tenor) : total;
+  const hitungTotalCicilanPerpanjang = () => {
+    const totalBaru = hitungTotalPerpanjangan();
+    const sisaLama = perpanjangData.abaikanSisaLama ? 0 : getSisaTagihan();
+    return totalBaru + sisaLama;
   };
 
-  // Hitung jatuh tempo cicilan perpanjangan
+  const hitungCicilanPerpanjang = (tenorOpsional = null) => {
+    const t = tenorOpsional || perpanjangData.tenor || 1;
+    const bagian = bagiNominalEksak(hitungTotalCicilanPerpanjang(), t);
+    return bagian[0] || hitungTotalCicilanPerpanjang();
+  };
+
+  // Hitung jatuh tempo cicilan perpanjangan (clamp akhir bulan murni, bebas bug setMonth/UTC)
   useEffect(() => {
     if (perpanjangData.metodeBayar === 'Cicilan' && perpanjangData.tenor > 0) {
-      const dates = [];
-      const startDate = new Date(perpanjangData.tanggalCicilan1);
-      for (let i = 0; i < perpanjangData.tenor; i++) {
-        const nextDate = new Date(startDate);
-        nextDate.setMonth(startDate.getMonth() + i);
-        dates.push(nextDate.toISOString().split('T')[0]);
-      }
-      setPerpanjangData(prev => ({...prev, customDueDates: dates}));
+      setPerpanjangData(prev => ({
+        ...prev,
+        customDueDates: buatDaftarJatuhTempo(prev.tanggalCicilan1, prev.tenor),
+      }));
     }
   }, [perpanjangData.metodeBayar, perpanjangData.tenor, perpanjangData.tanggalCicilan1]);
 
@@ -488,32 +503,47 @@ const StudentFinance = () => {
     setAlasanError('');
     setIsKoreksiProcessing(true);
     try {
+      // 🔒 KUNCI KEAMANAN (Tahap 1 — 2027): totalBayar TIDAK BOLEH diubah manual di sini
+      // agar mustahil terjadi "Lunas Semu" (totalBayar naik tanpa uang riil di buku kas).
+      // Uang masuk hanya boleh lewat tombol Bayar, koreksi baris transaksi, atau Sinkronkan Buku Kas.
+      const totalTagihanBaru = parseInt(koreksiData.totalTagihan) || 0;
+      const totalBayarTetap = parseInt(student.totalBayar || 0);
+      const sisaTagihanBaru = Math.max(0, totalTagihanBaru - totalBayarTetap);
+
       const payload = {
-        totalTagihan: parseInt(koreksiData.totalTagihan) || 0,
-        totalBayar: parseInt(koreksiData.totalBayar) || 0,
+        totalTagihan: totalTagihanBaru,
+        totalBayar: totalBayarTetap,
         tanggalMulai: koreksiData.tanggalMulai,
         tanggalSelesai: koreksiData.tanggalSelesai,
         durasiBulan: parseInt(koreksiData.durasiBulan) || 0,
-        // 🔥 BARU: metode pembayaran ikut ditimpa ke nilai yang dikoreksi
-        // admin. Field ini yang dipakai isPendaftaranLunas() buat
-        // menentukan apakah pendaftaran dianggap lunas langsung (Tunai/
-        // Transfer) atau masih berjalan (Cicilan) -- jadi kalau ini salah
-        // dari awal, tombol "Bayar Lunas" & status LUNAS/BELUM bisa ikut
-        // salah tampil sampai dikoreksi di sini.
         metodeBayar: koreksiData.metodeBayar,
       };
-      await updateDoc(doc(db, "students", id), payload);
 
-      // 🔥 Dicatat sebagai log TERPISAH (bukan di finance_logs, biar gak
-      // ketiban ikut kehitung sebagai transaksi uang) -- murni jejak audit
-      // "kapan & kenapa data ini pernah dikoreksi manual", biar transparan
-      // kalau nanti perlu ditelusuri.
-      await addDoc(collection(db, "koreksi_data_log"), {
+      const batch = writeBatch(db);
+      batch.update(doc(db, "students", id), {
+        ...payload,
+        updatedAt: serverTimestamp(),
+      });
+
+      // Sinkronkan finance_tagihan otomatis jika ada, agar sum(belumLunas) === sisaTagihanBaru
+      if (tagihan?.id) {
+        const detLama = Array.isArray(tagihan.detailCicilan) ? tagihan.detailCicilan : [];
+        const detSinkron = sinkronkanNominalBelumLunas(detLama, sisaTagihanBaru);
+        batch.update(doc(db, "finance_tagihan", tagihan.id), {
+          totalTagihan: totalTagihanBaru,
+          sisaTagihan: sisaTagihanBaru,
+          ...(detSinkron.length > 0 ? { detailCicilan: detSinkron } : {}),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      batch.set(doc(collection(db, "koreksi_data_log")), {
         studentId: student?.studentId || id,
         namaSiswa: student?.nama || '',
+        jenis: 'koreksi_data_paket',
         sebelum: {
           totalTagihan: student.totalTagihan || 0,
-          totalBayar: student.totalBayar || 0,
+          totalBayar: totalBayarTetap,
           tanggalMulai: student.tanggalMulai || '',
           tanggalSelesai: student.tanggalSelesai || '',
           durasiBulan: student.durasiBulan || 0,
@@ -524,7 +554,9 @@ const StudentFinance = () => {
         createdAt: serverTimestamp(),
       });
 
-      showAlert('✅ Data paket berhasil dikoreksi!');
+      await batch.commit();
+
+      showAlert('✅ Data paket berhasil dikoreksi & tagihan cicilan ikut tersinkron!');
       setShowKoreksiModal(false);
       fetchData();
     } catch (error) {
@@ -1039,61 +1071,64 @@ const StudentFinance = () => {
         keringananAktif: false
       });
 
-      const logRef = doc(collection(db, "finance_logs"));
-      batch.set(logRef, {
-        studentId: kodeUnik,
-        namaSiswa: student?.nama || '',
-        date: today,
-        type: 'Pemasukan',
-        category: 'Perpanjangan Paket',
-        amount: totalPerpanjangan,
-        method: perpanjangData.metodeBayar,
-        note: (rencana.bulanBonus > 0
-          ? `Perpanjangan ${rencana.bulanBayar} bulan + ${rencana.bulanBonus} bulan PROMO (gratis): ${student?.nama} (s.d ${newSelesaiStr})`
-          : `Perpanjangan ${rencana.bulanBayar} bulan: ${student?.nama} (s.d ${newSelesaiStr})`)
-          + (perpanjangRef.trim() ? ` [Rek. Pengirim: ${perpanjangRef.trim()}]` : ''),
-        // 🔥 BARU (modul kanal uang & rekonsiliasi & kwitansi): kanal
-        // eksplisit + jejak transfer + nomor kwitansi (lunas saja) +
-        // status rekonsiliasi pending buat transfer.
-        kanal: perpanjangData.metodeBayar === 'Tunai' ? KANAL.KAS_ADMIN
-          : perpanjangData.metodeBayar === 'Transfer' ? KANAL.BANK : '',
-        rekeningBank: perpanjangData.metodeBayar === 'Transfer' ? rekeningBankTransfer : '',
-        refTransfer: perpanjangRef.trim(),
-        buktiUrl: buktiUrlPerpanjang,
-        noKwitansi: noKwitansiPerpanjang,
-        statusRekonsiliasi: perpanjangData.metodeBayar === 'Transfer' ? 'pending' : '',
-        durasiTambah: bulanTotal,
-        bulanBayar: rencana.bulanBayar,
-        bulanBonus: rencana.bulanBonus,
-        tanggalMulaiSebelum: student.tanggalMulai || null,
-        tanggalSelesaiSebelum: student.tanggalSelesai || null,
-        durasiBulanSebelum: parseInt(student.durasiBulan || 0, 10) || 0,
-        isBlockedSebelum: Boolean(student.isBlocked),
-        createdAt: serverTimestamp()
-      });
+      // 🔥 TAHAP 1 (2027): Buku kas (finance_logs) HANYA berisi uang RIIL (Tunai/Transfer).
+      // Jalur Cicilan adalah komitmen (belum ada uang masuk) -> dicatat bersih di finance_tagihan saja,
+      // TIDAK lagi mengotori finance_logs dengan baris palsu method: 'Cicilan'!
+      if (perpanjangData.metodeBayar !== 'Cicilan') {
+        const logRef = doc(collection(db, "finance_logs"));
+        batch.set(logRef, {
+          studentId: kodeUnik,
+          namaSiswa: student?.nama || '',
+          date: today,
+          type: 'Pemasukan',
+          category: 'Perpanjangan Paket',
+          amount: totalPerpanjangan,
+          method: perpanjangData.metodeBayar,
+          note: (rencana.bulanBonus > 0
+            ? `Perpanjangan ${rencana.bulanBayar} bulan + ${rencana.bulanBonus} bulan PROMO (gratis): ${student?.nama} (s.d ${newSelesaiStr})`
+            : `Perpanjangan ${rencana.bulanBayar} bulan: ${student?.nama} (s.d ${newSelesaiStr})`)
+            + (perpanjangRef.trim() ? ` [Rek. Pengirim: ${perpanjangRef.trim()}]` : ''),
+          kanal: perpanjangData.metodeBayar === 'Tunai' ? KANAL.KAS_ADMIN
+            : perpanjangData.metodeBayar === 'Transfer' ? KANAL.BANK : '',
+          rekeningBank: perpanjangData.metodeBayar === 'Transfer' ? rekeningBankTransfer : '',
+          refTransfer: perpanjangRef.trim(),
+          buktiUrl: buktiUrlPerpanjang,
+          noKwitansi: noKwitansiPerpanjang,
+          statusRekonsiliasi: perpanjangData.metodeBayar === 'Transfer' ? 'pending' : '',
+          durasiTambah: bulanTotal,
+          bulanBayar: rencana.bulanBayar,
+          bulanBonus: rencana.bulanBonus,
+          tanggalMulaiSebelum: student.tanggalMulai || null,
+          tanggalSelesaiSebelum: student.tanggalSelesai || null,
+          durasiBulanSebelum: parseInt(student.durasiBulan || 0, 10) || 0,
+          isBlockedSebelum: Boolean(student.isBlocked),
+          createdAt: serverTimestamp()
+        });
+      }
 
-      // 4. Jika cicilan, buat/update finance_tagihan
+      // 4. Jika cicilan, buat/update finance_tagihan dengan pembagian nominal eksak (sum === newTotalTagihan)
       if (perpanjangData.metodeBayar === 'Cicilan') {
-        const cicilanNominal = hitungCicilanPerpanjang();
         const existingCicilanAman = Array.isArray(tagihan?.detailCicilan) ? tagihan.detailCicilan : [];
         const pastInstallments = [
           ...(Array.isArray(tagihan?.riwayatCicilanLalu) ? tagihan.riwayatCicilanLalu : []),
           ...existingCicilanAman
         ];
-        const installments = perpanjangData.customDueDates.map((dateStr, index) => ({
-          bulanKe: index + 1,
-          nominal: cicilanNominal,
-          status: 'Belum Lunas',
-          jatuhTempo: dateStr,
-          tanggalBayar: null
-        }));
+        const installments = buatJadwalCicilan({
+          totalTagihan: newTotalTagihan,
+          tenor: perpanjangData.tenor,
+          tanggalCicilan1: perpanjangData.tanggalCicilan1,
+          customDueDates: perpanjangData.customDueDates,
+        });
 
         if (tagihan) {
           batch.update(doc(db, "finance_tagihan", tagihan.id), {
+            durasiBulan: bulanTotal,
+            tenor: parseInt(perpanjangData.tenor) || installments.length,
             totalTagihan: newTotalTagihan,
             sisaTagihan: newTotalTagihan,
             detailCicilan: installments,
-            riwayatCicilanLalu: pastInstallments
+            riwayatCicilanLalu: pastInstallments,
+            updatedAt: serverTimestamp(),
           });
         } else {
           const newTagihanRef = doc(collection(db, "finance_tagihan"));
@@ -1101,6 +1136,8 @@ const StudentFinance = () => {
             studentId: kodeUnik,
             namaSiswa: student?.nama || '',
             noHp: student?.ortu?.hp || '',
+            durasiBulan: bulanTotal,
+            tenor: parseInt(perpanjangData.tenor) || installments.length,
             totalTagihan: newTotalTagihan,
             sisaTagihan: newTotalTagihan,
             detailCicilan: installments,
@@ -1464,20 +1501,20 @@ const StudentFinance = () => {
             nominal: bayarHariIni,
             status: 'Lunas',
             jatuhTempo: today,
+            jatuhTempoAwal: today,
             tanggalBayar: today,
+            noKwitansi: noKwitansi || null,
+            metode: upgradeData.metodeBayarHariIni,
             keterangan: 'Pembayaran Saat Upgrade Paket'
           });
         }
 
-        // Cicilan #Sisa: Dibagi sesuai tenor yang dipilih
+        // Cicilan #Sisa: Dibagi eksak sesuai tenor yang dipilih (sum === sisaTagihanBaru)
         const tenorSisa = Math.max(1, parseInt(upgradeData.tenorCicilan) || 1);
-        const nominalPerCicilan = Math.round(sisaTagihanBaru / tenorSisa);
-        let sisaAkumulasi = sisaTagihanBaru;
+        const bagianSisa = bagiNominalEksak(sisaTagihanBaru, tenorSisa);
 
         for (let i = 0; i < tenorSisa; i++) {
-          const isTerakhir = i === tenorSisa - 1;
-          const nom = isTerakhir ? sisaAkumulasi : nominalPerCicilan;
-          sisaAkumulasi -= nom;
+          const nom = bagianSisa[i];
           const tglJatuhTempo = upgradeData.customDueDates[i] || tambahBulanKeTanggal(today, i + 1);
 
           detailCicilanBaru.push({
@@ -1485,6 +1522,7 @@ const StudentFinance = () => {
             nominal: nom,
             status: 'Belum Lunas',
             jatuhTempo: tglJatuhTempo,
+            jatuhTempoAwal: tglJatuhTempo,
             tanggalBayar: null
           });
         }
@@ -1622,14 +1660,83 @@ const StudentFinance = () => {
     setIsPenyesuaianProcessing(false);
   };
 
+  // ===== GESER TENGGAT CICILAN (RESCHEDULE RESMI + JEJAK AUDIT OWNER) =====
+  const openRescheduleModal = (item, idx) => {
+    setRescheduleModal({
+      idx,
+      item,
+      tanggalBaru: item.jatuhTempo || tanggalLokalHariIni(),
+      alasan: '',
+    });
+  };
+
+  const handleSimpanReschedule = async (e) => {
+    e.preventDefault();
+    if (!rescheduleModal || !tagihan?.id) return;
+    const today = tanggalLokalHariIni();
+    const res = geserTenggatCicilan({
+      detailCicilan: tagihan.detailCicilan || [],
+      index: rescheduleModal.idx,
+      tanggalBaru: rescheduleModal.tanggalBaru,
+      alasan: rescheduleModal.alasan,
+      tanggalHariIni: today,
+    });
+    if (!res.ok) {
+      showAlert('⚠️ ' + res.error);
+      return;
+    }
+
+    setIsRescheduleProcessing(true);
+    try {
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'finance_tagihan', tagihan.id), {
+        detailCicilan: res.detailCicilanBaru,
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(collection(db, 'koreksi_data_log')), {
+        jenis: 'geser_tenggat_cicilan',
+        studentId: student?.studentId || id,
+        namaSiswa: student?.nama || '',
+        bulanKe: res.bulanKe,
+        dari: res.dari,
+        ke: res.ke,
+        alasan: res.alasan,
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+      showAlert(`✅ Tenggat cicilan #${res.bulanKe} resmi digeser: ${res.dari} → ${res.ke} (tercatat di log audit Owner).`);
+      setRescheduleModal(null);
+      fetchData();
+    } catch (err) {
+      showAlert('❌ Gagal menggeser tenggat: ' + err.message);
+    }
+    setIsRescheduleProcessing(false);
+  };
+
   const handleBayar = async (e) => {
     e.preventDefault();
     const nominal = parseInt(payAmount);
     if (!nominal || nominal <= 0) return showAlert('⚠️ Nominal tidak valid!');
-    if (getSisaTagihan() <= 0 && payingIndex === null) return showAlert('⚠️ Tidak ada tagihan!');
-    // 🔥 BARU (modul rekonsiliasi): pembayaran via TRANSFER BANK wajib
-    // punya jejak -- nomor referensi struk ATAU foto bukti transfer.
-    // Aturan main baru: setiap pintu uang harus bisa dicocokkan owner.
+    const detailCicilanAman = Array.isArray(tagihan?.detailCicilan) ? tagihan.detailCicilan : [];
+    const totalTagihanSiswa = parseInt(student.totalTagihan || 0);
+    const totalBayarSebelum = parseInt(student.totalBayar || 0);
+    const today = tanggalLokalHariIni();
+
+    // Validasi penuh SEBELUM upload bukti atau ambil nomor kwitansi (anti nomor kwitansi terbuang & anti bayar berlebih)
+    const cekAwal = terapkanPembayaranCicilan({
+      detailCicilan: detailCicilanAman,
+      totalTagihan: totalTagihanSiswa,
+      totalBayarSebelum,
+      nominalBayar: nominal,
+      payingIndex,
+      tanggalBayar: today,
+      noKwitansi: '',
+      metode: payMethod,
+    });
+    if (!cekAwal.ok) {
+      return showAlert('⚠️ ' + cekAwal.error);
+    }
+
     if (payMethod === 'Transfer' && !payRef.trim()) {
       return showAlert('⛔ Pembayaran via Transfer WAJIB mengisi Nama Pemilik Rekening Pengirim (sesuai mutasi m-banking)!');
     }
@@ -1640,11 +1747,7 @@ const StudentFinance = () => {
     setIsProcessing(true);
     try {
       const kodeUnik = student?.studentId || id;
-      const today = tanggalLokalHariIni();
 
-      // 🔥 Upload foto bukti dulu (kalau ada). Kalau gagal, pembayaran
-      // TIDAK dicatat -- lebih baik gagal jelas daripada tercatat tanpa
-      // bukti (owner tidak bisa rekonsiliasi).
       let buktiUrl = '';
       if (payBukti) {
         const hasil = await uploadElearningFile(payBukti, `bukti_transfer/${today.replace(/-/g, '')}`);
@@ -1652,42 +1755,23 @@ const StudentFinance = () => {
         else throw new Error('Upload bukti gagal: ' + (hasil?.error || 'tidak ada URL'));
       }
 
-      // 🔥 BARU (modul kwitansi): setiap pembayaran RIIL (bukan komitmen)
-      // otomatis dapat nomor kwitansi resmi KWT-YYYYMM-NNN -- tersimpan
-      // permanen di log, bisa dicetak ulang dari tab Kwitansi.
       const noKwitansi = await ambilNomorKwitansiBerikutnya(new Date(`${today}T00:00:00`));
 
-      // 🔥 FIX BUG NYATA #1 (risiko crash): sebelumnya `tagihan.detailCicilan`
-      // langsung di-spread (`[...tagihan.detailCicilan]`) atau di-`.map()`
-      // TANPA ngecek dulu apakah itu beneran array. Kalau ada satu dokumen
-      // tagihan yang datanya gak lengkap (rusak/diedit manual di Firestore,
-      // atau dari jalur pembuatan lama yang kelewat isi field ini), ini
-      // langsung CRASH ("Cannot read properties of undefined") begitu
-      // admin coba proses pembayaran -- pembayaran gagal total, gak ada
-      // penjelasan jelas ke admin selain pesan error teknis. Sekarang
-      // dicek dulu pakai Array.isArray(); kalau ternyata bukan array,
-      // dianggap kosong (bukan crash) -- pembayaran tetap bisa diproses
-      // buat bagian totalBayar siswa, cuma rincian per-cicilan yang gak
-      // ikut ter-update (lebih baik daripada gagal total).
-      const detailCicilanAman = Array.isArray(tagihan?.detailCicilan) ? tagihan.detailCicilan : [];
+      // Hitung ulang final dengan noKwitansi resmi -> menjamin sum(belumLunas) === sisaBaru 100%!
+      const hasilBayar = terapkanPembayaranCicilan({
+        detailCicilan: detailCicilanAman,
+        totalTagihan: totalTagihanSiswa,
+        totalBayarSebelum,
+        nominalBayar: nominal,
+        payingIndex,
+        tanggalBayar: today,
+        noKwitansi,
+        metode: payMethod,
+      });
+      if (!hasilBayar.ok) {
+        throw new Error(hasilBayar.error);
+      }
 
-      const newTotalBayar = Math.min(
-        parseInt(student.totalTagihan || 0),
-        (parseInt(student.totalBayar || 0)) + nominal
-      );
-
-      // 🔥 FIX BUG NYATA #2 (data gak sinkron): sebelumnya update ke
-      // `students.totalBayar` dan `finance_tagihan` (rincian cicilan)
-      // adalah DUA PENULISAN TERPISAH (dua `updateDoc` beda, dieksekusi
-      // satu-satu). Kalau penulisan PERTAMA sukses tapi yang KEDUA gagal
-      // (internet putus, Firestore hiccup, dll), data siswa udah kebilang
-      // "sudah bayar" tapi rincian cicilannya GAK ikut ter-update --
-      // dua sumber data (halaman siswa vs rincian cicilan) jadi beda
-      // sendiri-sendiri, persis keluhan "data gak sinkron". Sekarang
-      // SEMUA penulisan (log transaksi + update siswa + update tagihan)
-      // digabung jadi SATU `writeBatch` -- Firestore menjamin SEMUANYA
-      // berhasil bareng, atau GAK ADA SATU PUN yang tersimpan kalau ada
-      // yang gagal. Gak ada lagi kondisi "setengah tersimpan".
       const batch = writeBatch(db);
 
       const logRef = doc(collection(db, "finance_logs"));
@@ -1699,83 +1783,60 @@ const StudentFinance = () => {
         category: 'SPP / Cicilan',
         amount: nominal,
         method: payMethod,
-        note: (payingIndex !== null ? `Cicilan ke-${payingIndex + 1}: ${student?.nama}` : `Pelunasan: ${student?.nama}`)
+        note: (hasilBayar.cicilanKeTercatat != null && !hasilBayar.lunasPenuh
+          ? `Cicilan ke-${hasilBayar.cicilanKeTercatat}: ${student?.nama}`
+          : (payingIndex !== null ? `Cicilan ke-${payingIndex + 1} (Lunas): ${student?.nama}` : `Pelunasan: ${student?.nama}`))
           + (payRef.trim() ? ` [Rek. Pengirim: ${payRef.trim()}]` : ''),
-        // 🔥 BARU (modul kanal uang & rekonsiliasi & kwitansi): kanal
-        // eksplisit (Tunai = brankas admin, Transfer = rekening bimbel),
-        // jejak transfer, nomor kwitansi resmi, dan status rekonsiliasi
-        // 'pending' buat transfer (menunggu dicocokkan owner).
         kanal: payMethod === 'Tunai' ? KANAL.KAS_ADMIN : payMethod === 'Transfer' ? KANAL.BANK : '',
         rekeningBank: payMethod === 'Transfer' ? rekeningBankTransfer : '',
         refTransfer: payRef.trim(),
         buktiUrl,
         noKwitansi,
         isCicilan: true,
-        cicilanKe: payingIndex !== null ? (payingIndex + 1) : null,
-        sisaTagihan: Math.max(0, (tagihan?.sisaTagihan || 0) - nominal),
+        cicilanKe: hasilBayar.cicilanKeTercatat,
+        sisaTagihan: hasilBayar.sisaBaru,
         statusRekonsiliasi: payMethod === 'Transfer' ? 'pending' : '',
         createdAt: serverTimestamp()
       });
 
       batch.update(doc(db, "students", id), {
-        totalBayar: newTotalBayar,
+        totalBayar: hasilBayar.totalBayarBaru,
         status: 'Aktif',
         isBlocked: false,
         keringananAktif: false,
         updatedAt: serverTimestamp(),
       });
 
-      if (payingIndex !== null && tagihan) {
-        const newDetails = [...detailCicilanAman];
-        if (newDetails[payingIndex]) {
-          newDetails[payingIndex] = {
-            ...newDetails[payingIndex],
-            status: 'Lunas',
-            tanggalBayar: today,
-            noKwitansi: noKwitansi,
-            metode: payMethod,
-          };
-        }
+      if (tagihan?.id) {
         batch.update(doc(db, "finance_tagihan", tagihan.id), {
-          detailCicilan: newDetails,
-          sisaTagihan: Math.max(0, (tagihan.sisaTagihan || 0) - nominal)
+          totalTagihan: totalTagihanSiswa,
+          detailCicilan: hasilBayar.detailCicilanBaru,
+          sisaTagihan: hasilBayar.sisaBaru,
+          updatedAt: serverTimestamp(),
         });
-      } else if (tagihan && payingIndex === null) {
-        // 🔥 FIX BUG NYATA: Sebelumnya opsi Pelunasan (payingIndex === null)
-        // secara membabi buta mengubah SEMUA baris cicilan menjadi 'Lunas',
-        // walaupun uang yang dibayar saat itu sebenarnya kurang dari sisa tagihan!
-        // Sekarang: Cek apakah nominal mencukupi seluruh sisa tagihan.
-        // Jika cukup: tandai semua cicilan lunas.
-        // Jika tidak cukup: alokasikan berurutan ke cicilan yang belum lunas.
-        const sisaSebelumnya = Math.max(0, parseInt(student.totalTagihan || 0) - parseInt(student.totalBayar || 0));
-        let newDetails;
-        if (nominal >= sisaSebelumnya) {
-          newDetails = detailCicilanAman.map(c => ({
-            ...c, status: 'Lunas', tanggalBayar: c.status === 'Belum Lunas' ? today : c.tanggalBayar,
-            noKwitansi: c.noKwitansi || noKwitansi, metode: c.metode || payMethod
-          }));
-        } else {
-          let sisaUang = nominal;
-          newDetails = detailCicilanAman.map(c => {
-            if (c.status === 'Lunas') return c;
-            const nomCicilan = Number(c.nominal) || 0;
-            if (sisaUang >= nomCicilan && nomCicilan > 0) {
-              sisaUang -= nomCicilan;
-              return { ...c, status: 'Lunas', tanggalBayar: today, noKwitansi: c.noKwitansi || noKwitansi, metode: c.metode || payMethod };
-            }
-            return c;
-          });
-        }
-        const sisaBaru = Math.max(0, (tagihan.sisaTagihan || sisaSebelumnya) - nominal);
-        batch.update(doc(db, "finance_tagihan", tagihan.id), { detailCicilan: newDetails, sisaTagihan: sisaBaru });
+      } else if (hasilBayar.sisaBaru > 0) {
+        // Jika siswa dulu belum punya dokumen finance_tagihan tapi masih menyisakan tagihan, buatkan otomatis agar terpantau!
+        const newTagihanRef = doc(collection(db, "finance_tagihan"));
+        batch.set(newTagihanRef, {
+          studentId: kodeUnik,
+          namaSiswa: student?.nama || '',
+          noHp: student?.ortu?.hp || '',
+          durasiBulan: parseInt(student?.durasiBulan || 1, 10) || 1,
+          tenor: hasilBayar.detailCicilanBaru.length,
+          totalTagihan: totalTagihanSiswa,
+          sisaTagihan: hasilBayar.sisaBaru,
+          detailCicilan: hasilBayar.detailCicilanBaru,
+          riwayatCicilanLalu: [],
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
       }
 
       await batch.commit();
 
       showAlert(`✅ Pembayaran Rp ${nominal.toLocaleString()} berhasil! Kwitansi ${noKwitansi} dibuat.`);
       setShowPayModal(false);
-      // 🔥 BARU (modul kwitansi): tawarkan cetak kwitansi resmi cicilan
-      const sisaSetelahBayar = Math.max(0, (tagihan?.sisaTagihan || 0) - nominal);
+      const sisaSetelahBayar = hasilBayar.sisaBaru;
       const dataCetak = {
         nomor: noKwitansi,
         tanggal: today,
@@ -1788,8 +1849,8 @@ const StudentFinance = () => {
         metode: payMethod,
         refTransfer: payRef.trim(),
         isCicilan: true,
-        cicilanKe: payingIndex !== null ? (payingIndex + 1) : null,
-        totalCicilan: detailCicilanAman.length,
+        cicilanKe: hasilBayar.cicilanKeTercatat,
+        totalCicilan: hasilBayar.detailCicilanBaru.length,
         sisaTagihan: sisaSetelahBayar,
       };
       setPayRef('');
@@ -1799,7 +1860,7 @@ const StudentFinance = () => {
       if (window.confirm(
         `✅ Pembayaran cicilan Rp ${nominal.toLocaleString()} berhasil dibukukan!\n\n` +
         `Kwitansi Resmi ${noKwitansi} telah terbit.\n` +
-        (sisaSetelahBayar > 0 ? `Sisa tagihan cicilan: Rp ${sisaSetelahBayar.toLocaleString()}.\n\n` : `Tagihan SPP kini LUNAS PENUH! 🎉\n\n`) +
+        (sisaSetelahBayar > 0 ? `Sisa tagihan cicilan (otomatis disinkronkan): Rp ${sisaSetelahBayar.toLocaleString()}.\n\n` : `Tagihan SPP kini LUNAS PENUH! 🎉\n\n`) +
         `Cetak kwitansi cicilan ini sekarang?`
       )) {
         cetakKwitansi(dataCetak);
@@ -2386,11 +2447,21 @@ const StudentFinance = () => {
                     <div key={idx} style={styles.cicilanItem(item.status)}>
                       <div style={styles.cicilanLeft}>
                         <span style={styles.cicilanNum}>#{item.bulanKe || (idx + 1)}</span>
-                        <span style={styles.cicilanDate}>📅 {item.jatuhTempo}</span>
+                        <div>
+                          <span style={styles.cicilanDate}>📅 {item.jatuhTempo}</span>
+                          {Array.isArray(item.riwayatGeserTenggat) && item.riwayatGeserTenggat.length > 0 && (
+                            <div style={{ fontSize: 10, color: '#b45309', marginTop: 2 }}>
+                              ↳ digeser {item.riwayatGeserTenggat.length}× (awal: {item.jatuhTempoAwal || item.riwayatGeserTenggat[0].dari})
+                            </div>
+                          )}
+                          {item.keterangan && (
+                            <div style={{ fontSize: 10, color: '#64748b', marginTop: 2 }}>{item.keterangan}</div>
+                          )}
+                        </div>
                       </div>
                       <div style={styles.cicilanRight}>
                         <strong style={styles.cicilanAmount}>Rp {item.nominal?.toLocaleString()}</strong>
-                        {item.status === 'Lunas' ? (
+                        {isBarisLunas(item) ? (
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                             <span style={styles.badgeLunas}>✅ Lunas</span>
                             <button
@@ -2414,7 +2485,29 @@ const StudentFinance = () => {
                             </button>
                           </div>
                         ) : (
-                          <button onClick={() => openBayarModal(idx)} style={styles.btnBayarCicilan}>Bayar</button>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <button
+                              type="button"
+                              onClick={() => openRescheduleModal(item, idx)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 3,
+                                padding: '5px 8px',
+                                borderRadius: 6,
+                                border: '1px solid #fbbf24',
+                                background: '#fffbeb',
+                                color: '#b45309',
+                                fontSize: 11,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                              title="Geser tanggal tenggat waktu (resmi dengan alasan audit)"
+                            >
+                              <Calendar size={11} /> Geser
+                            </button>
+                            <button onClick={() => openBayarModal(idx)} style={styles.btnBayarCicilan}>Bayar</button>
+                          </div>
                         )}
                       </div>
                     </div>
@@ -2536,6 +2629,27 @@ const StudentFinance = () => {
                   <div style={styles.inputGroup}>
                     <label style={styles.label}>Jumlah (Rp)</label>
                     <InputRupiah style={styles.input} value={payAmount} onChange={e => setPayAmount(e.target.value)} placeholder="Contoh: 500.000" required autoFocus />
+                    {(() => {
+                      const nom = parseInt(payAmount || 0, 10) || 0;
+                      const jadwalNom = (payingIndex !== null && tagihan?.detailCicilan?.[payingIndex])
+                        ? (parseInt(tagihan.detailCicilan[payingIndex].nominal || 0, 10) || 0)
+                        : null;
+                      if (nom > sisa) {
+                        return (
+                          <div style={{ fontSize: 11, color: '#dc2626', fontWeight: 700, marginTop: 4 }}>
+                            ⛔ Nominal melebihi sisa tagihan (maks. Rp {sisa.toLocaleString()}).
+                          </div>
+                        );
+                      }
+                      if (jadwalNom !== null && nom > 0 && nom !== jadwalNom) {
+                        return (
+                          <div style={{ fontSize: 11, color: '#0369a1', background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 8, padding: '6px 8px', marginTop: 6 }}>
+                            💡 <b>Bayar fleksibel ({nom < jadwalNom ? 'sebagian' : 'lebih dari jadwal'}):</b> sisa tagihan baru <b>Rp {Math.max(0, sisa - nom).toLocaleString()}</b> otomatis disinkronkan ke cicilan berikutnya.
+                          </div>
+                        );
+                      }
+                      return null;
+                    })()}
                   </div>
                   <div style={styles.inputGroup}>
                     <label style={styles.label}>Metode</label>
@@ -2853,7 +2967,7 @@ const StudentFinance = () => {
                             <div style={{display: 'flex', gap: 6, flexWrap: 'wrap'}}>
                               {[1,2,3,4,5,6].map(t => (
                                 <button key={t} type="button" onClick={() => setPerpanjangData(prev => ({...prev, tenor: t}))} style={styles.tenorBtn(perpanjangData.tenor === t)}>
-                                  {t}x @ Rp {hitungCicilanPerpanjang().toLocaleString()}
+                                  {t}x @ Rp {hitungCicilanPerpanjang(t).toLocaleString()}
                                 </button>
                               ))}
                             </div>
@@ -3191,8 +3305,16 @@ const StudentFinance = () => {
                   <InputRupiah value={koreksiData.totalTagihan} onChange={e => setKoreksiData(p => ({ ...p, totalTagihan: e.target.value }))} style={styles.input} placeholder="Total Tagihan" />
                 </div>
                 <div style={styles.inputGroup}>
-                  <label style={styles.label}>Total Dibayar (Rp)</label>
-                  <InputRupiah value={koreksiData.totalBayar} onChange={e => setKoreksiData(p => ({ ...p, totalBayar: e.target.value }))} style={styles.input} placeholder="Total Dibayar" />
+                  <label style={{ ...styles.label, display: 'flex', alignItems: 'center', gap: 5 }}>
+                    <Lock size={12} color="#b45309" /> Total Dibayar (Rp) — Terkunci (Anti Lunas Semu)
+                  </label>
+                  <div style={{ ...styles.input, background: '#f1f5f9', color: '#475569', fontWeight: 800, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span>Rp {parseInt(student?.totalBayar || 0).toLocaleString()}</span>
+                    <span style={{ fontSize: 10, color: '#b45309', fontWeight: 700 }}>🔒 Hanya dari Buku Kas</span>
+                  </div>
+                  <p style={{ fontSize: 10, color: '#64748b', margin: '4px 0 0', lineHeight: 1.5 }}>
+                    Demi keamanan keuangan, <b>Total Dibayar</b> tidak bisa diketik manual. Untuk menambah pembayaran pakai tombol <b>Bayar</b>; untuk meralat nominal kwitansi pakai tombol <b>✏️ Koreksi</b> di baris Riwayat Pembayaran.
+                  </p>
                 </div>
 
                 {/* 🔥 BARU: koreksi Metode Pembayaran. Field ini sebelumnya
@@ -3272,6 +3394,59 @@ const StudentFinance = () => {
               fetchData();
             }}
           />
+        )}
+
+        {/* ===== MODAL RESCHEDULE / GESER TENGGAT CICILAN (TAHAP 1 — 2027) ===== */}
+        {rescheduleModal && (
+          <div style={styles.modalOverlay} onClick={() => !isRescheduleProcessing && setRescheduleModal(null)}>
+            <div style={{ ...styles.modalContent(isMobile), maxWidth: '460px' }} onClick={e => e.stopPropagation()}>
+              <div style={styles.modalHeader}>
+                <h3 style={styles.modalTitle}>
+                  <Calendar size={20} color="#d97706" /> Geser Tenggat Cicilan #{rescheduleModal.item?.bulanKe || (rescheduleModal.idx + 1)}
+                </h3>
+                <button onClick={() => setRescheduleModal(null)} style={styles.modalClose}><X size={18} /></button>
+              </div>
+              <div style={styles.modalBody}>
+                <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '10px 12px', marginBottom: 14, fontSize: 11.5, color: '#92400e', lineHeight: 1.5 }}>
+                  📌 Tanggal tenggat lama (<b>{rescheduleModal.item?.jatuhTempo || '-'}</b>) tetap tersimpan di riwayat audit Owner, sehingga fleksibilitas mundur tenggat orang tua tetap terpantau rapi.
+                </div>
+                <form onSubmit={handleSimpanReschedule}>
+                  <div style={styles.inputGroup}>
+                    <label style={styles.label}>Nominal Cicilan</label>
+                    <div style={{ ...styles.input, background: '#f8fafc', fontWeight: 800 }}>
+                      Rp {(parseInt(rescheduleModal.item?.nominal || 0) || 0).toLocaleString()}
+                    </div>
+                  </div>
+                  <div style={styles.inputGroup}>
+                    <label style={styles.label}>Tanggal Tenggat Baru <span style={{ color: '#ef4444' }}>*wajib</span></label>
+                    <input
+                      type="date"
+                      style={styles.input}
+                      value={rescheduleModal.tanggalBaru}
+                      onChange={e => setRescheduleModal(prev => ({ ...prev, tanggalBaru: e.target.value }))}
+                      required
+                    />
+                  </div>
+                  <div style={styles.inputGroup}>
+                    <label style={styles.label}>Alasan Geser Tenggat <span style={{ color: '#ef4444' }}>*wajib (audit Owner)</span></label>
+                    <textarea
+                      style={{ ...styles.input, minHeight: 68, resize: 'vertical', fontFamily: 'inherit' }}
+                      placeholder="Contoh: Ibu konfirmasi WA minta mundur ke tgl 10 menunggu gajian / panen"
+                      value={rescheduleModal.alasan}
+                      onChange={e => setRescheduleModal(prev => ({ ...prev, alasan: e.target.value }))}
+                      required
+                    />
+                  </div>
+                  <div style={styles.modalFooter}>
+                    <button type="button" onClick={() => setRescheduleModal(null)} style={styles.btnCancel}>Batal</button>
+                    <button type="submit" style={styles.btnSave} disabled={isRescheduleProcessing}>
+                      {isRescheduleProcessing ? '⏳ Menyimpan...' : <><Save size={16} /> Simpan Tenggat Baru</>}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* ===== MODAL KERINGANAN / JANJI BAYAR ===== */}
