@@ -13,13 +13,14 @@
 // ============================================================
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { db } from '../../firebase';
 import {
-  collection, getDocs, doc, writeBatch, serverTimestamp,
+  collection, getDocs, getDoc, doc, writeBatch, serverTimestamp,
 } from 'firebase/firestore';
 import {
   Calendar, CheckCircle2, AlertTriangle, Clock, BookOpen,
-  Users, Save, RefreshCw, Search, Info,
+  Users, Save, RefreshCw, Search, Info, Lock,
 } from 'lucide-react';
 import {
   hitungKuotaEnglishCourse,
@@ -40,6 +41,9 @@ const OPSI_STATUS_SESI = [
 ];
 
 export default function TrackerPertemuanGuru() {
+  const navigate = useNavigate();
+  const [cekAksesSelesai, setCekAksesSelesai] = useState(false);
+  const [bolehAksesEC, setBolehAksesEC] = useState(false);
   const [loading, setLoading] = useState(true);
   const [students, setStudents] = useState([]);
   const [attendanceList, setAttendanceList] = useState([]);
@@ -55,7 +59,12 @@ export default function TrackerPertemuanGuru() {
 
   const namaGuru = useMemo(() => {
     try {
-      const raw = JSON.parse(localStorage.getItem('user') || localStorage.getItem('teacherData') || '{}');
+      const raw = JSON.parse(
+        localStorage.getItem('teacherData')
+        || localStorage.getItem('guruInfo')
+        || localStorage.getItem('user')
+        || '{}'
+      );
       return raw?.nama || raw?.name || localStorage.getItem('teacherName') || 'Tentor English';
     } catch {
       return 'Tentor English';
@@ -95,7 +104,46 @@ export default function TrackerPertemuanGuru() {
   };
 
   useEffect(() => {
-    fetchAll();
+    let aktif = true;
+    const cekAksesDanMuat = async () => {
+      try {
+        const td = JSON.parse(localStorage.getItem('teacherData') || localStorage.getItem('guruInfo') || '{}');
+        const teacherId = td?.id || '';
+        let punyaAkses = td?.pengajarEnglishCourse === true;
+
+        if (teacherId) {
+          const snap = await getDoc(doc(db, 'teachers', teacherId));
+          if (snap.exists()) {
+            punyaAkses = snap.data()?.pengajarEnglishCourse === true;
+            try {
+              const terbaru = { ...td, pengajarEnglishCourse: punyaAkses };
+              localStorage.setItem('teacherData', JSON.stringify(terbaru));
+              localStorage.setItem('guruInfo', JSON.stringify(terbaru));
+            } catch { /* ignore */ }
+          } else {
+            punyaAkses = false;
+          }
+        } else {
+          punyaAkses = false;
+        }
+
+        if (!aktif) return;
+        setBolehAksesEC(punyaAkses);
+        setCekAksesSelesai(true);
+        if (punyaAkses) {
+          await fetchAll();
+        } else {
+          setLoading(false);
+        }
+      } catch {
+        if (!aktif) return;
+        setBolehAksesEC(false);
+        setCekAksesSelesai(true);
+        setLoading(false);
+      }
+    };
+    cekAksesDanMuat();
+    return () => { aktif = false; };
   }, []);
 
   const trackerRows = useMemo(() => {
@@ -193,6 +241,42 @@ export default function TrackerPertemuanGuru() {
     }
     setSaving(false);
   };
+
+  if (cekAksesSelesai && !bolehAksesEC) {
+    return (
+      <div style={{ padding: '48px 18px', maxWidth: 520, margin: '0 auto', textAlign: 'center' }}>
+        <div style={{
+          background: '#ffffff', border: '1.5px solid #e2e8f0', borderRadius: 20,
+          padding: '32px 24px', boxShadow: '0 8px 24px rgba(15,23,42,0.06)',
+        }}>
+          <div style={{
+            width: 56, height: 56, borderRadius: 16, margin: '0 auto 14px',
+            background: '#fef2f2', color: '#dc2626',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}>
+            <Lock size={26} />
+          </div>
+          <h2 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 900, color: '#0f172a' }}>
+            Menu Khusus Pengajar English Course
+          </h2>
+          <p style={{ margin: '0 0 20px', fontSize: 13, color: '#475569', lineHeight: 1.6 }}>
+            Halaman <b>Tracker Pertemuan EC (8× Sesi)</b> hanya dapat diakses oleh tentor yang didaftarkan sebagai pengajar English Course oleh Admin di menu <b>Kelola Guru</b>.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate('/guru/dashboard')}
+            style={{
+              padding: '10px 20px', borderRadius: 10, border: 'none',
+              background: '#0f766e', color: '#ffffff', fontWeight: 800,
+              fontSize: 13, cursor: 'pointer',
+            }}
+          >
+            Kembali ke Dashboard Guru
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={{ padding: '20px 18px 40px', maxWidth: 1120, margin: '0 auto' }}>

@@ -7,6 +7,8 @@
 import React, { useState, useEffect } from 'react';
 import { hapusSesiGuru } from '../utils/sesiLoginGuru';
 import { Link, useLocation } from 'react-router-dom';
+import { db } from '../firebase';
+import { doc, onSnapshot } from 'firebase/firestore';
 import {
   LayoutDashboard, User, BookOpen, BookMarked, Edit,
   History, Calendar, ClipboardCheck, LogOut, Menu, X,
@@ -18,6 +20,38 @@ const SidebarGuru = () => {
   const location = useLocation();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [isMobileView, setIsMobileView] = useState(window.innerWidth <= 1024);
+  // 🔒 Menu Tracker Pertemuan EC HANYA tampil untuk tentor yang didaftarkan Admin (pengajarEnglishCourse === true)
+  const [isPengajarEC, setIsPengajarEC] = useState(() => {
+    try {
+      const td = JSON.parse(localStorage.getItem('teacherData') || localStorage.getItem('guruInfo') || '{}');
+      return td?.pengajarEnglishCourse === true;
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    let teacherId = '';
+    try {
+      const td = JSON.parse(localStorage.getItem('teacherData') || localStorage.getItem('guruInfo') || '{}');
+      teacherId = td?.id || '';
+    } catch { /* ignore */ }
+    if (!teacherId) return;
+
+    const unsub = onSnapshot(doc(db, 'teachers', teacherId), (snap) => {
+      if (!snap.exists()) return;
+      const data = snap.data() || {};
+      const aktifEC = data.pengajarEnglishCourse === true;
+      setIsPengajarEC(aktifEC);
+      try {
+        const lama = JSON.parse(localStorage.getItem('teacherData') || '{}');
+        const baru = { ...lama, pengajarEnglishCourse: aktifEC };
+        localStorage.setItem('teacherData', JSON.stringify(baru));
+        localStorage.setItem('guruInfo', JSON.stringify(baru));
+      } catch { /* ignore */ }
+    }, () => {});
+    return () => unsub();
+  }, []);
 
   useEffect(() => {
     const handleResize = () => {
@@ -46,13 +80,13 @@ const SidebarGuru = () => {
       badgeColor: '#4f46e5',
     },
     { name: 'Jadwal Mengajar', path: '/guru/schedule', icon: <Calendar size={20} /> },
-    {
+    ...(isPengajarEC ? [{
       name: 'Tracker Pertemuan EC',
       path: '/guru/tracker-pertemuan',
       icon: <Layers size={20} />,
       badge: '8x Sesi',
       badgeColor: '#059669',
-    },
+    }] : []),
     {
       name: 'Kartu Kendali & Paraf',
       path: '/guru/kartu-bimbingan',

@@ -140,7 +140,8 @@ const TeacherList = () => {
     alamat: '',
     email: '', 
     password: '', 
-    status: 'Aktif'
+    status: 'Aktif',
+    pengajarEnglishCourse: false,
   });
   const [adding, setAdding] = useState(false);
 
@@ -806,6 +807,7 @@ const TeacherList = () => {
         email: addForm.email,
         passwordHint: addForm.password,
         status: addForm.status,
+        pengajarEnglishCourse: Boolean(addForm.pengajarEnglishCourse),
         authUid: authUid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
@@ -815,7 +817,7 @@ const TeacherList = () => {
       
       showAlert(`✅ Guru ${addForm.nama} berhasil ditambahkan! (${guruId})`);
       setShowAddModal(false);
-      setAddForm({ nama: '', mapelIds: [], nohp: '', alamat: '', email: '', password: '', status: 'Aktif' });
+      setAddForm({ nama: '', mapelIds: [], nohp: '', alamat: '', email: '', password: '', status: 'Aktif', pengajarEnglishCourse: false });
       fetchTeachers();
     } catch (error) {
       if (error.code === 'auth/email-already-in-use') {
@@ -910,8 +912,29 @@ const TeacherList = () => {
       password: '',
       fotoUrl: teacher.fotoUrl || '',
       authUid: teacher.authUid || '',
-      guruId: teacher.guruId || ''
+      guruId: teacher.guruId || '',
+      pengajarEnglishCourse: Boolean(teacher.pengajarEnglishCourse),
     });
+  };
+
+  // ===== TOGGLE 1-KLIK PENGAJAR ENGLISH COURSE (AKSES MENU TRACKER EC) =====
+  const [togglingEcId, setTogglingEcId] = useState(null);
+  const handleTogglePengajarEC = async (teacher) => {
+    const nilaiBaru = !Boolean(teacher.pengajarEnglishCourse);
+    setTogglingEcId(teacher.id);
+    try {
+      await updateDoc(doc(db, "teachers", teacher.id), {
+        pengajarEnglishCourse: nilaiBaru,
+        updatedAt: serverTimestamp(),
+      });
+      setTeachers((prev) => prev.map((x) => (x.id === teacher.id ? { ...x, pengajarEnglishCourse: nilaiBaru } : x)));
+      showAlert(nilaiBaru
+        ? `🇬🇧 ${teacher.nama} didaftarkan sebagai Pengajar English Course — menu Tracker Pertemuan EC kini aktif di akunnya.`
+        : `🔒 Akses Tracker Pertemuan EC untuk ${teacher.nama} dinonaktifkan.`);
+    } catch (err) {
+      showAlert("❌ Gagal mengubah akses English Course: " + err.message, true);
+    }
+    setTogglingEcId(null);
   };
 
   // ===== SIMPAN EDIT =====
@@ -934,6 +957,7 @@ const TeacherList = () => {
         email: editForm.email,
         fotoUrl: editForm.fotoUrl,
         guruId: editForm.guruId,
+        pengajarEnglishCourse: Boolean(editForm.pengajarEnglishCourse),
         updatedAt: serverTimestamp()
       };
       
@@ -1134,6 +1158,30 @@ const TeacherList = () => {
                           <div style={styles.idBadge}>
                             <Hash size={10} /> {t.guruId || 'Belum ada ID'}
                           </div>
+                          <button
+                            type="button"
+                            disabled={togglingEcId === t.id}
+                            onClick={() => handleTogglePengajarEC(t)}
+                            style={{
+                              marginTop: 4,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              padding: '3px 8px',
+                              borderRadius: 999,
+                              fontSize: 10,
+                              fontWeight: 800,
+                              cursor: 'pointer',
+                              border: t.pengajarEnglishCourse ? '1px solid #10b981' : '1px dashed #cbd5e1',
+                              background: t.pengajarEnglishCourse ? '#ecfdf5' : '#f8fafc',
+                              color: t.pengajarEnglishCourse ? '#047857' : '#64748b',
+                            }}
+                            title={t.pengajarEnglishCourse
+                              ? 'Klik untuk mencabut akses menu Tracker Pertemuan EC di akun tentor ini'
+                              : 'Klik untuk mendaftarkan tentor ini sebagai pengajar English Course (membuka menu Tracker EC)'}
+                          >
+                            {t.pengajarEnglishCourse ? '🇬🇧 Pengajar EC ✓' : '+ Daftarkan EC'}
+                          </button>
                         </div>
                       </td>
                       <td style={styles.td}>
@@ -1657,6 +1705,23 @@ const TeacherList = () => {
                   </select>
                 </div>
 
+                <div style={{ background: '#f0fdfa', border: '1px solid #99f6e4', borderRadius: 10, padding: '10px 12px', marginBottom: 14 }}>
+                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer', fontSize: 12, color: '#115e59', fontWeight: 700 }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(addForm.pengajarEnglishCourse)}
+                      onChange={e => setAddForm({ ...addForm, pengajarEnglishCourse: e.target.checked })}
+                      style={{ marginTop: 2, accentColor: '#059669' }}
+                    />
+                    <span>
+                      🇬🇧 Daftarkan sebagai Pengajar English Course (EC)
+                      <div style={{ fontSize: 10.5, fontWeight: 400, color: '#0f766e', marginTop: 2 }}>
+                        Hanya tentor yang dicentang yang melihat menu <b>Tracker Pertemuan EC (8x Sesi)</b> di portal guru.
+                      </div>
+                    </span>
+                  </label>
+                </div>
+
                 <div style={styles.infoBox}>
                   <Shield size={14} color="#10b981" />
                   <span style={{fontSize: 12, color: '#166534'}}>
@@ -1812,6 +1877,23 @@ const TeacherList = () => {
                     <option value="Cuti">🔕 Cuti</option>
                     <option value="Nonaktif">❌ Nonaktif</option>
                   </select>
+                </div>
+
+                <div style={{ background: '#f0fdfa', border: '1px solid #99f6e4', borderRadius: 10, padding: '10px 12px', marginBottom: 14 }}>
+                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer', fontSize: 12, color: '#115e59', fontWeight: 700 }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editForm.pengajarEnglishCourse)}
+                      onChange={e => setEditForm({ ...editForm, pengajarEnglishCourse: e.target.checked })}
+                      style={{ marginTop: 2, accentColor: '#059669' }}
+                    />
+                    <span>
+                      🇬🇧 Pengajar English Course (Aktifkan Menu Tracker EC)
+                      <div style={{ fontSize: 10.5, fontWeight: 400, color: '#0f766e', marginTop: 2 }}>
+                        Menu <b>Tracker Pertemuan EC (8x Sesi)</b> hanya muncul jika dicentang Admin di sini.
+                      </div>
+                    </span>
+                  </label>
                 </div>
 
                 <div style={styles.modalFooter}>
