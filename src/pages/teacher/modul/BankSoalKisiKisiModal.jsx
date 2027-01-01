@@ -35,6 +35,14 @@ import {
   isButirLayakTampil,
 } from '../../../data/ambisLatihanBankSoal';
 import {
+  daftarKelasPerJenjang,
+  ekstrakKelasAngka,
+  ambilBankSoalResmiPerKelas,
+  cekDokumenCocokKelasKetat,
+  pilihSoalAcakTerarah,
+  ambilInfoFolderKelas,
+} from '../../../data/bankSoalPerKelasRegistry';
+import {
   susunSoalDariKisiKisi,
   pilihKandidatUntukAI,
   konversiBankSoalKeItemKuis,
@@ -169,7 +177,13 @@ function deteksiJenjangDokumenBank(doc = {}) {
   return '';
 }
 
-function ambilBankSoalFirestoreUntukMapel(firestoreSoal = [], jenjang = 'SMP', kodeHakSet = new Set(), isAdminUser = false) {
+function ambilBankSoalFirestoreUntukMapel(
+  firestoreSoal = [],
+  jenjang = 'SMP',
+  kodeHakSet = new Set(),
+  isAdminUser = false,
+  kelasKetat = null
+) {
   if (!Array.isArray(firestoreSoal) || firestoreSoal.length === 0) return [];
   const hasil = [];
   let idx = 1;
@@ -177,6 +191,7 @@ function ambilBankSoalFirestoreUntukMapel(firestoreSoal = [], jenjang = 'SMP', k
     if (!s || String(s.id || '').toUpperCase().includes('SD-JALU')) continue;
     const jDoc = deteksiJenjangDokumenBank(s);
     if (jDoc && jDoc !== jenjang) continue;
+    if (kelasKetat && !cekDokumenCocokKelasKetat(s, kelasKetat)) continue;
     const rawMapel = s.mataPelajaran || s.mapel || s.subtes || s.subtesKode || '';
     const kode = kenaliKodeMapelBaku(rawMapel, jenjang);
     if (!kode) continue;
@@ -189,6 +204,7 @@ function ambilBankSoalFirestoreUntukMapel(firestoreSoal = [], jenjang = 'SMP', k
     );
     if (butir && isButirLayakTampil(butir)) {
       butir.subtesKode = kode;
+      if (kelasKetat) butir.kelas = Number(kelasKetat);
       hasil.push(butir);
     }
   }
@@ -235,8 +251,37 @@ const BankSoalKisiKisiModal = ({
     return 'SMP';
   }, [subject, targetJenjang, allowedSubjects, allowedSchedules]);
 
-  const [activeTab, setActiveTab] = useState('kisi'); // 'kisi' | 'jelajah'
+  const [activeTab, setActiveTab] = useState('jelajah'); // default 'jelajah' agar folder per kelas & bab langsung terlihat rapi
   const [jenjang, setJenjang] = useState(jenjangAwal);
+
+  // 🔒 PEMILIH KELAS KETAT ANTI-SALAH-KELAS ('7' | '8' | '9' | '10' | '11' | '12' | '1'..'6' | 'TKA')
+  const kelasAwal = useMemo(() => {
+    const teks = `${targetJenjang || ''} ${subject || ''}`;
+    if (/\b(TKA|UTBK|SNBT)\b/i.test(teks)) return 'TKA';
+    const kTarget = ekstrakKelasAngka(targetJenjang || '');
+    if (kTarget) return String(kTarget);
+    if (Array.isArray(allowedSchedules)) {
+      for (const sc of allowedSchedules) {
+        const kSc = ekstrakKelasAngka(`${sc?.kelas || ''} ${sc?.level || ''} ${sc?.title || ''}`);
+        if (kSc) return String(kSc);
+      }
+    }
+    if (jenjangAwal === 'SD') return '6';
+    if (jenjangAwal === 'SMA') return '10';
+    return '7';
+  }, [targetJenjang, subject, allowedSchedules, jenjangAwal]);
+
+  const [kelasPilihan, setKelasPilihan] = useState(kelasAwal);
+  const isModeTka = kelasPilihan === 'TKA';
+  const kelasAngkaAktif = isModeTka ? null : Number(kelasPilihan);
+  const daftarOpsiKelasJenjang = useMemo(() => daftarKelasPerJenjang(jenjang), [jenjang]);
+  const infoFolderKelasAktif = useMemo(
+    () => (kelasAngkaAktif ? ambilInfoFolderKelas(kelasAngkaAktif) : null),
+    [kelasAngkaAktif]
+  );
+  const labelKelasAktif = isModeTka
+    ? (jenjang === 'SMA' ? 'UTBK / TKA SMA (Lintas Bab)' : `TKA ${jenjang} (Lintas Bab)`)
+    : `Kelas ${kelasPilihan} ${jenjang}`;
 
   // Susun pilihan mapel yang akurat:
   // - hakTentor: mapel terdaftar di akun tentor / mapel kuis aktif (akses Bank Soal + AI)
@@ -318,9 +363,11 @@ const BankSoalKisiKisiModal = ({
   const [generatingGapAI, setGeneratingGapAI] = useState(false);
   const [aiStatusInfo, setAiStatusInfo] = useState(null);
 
-  // State Tab 2: Jelajah Manual Bank Soal
+  // State Tab 2: Jelajah Manual Bank Soal (Terkunci Kelas -> Mapel -> Bab -> Subbab)
   const [searchQuery, setSearchQuery] = useState('');
   const [filterBab, setFilterBab] = useState('SEMUA');
+  const [filterSubbab, setFilterSubbab] = useState('SEMUA');
+  const [filterKesulitan, setFilterKesulitan] = useState('SEMUA');
   const [hanyaBergambar, setHanyaBergambar] = useState(false);
   const [limitTampil, setLimitTampil] = useState(30);
   const [selectedJelajahIds, setSelectedJelajahIds] = useState(() => new Set());
@@ -371,32 +418,69 @@ const BankSoalKisiKisiModal = ({
 
   const handleGantiJenjang = (jBaru) => {
     setJenjang(jBaru);
+    const defaultKelas = jBaru === 'SD' ? '6' : (jBaru === 'SMA' ? '10' : '7');
+    setKelasPilihan(defaultKelas);
     setFilterBab('SEMUA');
+    setFilterSubbab('SEMUA');
+    setFilterKesulitan('SEMUA');
     setHasilSusun(null);
     setAiStatusInfo(null);
     setSelectedKisiIds(new Set());
   };
 
-  // 🔒 Bank soal HANYA untuk mapel yang menjadi hak akun tentor (termasuk Firestore non-TKA
-  // seperti IPS, IPA non-TKA, IPAS, Fisika, Kimia, Biologi, Ekonomi, Geografi, Sosiologi, Sejarah)
-  // + DEDUPLIKASI KONTEN (0 soal kembar). Kerahasiaan tetap terjaga 100%!
+  const handleGantiKelas = (kBaru) => {
+    setKelasPilihan(kBaru);
+    setFilterBab('SEMUA');
+    setFilterSubbab('SEMUA');
+    setFilterKesulitan('SEMUA');
+    setHasilSusun(null);
+    setAiStatusInfo(null);
+    setSelectedKisiIds(new Set());
+  };
+
+  // 🔒 PAGAR KERAS ANTI-SALAH-KELAS + KERAHASIAAN MAPEL:
+  // - Mode Kelas Reguler (Kelas 7/8/9/10/11/12/SD 1-6): HANYA mengambil soal dari
+  //   folder resmi kelas tersebut + soal Firestore yang eksplisit berlabel kelas sama.
+  //   Soal kelas lain & soal TKA/UTBK TIDAK PERNAH tercampur!
+  // - Mode Khusus 'TKA': mengambil bank soal TKA SD / TKA SMP / UTBK SMA (lintas bab).
   const bankSoalHakTentor = useMemo(() => {
-    const semuaJenjangMaster =
-      jenjang === 'SD'
-        ? susunBankSoalLatihanSd(firestoreSoal)
-        : jenjang === 'SMA'
-          ? susunBankSoalLatihanUtbk(firestoreSoal)
-          : susunBankSoalLatihanSmp(firestoreSoal);
+    if (isModeTka) {
+      const semuaJenjangMaster =
+        jenjang === 'SD'
+          ? susunBankSoalLatihanSd(firestoreSoal)
+          : jenjang === 'SMA'
+            ? susunBankSoalLatihanUtbk(firestoreSoal)
+            : susunBankSoalLatihanSmp(firestoreSoal);
 
+      const tersaringMaster = isAdminUser
+        ? semuaJenjangMaster
+        : semuaJenjangMaster.filter((s) => kodeHakSet.has(s.subtesKode));
+
+      const tambahanFirestore = ambilBankSoalFirestoreUntukMapel(firestoreSoal, jenjang, kodeHakSet, isAdminUser, null);
+      return deduplikasiBankSoal([...tersaringMaster, ...tambahanFirestore]);
+    }
+
+    // Mode Kelas Reguler (TERKUNCI 100% PADA kelasAngkaAktif)
+    const masterPerKelas = ambilBankSoalResmiPerKelas({
+      kelas: kelasAngkaAktif,
+      mapelKode: 'SEMUA',
+      format: 'bank',
+    });
     const tersaringMaster = isAdminUser
-      ? semuaJenjangMaster
-      : semuaJenjangMaster.filter((s) => kodeHakSet.has(s.subtesKode));
+      ? masterPerKelas
+      : masterPerKelas.filter((s) => kodeHakSet.has(s.subtesKode));
 
-    // Sertakan juga soal Firestore mapel reguler (IPS, IPAS, Fisika, Kimia, Biologi, Ekonomi, dll.)
-    const tambahanFirestore = ambilBankSoalFirestoreUntukMapel(firestoreSoal, jenjang, kodeHakSet, isAdminUser);
+    // Tambahan dari Firestore HANYA jika eksplisit cocok dengan kelasAngkaAktif
+    const tambahanFirestore = ambilBankSoalFirestoreUntukMapel(
+      firestoreSoal,
+      jenjang,
+      kodeHakSet,
+      isAdminUser,
+      kelasAngkaAktif
+    );
 
     return deduplikasiBankSoal([...tersaringMaster, ...tambahanFirestore]);
-  }, [jenjang, firestoreSoal, isAdminUser, kodeHakSet]);
+  }, [isModeTka, kelasAngkaAktif, jenjang, firestoreSoal, isAdminUser, kodeHakSet]);
 
   // Bank soal yang boleh dipakai untuk mapel yang SEDANG DIPILIH di dropdown:
   // bila tentor memilih mapel di luar hak akunnya (Mode AI-only), array ini WAJIB kosong []
@@ -418,29 +502,74 @@ const BankSoalKisiKisiModal = ({
   );
   const existingFpSet = useMemo(() => new Set(existingFpList), [existingFpList]);
 
-  // Daftar Bab unik untuk Tab Jelajah (khusus mapel aktif)
+  // Daftar Bab unik + jumlah soal per bab untuk Tab Jelajah (urut rapi sesuai nomor bab modul)
   const daftarBab = useMemo(() => {
-    const setBab = new Set();
+    const mapBab = new Map();
     bankSoalMapelAktif.forEach((s) => {
-      if (s.namaBab) setBab.add(s.namaBab);
+      const nama = s.namaBab || 'Materi Umum';
+      const cur = mapBab.get(nama) || { nama, babNomor: s.babNomor || 999, jumlah: 0 };
+      cur.jumlah += 1;
+      if (s.babNomor && s.babNomor < cur.babNomor) cur.babNomor = s.babNomor;
+      mapBab.set(nama, cur);
     });
-    return [...setBab];
+    return [...mapBab.values()].sort((a, b) => a.babNomor - b.babNomor || a.nama.localeCompare(b.nama));
   }, [bankSoalMapelAktif]);
 
-  // Filter daftar soal untuk Tab Jelajah
+  // Daftar Subbab unik untuk Bab yang sedang dipilih
+  const daftarSubbab = useMemo(() => {
+    if (filterBab === 'SEMUA') return [];
+    const mapSub = new Map();
+    bankSoalMapelAktif.forEach((s) => {
+      if (s.namaBab !== filterBab) return;
+      if (!s.labelSubbab && !s.subbabHuruf) return;
+      const key = s.subbabHuruf || s.labelSubbab;
+      const cur = mapSub.get(key) || {
+        key,
+        label: s.labelSubbab || `Subbab ${s.subbabHuruf}`,
+        jumlah: 0,
+      };
+      cur.jumlah += 1;
+      mapSub.set(key, cur);
+    });
+    return [...mapSub.values()].sort((a, b) => a.key.localeCompare(b.key));
+  }, [bankSoalMapelAktif, filterBab]);
+
+  // Filter daftar soal untuk Tab Jelajah (Bab -> Subbab -> Kesulitan -> Gambar -> Pencarian)
   const daftarJelajah = useMemo(() => {
     if (!punyaAksesBankSoalAktif) return [];
     const q = searchQuery.trim().toLowerCase();
     return bankSoalMapelAktif.filter((s) => {
-      if (filterBab !== 'SEMUA' && s.namaBab !== filterBab) return false;
+      if (filterBab !== 'SEMUA' && (s.namaBab || 'Materi Umum') !== filterBab) return false;
+      if (filterSubbab !== 'SEMUA') {
+        const subKey = s.subbabHuruf || s.labelSubbab || '';
+        if (subKey !== filterSubbab) return false;
+      }
+      if (filterKesulitan !== 'SEMUA') {
+        const k = String(s.kesulitan || 'sedang').toLowerCase();
+        if (filterKesulitan === 'sulit') {
+          if (k !== 'sulit' && k !== 'sangat-sulit') return false;
+        } else if (k !== filterKesulitan) {
+          return false;
+        }
+      }
       if (hanyaBergambar && (!Array.isArray(s.gambarUrls) || s.gambarUrls.length === 0)) return false;
       if (q) {
-        const hay = `${s.namaBab || ''} ${s.materi || ''} ${s.teksSoal || ''} ${s.bacaan || ''}`.toLowerCase();
+        const hay = `${s.namaBab || ''} ${s.labelSubbab || ''} ${s.materi || ''} ${s.teksSoal || ''} ${s.bacaan || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [bankSoalMapelAktif, punyaAksesBankSoalAktif, filterBab, hanyaBergambar, searchQuery]);
+  }, [bankSoalMapelAktif, punyaAksesBankSoalAktif, filterBab, filterSubbab, filterKesulitan, hanyaBergambar, searchQuery]);
+
+  const handlePilihAcakJelajah = (jumlah = 5) => {
+    const dipilih = pilihSoalAcakTerarah(daftarJelajah, jumlah, existingIdSet);
+    if (dipilih.length === 0) return;
+    setSelectedJelajahIds((prev) => {
+      const next = new Set(prev);
+      dipilih.forEach((s) => next.add(s.id));
+      return next;
+    });
+  };
 
   // Helper kelola baris tabel Kisi-Kisi
   const updateBarisKisi = (id, field, val) => {
@@ -492,7 +621,7 @@ const BankSoalKisiKisiModal = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'buatSoalKekuranganKisi',
-          jenjang,
+          jenjang: isModeTka ? `${jenjang} (TKA/UTBK)` : `${jenjang} Kelas ${kelasPilihan}`,
           mapel: namaMapelAktif,
           kekurangan: kekurangan.map((k) => ({ nomor: k.nomor, teks: k.teks, kurang: k.kurang })),
           ringkasanSudahAda: (hasilSaatIni || []).map((h) => h.soal?.teksSoal || h.soal?.soal || '').filter(Boolean),
@@ -607,7 +736,7 @@ const BankSoalKisiKisiModal = ({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             action: 'kurasiKisiKisiBankSoal',
-            jenjang,
+            jenjang: isModeTka ? `${jenjang} (TKA/UTBK)` : `${jenjang} Kelas ${kelasPilihan}`,
             mapel: namaMapelAktif,
             mode: aiMode,
             kisiKisi: daftarPoinInput,
@@ -814,11 +943,36 @@ const BankSoalKisiKisiModal = ({
                 </span>
               ) : (
                 <span style={{
+                  fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 999,
+                  background: isModeTka ? '#ccfbf1' : '#dbeafe',
+                  color: isModeTka ? '#0f766e' : '#1d4ed8',
+                }}>
+                  {isModeTka ? `🎯 ${jenjang === 'SMA' ? 'UTBK/TKA' : 'TKA'}` : `Kelas ${soal.kelas || kelasPilihan}`}
+                </span>
+                <span style={{
                   fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 999,
                   background: '#f1f5f9', color: '#334155',
                 }}>
-                  Bank Soal · {soal.subtesKode} · {LABEL_TIPE[soal.tipeSoal] || 'PG'}
+                  {soal.subtesKode} · {LABEL_TIPE[soal.tipeSoal] || 'PG'}
                 </span>
+                {soal.subbabHuruf && (
+                  <span style={{
+                    fontSize: 10.5, fontWeight: 700, padding: '2px 7px', borderRadius: 999,
+                    background: '#f5f3ff', color: '#6d28d9',
+                  }}>
+                    Subbab {soal.subbabHuruf}
+                  </span>
+                )}
+                {soal.kesulitan && (
+                  <span style={{
+                    fontSize: 10.5, fontWeight: 700, padding: '2px 7px', borderRadius: 999,
+                    background: soal.kesulitan === 'mudah' ? '#dcfce7' : (soal.kesulitan === 'sedang' ? '#fef3c7' : '#fee2e2'),
+                    color: soal.kesulitan === 'mudah' ? '#15803d' : (soal.kesulitan === 'sedang' ? '#b45309' : '#b91c1c'),
+                    textTransform: 'capitalize',
+                  }}>
+                    {soal.kesulitan}
+                  </span>
+                )}
               )}
               {soal.dibuatOlehAI && (
                 <span style={{
@@ -980,12 +1134,12 @@ const BankSoalKisiKisiModal = ({
             <p style={{ margin: '3px 0 0', fontSize: 12.5, color: '#64748b', display: 'flex', alignItems: 'center', gap: 6 }}>
               {punyaAksesBankSoalAktif ? <Lock size={12} color="#64748b" /> : <Sparkles size={12} color="#4f46e5" />}
               {loadingFs
-                ? 'Menyiapkan Bank Soal sesuai mapel Anda...'
+                ? 'Menyiapkan Bank Soal sesuai kelas & mapel Anda...'
                 : !punyaAksesBankSoalAktif
-                  ? `Mode Buat Soal AI untuk ${namaMapelAktif} (${jenjang}) · Bank Soal mapel lain tetap terkunci.`
+                  ? `Mode Buat Soal AI untuk ${namaMapelAktif} (${labelKelasAktif}) · Bank Soal mapel lain tetap terkunci.`
                   : bankSoalMapelAktif.length > 0
-                    ? `${bankSoalMapelAktif.length} soal Bank Soal tersedia untuk ${namaMapelAktif} (${jenjang}) + AI Pembuat Soal.`
-                    : `Stok Bank Soal ${namaMapelAktif} (${jenjang}) belum ada — AI siap langsung membuatkan soal baru sesuai kisi-kisi Anda.`}
+                    ? `${bankSoalMapelAktif.length} soal resmi tersedia di folder ${labelKelasAktif} · ${namaMapelAktif}.`
+                    : `Folder ${labelKelasAktif} · ${namaMapelAktif} sedang menyusul — tetap terkunci aman (tidak mencampur kelas lain), AI siap buatkan soal baru.`}
             </p>
           </div>
           <button
@@ -1052,10 +1206,37 @@ const BankSoalKisiKisiModal = ({
             </select>
 
             <select
+              value={kelasPilihan}
+              onChange={(e) => handleGantiKelas(e.target.value)}
+              style={{
+                padding: '7px 10px', borderRadius: 8,
+                border: isModeTka ? '1.5px solid #0d9488' : '1.5px solid #2563eb',
+                background: isModeTka ? '#f0fdfa' : '#eff6ff',
+                fontSize: 12.5, fontWeight: 700,
+                color: isModeTka ? '#0f766e' : '#1d4ed8',
+                cursor: 'pointer',
+              }}
+            >
+              <optgroup label={`📁 Latihan Harian per Kelas (${jenjang})`}>
+                {daftarOpsiKelasJenjang.map((k) => (
+                  <option key={k.kelas} value={String(k.kelas)}>
+                    {k.label} {k.jumlahSoal > 0 ? `(${k.jumlahSoal} soal)` : '(Menyusul)'}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="🎯 Khusus Ujian Lintas Bab">
+                <option value="TKA">
+                  {jenjang === 'SMA' ? '🎯 UTBK / TKA SMA (Lintas Bab)' : `🎯 Khusus TKA ${jenjang} (Lintas Bab)`}
+                </option>
+              </optgroup>
+            </select>
+
+            <select
               value={subtesKode}
               onChange={(e) => {
                 setSubtesKode(e.target.value);
                 setFilterBab('SEMUA');
+                setFilterSubbab('SEMUA');
                 setHasilSusun(null);
                 setAiStatusInfo(null);
               }}
@@ -1102,6 +1283,32 @@ const BankSoalKisiKisiModal = ({
 
         {/* Body */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '18px 22px' }}>
+          {/* Pagar Visual Anti-Salah-Kelas */}
+          <div style={{
+            marginBottom: 14, padding: '9px 13px', borderRadius: 10, fontSize: 12, lineHeight: 1.5,
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8,
+            background: isModeTka ? '#f0fdfa' : '#eff6ff',
+            border: `1px solid ${isModeTka ? '#99f6e4' : '#bfdbfe'}`,
+            color: isModeTka ? '#115e59' : '#1e40af',
+          }}>
+            <span>
+              {isModeTka ? (
+                <>
+                  <strong>🎯 Mode Khusus {labelKelasAktif}:</strong> Menampilkan soal kompilasi lintas bab/kelas khusus persiapan ujian akhir. Untuk latihan harian per bab, pilih kelas spesifik di dropdown atas.
+                </>
+              ) : (
+                <>
+                  <strong>🔒 Folder Terkunci — {labelKelasAktif}:</strong> Hanya menampilkan soal resmi <strong>{labelKelasAktif}</strong> sesuai urutan Bab Modul PDF. Soal kelas lain &amp; soal TKA tidak akan tercampur.
+                </>
+              )}
+            </span>
+            {!isModeTka && infoFolderKelasAktif?.status === 'menyusul' && (
+              <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: '#fef3c7', color: '#92400e' }}>
+                Folder Lokal Menyusul · AI Tetap Siap
+              </span>
+            )}
+          </div>
+
           {activeTab === 'kisi' ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {bankSoalMapelAktif.length === 0 && !loadingFs && (
@@ -1579,18 +1786,48 @@ const BankSoalKisiKisiModal = ({
                 {daftarBab.length > 0 && (
                   <select
                     value={filterBab}
-                    onChange={(e) => { setFilterBab(e.target.value); setLimitTampil(30); }}
+                    onChange={(e) => { setFilterBab(e.target.value); setFilterSubbab('SEMUA'); setLimitTampil(30); }}
                     style={{
                       padding: '8px 10px', borderRadius: 9, border: '1px solid #cbd5e1',
-                      background: '#fff', fontSize: 12.5, maxWidth: 240,
+                      background: '#fff', fontSize: 12.5, maxWidth: 260, fontWeight: 600,
                     }}
                   >
-                    <option value="SEMUA">Semua Bab</option>
+                    <option value="SEMUA">Semua Bab ({bankSoalMapelAktif.length} soal)</option>
                     {daftarBab.map((b) => (
-                      <option key={b} value={b}>{b}</option>
+                      <option key={b.nama} value={b.nama}>{b.nama} ({b.jumlah} soal)</option>
                     ))}
                   </select>
                 )}
+
+                {daftarSubbab.length > 0 && (
+                  <select
+                    value={filterSubbab}
+                    onChange={(e) => { setFilterSubbab(e.target.value); setLimitTampil(30); }}
+                    style={{
+                      padding: '8px 10px', borderRadius: 9, border: '1px solid #c4b5fd',
+                      background: '#f5f3ff', color: '#5b21b6', fontSize: 12.5, maxWidth: 260, fontWeight: 600,
+                    }}
+                  >
+                    <option value="SEMUA">Semua Subbab</option>
+                    {daftarSubbab.map((sb) => (
+                      <option key={sb.key} value={sb.key}>{sb.label} ({sb.jumlah})</option>
+                    ))}
+                  </select>
+                )}
+
+                <select
+                  value={filterKesulitan}
+                  onChange={(e) => { setFilterKesulitan(e.target.value); setLimitTampil(30); }}
+                  style={{
+                    padding: '8px 10px', borderRadius: 9, border: '1px solid #cbd5e1',
+                    background: '#fff', fontSize: 12.5,
+                  }}
+                >
+                  <option value="SEMUA">Semua Level</option>
+                  <option value="mudah">Mudah</option>
+                  <option value="sedang">Sedang</option>
+                  <option value="sulit">Sulit / HOTS</option>
+                </select>
 
                 <label style={{
                   display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600,
@@ -1608,8 +1845,34 @@ const BankSoalKisiKisiModal = ({
                 </label>
               </div>
 
-              <div style={{ fontSize: 12.5, color: '#64748b' }}>
-                Menampilkan {Math.min(limitTampil, daftarJelajah.length)} dari {daftarJelajah.length} soal
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <div style={{ fontSize: 12.5, color: '#64748b' }}>
+                  Menampilkan {Math.min(limitTampil, daftarJelajah.length)} dari <strong>{daftarJelajah.length}</strong> soal di folder <strong>{labelKelasAktif}</strong>
+                </div>
+                {daftarJelajah.length > 0 && (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => handlePilihAcakJelajah(5)}
+                      style={{
+                        padding: '5px 10px', borderRadius: 8, border: '1px solid #c7d2fe',
+                        background: '#eef2ff', color: '#4338ca', fontSize: 12, fontWeight: 700, cursor: 'pointer',
+                      }}
+                    >
+                      🎲 Pilih 5 Acak
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handlePilihAcakJelajah(10)}
+                      style={{
+                        padding: '5px 10px', borderRadius: 8, border: '1px solid #c7d2fe',
+                        background: '#eef2ff', color: '#4338ca', fontSize: 12, fontWeight: 700, cursor: 'pointer',
+                      }}
+                    >
+                      🎲 Pilih 10 Acak
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

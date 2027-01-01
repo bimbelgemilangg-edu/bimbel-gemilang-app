@@ -1084,6 +1084,26 @@ const ManageQuiz = () => {
     // disimpan). Untuk kuis yang sudah ada, database satu-satunya acuan.
     if (modulId) return;
 
+    // ✨ PREFILL DARI "MODUL PDF & BANK SOAL PEGANGAN TENTOR" (TERKUNCI PER KELAS)
+    const rawPrefill = sessionStorage.getItem('gemilang_prefill_quiz_bab');
+    if (rawPrefill) {
+      sessionStorage.removeItem('gemilang_prefill_quiz_bab');
+      localStorage.removeItem(draftKey);
+      try {
+        const prefill = JSON.parse(rawPrefill);
+        if (prefill?.questions?.length > 0) {
+          setQuestions(pastikanIdSoalUnik(prefill.questions, { mode: 'editor', prefix: 'bq' }));
+          if (prefill.quizTitle) setQuizTitle(prefill.quizTitle);
+          if (prefill.targetKelas) {
+            setPublishTarget('jenjang');
+            setSelectedKelas(prefill.targetKelas);
+          }
+          showToast(`📚 ${prefill.questions.length} soal resmi ${prefill.targetKelas || ''} siap diterbitkan! Cek target & klik Simpan.`);
+          return;
+        }
+      } catch (_e) { /* abaikan prefill rusak */ }
+    }
+
     const raw = localStorage.getItem(draftKey);
     if (raw) {
       try {

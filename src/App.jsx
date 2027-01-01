@@ -191,6 +191,7 @@ import TeacherProfile from './pages/teacher/TeacherProfile';
 import TeacherSchedule from './pages/teacher/TeacherSchedule';
 
 import ModulManager from './pages/teacher/modul/ModulManager';
+import ModulPeganganGuru from './pages/teacher/modul/ModulPeganganGuru';
 import CekTugasSiswa from './pages/teacher/modul/CekTugasSiswa';
 import ManageMateriGuru from './pages/teacher/modul/ManageMateri';
 import ManageQuiz from './pages/teacher/modul/ManageQuiz';
@@ -989,6 +990,7 @@ function App() {
         <Route path="/guru/grades/generate" element={<GuruPage><GenerateRaport /></GuruPage>} />
         <Route path="/guru/laporan-belajar" element={<GuruRoute><LaporanBelajarPage /></GuruRoute>} />
         <Route path="/guru/modul" element={<GuruPage><ModulManager /></GuruPage>} />
+        <Route path="/guru/modul-pegangan" element={<GuruPage><ModulPeganganGuru /></GuruPage>} />
         <Route path="/guru/modul/materi" element={<GuruPage><ManageMateriGuru /></GuruPage>} />
         <Route path="/guru/modul/tugas" element={<GuruPage><ManageTugas /></GuruPage>} />
         <Route path="/guru/modul/quiz" element={<GuruPage><ManageQuiz /></GuruPage>} />

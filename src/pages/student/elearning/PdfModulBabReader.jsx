@@ -315,6 +315,7 @@ export default function PdfModulBabReader({
   targetPage = null,
   isCompleted = false,
   isMobile = false,
+  unlockKunciDefault = false,
   onPageChange,
   onMarkComplete,
 }) {
@@ -324,7 +325,7 @@ export default function PdfModulBabReader({
   const [zoom, setZoom] = useState(1);
   const [loadingPdf, setLoadingPdf] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
-  const [kunciTerbuka, setKunciTerbuka] = useState(false);
+  const [kunciTerbuka, setKunciTerbuka] = useState(Boolean(unlockKunciDefault));
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [stageWidth, setStageWidth] = useState(isMobile ? 340 : 780);
   const [defaultAspectRatio, setDefaultAspectRatio] = useState(0.707);
@@ -354,11 +355,11 @@ export default function PdfModulBabReader({
   useEffect(() => {
     setCurrentPage(initialPage || 1);
     setZoom(1);
-    setKunciTerbuka(false);
+    setKunciTerbuka(Boolean(unlockKunciDefault));
     setErrorMsg('');
     pageElsRef.current = {};
     pendingScrollPageRef.current = initialPage > 1 ? initialPage : null;
-  }, [bab?.babId, initialPage]);
+  }, [bab?.babId, initialPage, unlockKunciDefault]);
 
   // Sinkronisasi lompat halaman dari daftar subbab di luar
   useEffect(() => {

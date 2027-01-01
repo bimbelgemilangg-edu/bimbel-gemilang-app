@@ -38,6 +38,10 @@ import {
 import RenderMath from '../RenderMath';
 import TeksSoalBergambar from '../TeksSoalBergambar';
 import { normalisasiButirSoal } from '../../utils/normalisasiSoalLatihan';
+import {
+  ambilBankSoalResmiPerKelas,
+  cekDokumenCocokKelasKetat,
+} from '../../data/bankSoalPerKelasRegistry';
 
 export default function ModalSiapkanLatihanSesi({
   schedule,
@@ -299,12 +303,25 @@ export default function ModalSiapkanLatihanSesi({
     };
   }, [kodeMapel, teacher, selectedKuisId]);
 
-  // 3. Muat Bank Soal Firestore sesuai Mapel & Jenjang
+  // 3. Muat Bank Soal Master Resmi Per Kelas (3.525 soal terkunci kelas) + Firestore sesuai Mapel & Kelas
   useEffect(() => {
     let mounted = true;
     const fetchBankSoal = async () => {
       setLoadingBank(true);
       try {
+        const teksJadwal = `${schedule?.title || ''} ${schedule?.program || ''} ${schedule?.level || ''}`;
+        const isSesiTkaUtbk = /\b(tka|utbk|snbt|pendampingan)\b/i.test(teksJadwal);
+        const kelasNum = Number(kelasAngka) || null;
+
+        // 0. Sumber UTAMA untuk sesi reguler: Bank Soal Master Resmi yang 100% terkunci ke kelasNum
+        const masterItems = (!isSesiTkaUtbk && kelasNum)
+          ? ambilBankSoalResmiPerKelas({
+              kelas: kelasNum,
+              mapelKode: kodeMapel,
+              format: 'sesi',
+            }).map((s, idx) => normalisasiButirSoal(s, idx)).filter((n) => n && n.teksSoal)
+          : [];
+
         const rawDocs = new Map();
         const namaLengkap = namaMapelLengkap(kodeMapel) || '';
         const mapelAliases = {
@@ -348,8 +365,8 @@ export default function ModalSiapkanLatihanSesi({
           // Abaikan jika query 'in' mapel belum diindeks
         }
 
-        // 3. Fallback: jika hasil tertarget masih sedikit (< 10), ambil dari koleksi umum dengan batas lebih besar (1000)
-        if (rawDocs.size < 10) {
+        // 3. Fallback Firestore hanya jika stok master + tertarget masih sedikit (< 10)
+        if (masterItems.length + rawDocs.size < 10) {
           try {
             const qUmum = query(collection(db, 'bank_soal'), limit(1000));
             const snapUmum = await getDocs(qUmum);
@@ -363,6 +380,10 @@ export default function ModalSiapkanLatihanSesi({
 
         const items = [];
         rawDocs.forEach((raw) => {
+          // Pagar anti-salah-kelas: di sesi reguler (bukan TKA/UTBK), soal Firestore wajib cocok kelasNum
+          if (!isSesiTkaUtbk && kelasNum && !cekDokumenCocokKelasKetat(raw, kelasNum)) {
+            return;
+          }
           const norm = normalisasiButirSoal(raw, items.length);
           if (norm && norm.teksSoal) {
             items.push(norm);
@@ -370,7 +391,7 @@ export default function ModalSiapkanLatihanSesi({
         });
 
         // Filter butir yang relevan dengan mapel dan jenjang sesi
-        const relevan = items.filter((it) => {
+        const relevanFirestore = items.filter((it) => {
           const m = normalisasiKodeMapel(it.mapel);
           if (m !== kodeMapel) return false;
 
@@ -404,7 +425,17 @@ export default function ModalSiapkanLatihanSesi({
           return true;
         });
 
-        setBankSoalList(relevan);
+        // Gabungkan Bank Soal Master Resmi Per Kelas (prioritas utama) + Firestore tanpa duplikat ID
+        const seenIds = new Set();
+        const gabungan = [];
+        for (const s of [...masterItems, ...relevanFirestore]) {
+          const sid = String(s.id || '');
+          if (sid && seenIds.has(sid)) continue;
+          if (sid) seenIds.add(sid);
+          gabungan.push(s);
+        }
+
+        setBankSoalList(gabungan);
       } catch (err) {
         console.warn('Gagal memuat bank_soal:', err);
       } finally {
@@ -416,7 +447,7 @@ export default function ModalSiapkanLatihanSesi({
     return () => {
       mounted = false;
     };
-  }, [kodeMapel, jenjangSesi]);
+  }, [kodeMapel, jenjangSesi, kelasAngka, schedule]);
 
   // 4A. Tambah Butir Soal Mandiri (Otonomi Privat Tentor)
   const handleTambahSoalMandiri = () => {

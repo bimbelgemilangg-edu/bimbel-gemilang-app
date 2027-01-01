@@ -73,6 +73,13 @@ const SidebarGuru = () => {
       badgeColor: '#0d9488',
     },
     {
+      name: 'Modul & Bank Soal',
+      path: '/guru/modul-pegangan',
+      icon: <BookOpen size={20} />,
+      badge: 'Per Kelas',
+      badgeColor: '#2563eb',
+    },
+    {
       name: 'Latihan & Kuis Kelas',
       path: '/guru/modul',
       icon: <FileQuestion size={20} />,
