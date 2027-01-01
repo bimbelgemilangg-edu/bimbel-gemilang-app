@@ -97,6 +97,7 @@ import StudentFinance from './pages/admin/students/StudentFinance';
 import EditStudent from './pages/admin/students/EditStudent';
 
 import FinanceLayout from './pages/admin/finance/FinanceLayout';
+import KalkulatorGemilangPro from './pages/admin/finance/KalkulatorGemilangPro';
 
 import TeacherList from './pages/admin/teachers/TeacherList';
 import TeacherSalaries from './pages/admin/teachers/TeacherSalaries';
@@ -180,6 +181,7 @@ import BatalkanUjiCobaPage from './pages/admin/bank-soal/BatalkanUjiCobaPage';
 import TeacherDashboard from './pages/teacher/TeacherDashboard';
 import TeacherHistory from './pages/teacher/TeacherHistory';
 import TeacherAttendance from './pages/teacher/TeacherAttendance';
+import TrackerPertemuanGuru from './pages/teacher/TrackerPertemuanGuru';
 import KartuBimbinganGuru from './pages/teacher/KartuBimbinganGuru';
 
 import TeacherInputGrade from './pages/teacher/grades/TeacherInputGrade';
@@ -785,6 +787,7 @@ function App() {
 
         {/* KEUANGAN */}
         <Route path="/admin/finance" element={<AdminRoute><FinanceLayout /></AdminRoute>} />
+        <Route path="/admin/kalkulator-harga" element={<AdminRoute><KalkulatorGemilangPro /></AdminRoute>} />
         <Route path="/admin/finance/income" element={<Navigate to="/admin/finance" replace />} />
         <Route path="/admin/finance/expense" element={<Navigate to="/admin/finance" replace />} />
         <Route path="/admin/finance/debt" element={<Navigate to="/admin/finance" replace />} />
@@ -977,6 +980,7 @@ function App() {
         <Route path="/guru/profile" element={<GuruPage><TeacherProfile /></GuruPage>} />
         <Route path="/guru/schedule" element={<GuruPage><TeacherSchedule /></GuruPage>} />
         <Route path="/guru/attendance" element={<GuruPage><TeacherAttendance /></GuruPage>} />
+        <Route path="/guru/tracker-pertemuan" element={<GuruPage><TrackerPertemuanGuru /></GuruPage>} />
         <Route path="/guru/kartu-bimbingan" element={<GuruPage><KartuBimbinganGuru /></GuruPage>} />
         <Route path="/guru/history" element={<GuruPage><TeacherHistory /></GuruPage>} />
         <Route path="/guru/class-session/:id" element={<GuruPage><ClassSession /></GuruPage>} />

@@ -1,34 +1,62 @@
 // src/utils/kuotaEnglishCourse.js
 // ============================================================
-// KUOTA SESI PERTEMUAN ENGLISH COURSE (Aturan Bimbel Gemilang):
-// English Course dihitung BERDASARKAN KUOTA PERTEMUAN (8x sesi per bulan),
-// BUKAN habis berdasarkan tanggal kalender 30 hari.
+// KUOTA SESI PERTEMUAN ENGLISH COURSE (TAHAP 4 — ATURAN 2027):
+// English Course dihitung BERDASARKAN KUOTA PERTEMUAN (8x sesi/bulan
+// atau totalSesiCustom untuk prorata masuk tengah bulan seperti Arjuna).
 //
-// Aturan:
-// 1. 1 Bulan paket = 8x pertemuan (sesi).
-//    2 Bulan = 16x pertemuan, 3 Bulan = 24x pertemuan, dst.
-// 2. Dicocokkan dengan absensi guru (teacher_logs.daftarSiswaHadir)
-//    dan absensi siswa (attendance dengan status 'Hadir').
-// 3. Status "HABIS" hanya terjadi jika siswa sudah mengikuti >= kuota sesi.
-// 4. Jika waktu kalender sudah lewat tapi sesi belum mencapai kuota (misal baru
-//    4/8 sesi karena libur/izin), paket TETAP AKTIF sampai 8 sesi selesai.
+// ATURAN RESMI PEMOTONGAN KUOTA (CREDIT BURN RULE — 2027):
+//   1. Kelas Jalan + Siswa HADIR               -> -1 sesi (Terpakai)
+//   2. Kelas Jalan + Siswa ALFA / IZIN / SAKIT -> -1 sesi (Terpakai — tanggung jawab
+//      bimbel & tentor sudah ditunaikan hari itu, tidak gratis/menggantung!)
+//   3. Tentor Berhalangan / Kelas Libur / Diganti -> 0 sesi (Kuota Utuh!)
+//   4. Batas awal siklus PERSIS tanggalMulai paket aktif (menutup bug lama
+//      -14 hari yang menarik sesi bulan sebelumnya ke siklus paket baru).
 // ============================================================
 
 export const SESI_PER_BULAN_ENGLISH = 8;
 
-/**
- * Cek apakah string program merujuk ke English Course
- */
+/** Cek apakah string program merujuk ke English Course. */
 export function isProgramEnglish(namaOrType = '') {
   const s = String(namaOrType || '').toLowerCase();
   return s.includes('english') || s.includes('ec ') || s.startsWith('std-en');
 }
 
 /**
- * Ekstrak dan dedup seluruh sesi English Course yang dihadiri siswa
- * dari dua sumber data resmi:
- * 1. Koleksi attendance (status == 'Hadir' dan mapel/isEnglishCourse cocok)
- * 2. Koleksi teacher_logs (program == 'English' dan siswa ada di daftarSiswaHadir)
+ * Klasifikasikan status kehadiran terhadap pemotongan kuota English Course:
+ * - 'libur_diganti'           : 0 sesi (tentor berhalangan / kelas diliburkan / dijadwalkan ulang)
+ * - 'hadir'                   : -1 sesi (siswa hadir)
+ * - 'tidak_hadir_kelas_jalan' : -1 sesi (siswa alfa/izin/sakit saat kelas tetap berjalan)
+ */
+export function klasifikasiStatusKuotaEnglish(rawStatus = 'Hadir') {
+  const s = String(rawStatus || 'Hadir').trim().toLowerCase();
+  if (
+    s.includes('libur') ||
+    s.includes('diganti') ||
+    s.includes('reschedule') ||
+    s.includes('berhalangan') ||
+    s.includes('batal') ||
+    s.includes('tunda')
+  ) {
+    return { potongKuota: false, kategori: 'libur_diganti', label: 'Libur / Diganti Tentor (0 sesi)' };
+  }
+  if (
+    s.includes('alfa') ||
+    s.includes('alpha') ||
+    s.includes('izin') ||
+    s.includes('sakit') ||
+    s.includes('tidak hadir') ||
+    s.includes('absen') ||
+    s.includes('bolos')
+  ) {
+    return { potongKuota: true, kategori: 'tidak_hadir_kelas_jalan', label: 'Tidak Hadir — Kelas Jalan (-1 sesi)' };
+  }
+  return { potongKuota: true, kategori: 'hadir', label: 'Hadir (-1 sesi)' };
+}
+
+/**
+ * Ekstrak dan dedup seluruh sesi English Course siswa sejak `tanggalMulai` siklus aktif
+ * dari 2 sumber: `attendance` dan `teacher_logs`.
+ * Mengembalikan { daftarSesi (memotong kuota), daftarLiburDiganti (0 sesi) }.
  */
 export function ekstrakSesiEnglishSiswa({
   studentId = '',
@@ -41,66 +69,59 @@ export function ekstrakSesiEnglishSiswa({
   const sId = String(studentId || '').trim();
   const dId = String(docId || '').trim();
   const sNama = String(studentNama || '').toLowerCase().replace(/\s+/g, ' ').trim();
-  const tglMulai = String(tanggalMulai || '').slice(0, 10);
+  // Tutup bug lama (-14 hari): batas awal siklus PERSIS tanggalMulai paket aktif!
+  const batasAwal = /^\d{4}-\d{2}-\d{2}/.test(String(tanggalMulai || ''))
+    ? String(tanggalMulai).slice(0, 10)
+    : '';
 
-  // Batas awal pencarian sesi:
-  // Berikan toleransi mundur hingga 14 hari sebelum tanggalMulai bila siswa
-  // sudah masuk kelas beberapa hari sebelum admin sempat menginput paket/pembayaran.
-  let batasAwal = '';
-  if (tglMulai) {
-    try {
-      const d = new Date(tglMulai);
-      if (!Number.isNaN(d.getTime())) {
-        d.setDate(d.getDate() - 14);
-        batasAwal = d.toISOString().slice(0, 10);
-      }
-    } catch {
-      batasAwal = tglMulai;
-    }
-  }
-  if (!batasAwal) batasAwal = tglMulai;
+  const cocokSiswa = (candId, candNama) => {
+    const cid = String(candId || '').trim();
+    const cnm = String(candNama || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    return (
+      (sId && cid === sId) ||
+      (dId && cid === dId) ||
+      (sNama && cnm && (cnm === sNama || cnm.includes(sNama) || sNama.includes(cnm)))
+    );
+  };
 
   // Map unik per tanggal (1 hari = 1 sesi)
-  const sesiMap = new Map();
+  const sesiTerpakaiMap = new Map();
+  const sesiLiburMap = new Map();
 
-  // 1. Dari koleksi attendance
+  // 1. Dari koleksi attendance (sumber utama, termasuk input Tracker Pertemuan Tentor)
   if (Array.isArray(attendanceList)) {
     for (const att of attendanceList) {
       if (!att) continue;
       const tgl = String(att.date || att.tanggal || '').slice(0, 10);
       if (!tgl) continue;
-      if (batasAwal && tgl < batasAwal) continue; // sesi jauh sebelum periode paket diabaikan
+      if (batasAwal && tgl < batasAwal) continue;
 
-      // Cek apakah ini sesi English Course
       const isEng = Boolean(att.isEnglishCourse) || isProgramEnglish(att.mapel || att.subject || att.program || att.kategori);
       if (!isEng) continue;
 
-      // Cek apakah siswa ini yang hadir
-      const attSid = String(att.studentId || att.nim || '').trim();
-      const attNama = String(att.studentName || att.namaSiswa || att.nama || '').toLowerCase().replace(/\s+/g, ' ').trim();
+      if (!cocokSiswa(att.studentId || att.nim, att.studentName || att.namaSiswa || att.nama)) continue;
 
-      const isMatchStudent =
-        (sId && attSid === sId) ||
-        (dId && attSid === dId) ||
-        (sNama && (attNama === sNama || attNama.includes(sNama) || sNama.includes(attNama)));
-
-      if (!isMatchStudent) continue;
-
-      // Status kehadiran: Hadir dihitung sebagai sesi yang dipakai
-      const status = String(att.status || 'Hadir').trim();
-      if (status !== 'Hadir') continue;
-
-      sesiMap.set(tgl, {
+      const klas = klasifikasiStatusKuotaEnglish(att.status || 'Hadir');
+      const entri = {
         tanggal: tgl,
         guru: att.teacherName || att.namaGuru || 'Tentor English',
         materi: att.materiHariIni || att.materi || att.englishTopic || att.mapel || 'English Course Session',
-        status: 'Hadir',
-        sumber: 'Absensi Siswa'
-      });
+        status: String(att.status || 'Hadir').trim(),
+        kategoriKuota: klas.kategori,
+        potongKuota: klas.potongKuota,
+        sumber: 'Absensi / Tracker',
+      };
+
+      if (klas.potongKuota) {
+        sesiTerpakaiMap.set(tgl, entri);
+        sesiLiburMap.delete(tgl);
+      } else {
+        if (!sesiTerpakaiMap.has(tgl)) sesiLiburMap.set(tgl, entri);
+      }
     }
   }
 
-  // 2. Dari koleksi teacher_logs (jurnal mengajar guru)
+  // 2. Dari koleksi teacher_logs (jurnal mengajar guru — Hadir maupun Tidak Hadir saat kelas jalan)
   if (Array.isArray(teacherLogs)) {
     for (const tlog of teacherLogs) {
       if (!tlog) continue;
@@ -111,50 +132,65 @@ export function ekstrakSesiEnglishSiswa({
       const isEng = Boolean(tlog.isEnglishCourse) || isProgramEnglish(tlog.program || tlog.tipeKelas || tlog.kelasNama || tlog.detail || tlog.sdMapel);
       if (!isEng) continue;
 
-      const hadirList = Array.isArray(tlog.daftarSiswaHadir)
+      const daftarHadir = Array.isArray(tlog.daftarSiswaHadir)
         ? tlog.daftarSiswaHadir
         : Array.isArray(tlog.daftarSiswa)
         ? tlog.daftarSiswa
         : Array.isArray(tlog.students)
         ? tlog.students
         : [];
+      const daftarTidakHadir = Array.isArray(tlog.daftarSiswaTidakHadir) ? tlog.daftarSiswaTidakHadir : [];
 
-      const studentInLog = hadirList.find((s) => {
-        if (!s) return false;
-        const sid = String(s.id || s.studentId || s.nim || '').trim();
-        const snama = String(s.nama || s.namaSiswa || s.studentName || '').toLowerCase().replace(/\s+/g, ' ').trim();
-        return (sId && sid === sId) ||
-               (dId && sid === dId) ||
-               (sNama && (snama === sNama || snama.includes(sNama) || sNama.includes(snama)));
-      });
+      const cocokHadir = daftarHadir.find((s) => s && cocokSiswa(s.id || s.studentId || s.nim, s.nama || s.namaSiswa || s.studentName));
+      const cocokAbsen = !cocokHadir && daftarTidakHadir.find((s) => s && cocokSiswa(s.id || s.studentId || s.nim, s.nama || s.namaSiswa || s.studentName));
 
-      if (studentInLog) {
-        // Jika sudah ada dari attendance, lengkapi data gurunya
-        const existing = sesiMap.get(tgl);
-        if (existing) {
-          existing.guru = existing.guru || tlog.namaGuru || 'Tentor English';
-          if (tlog.materiHariIni && (!existing.materi || existing.materi.includes('English Course Session'))) {
-            existing.materi = tlog.materiHariIni;
-          }
-        } else {
-          sesiMap.set(tgl, {
+      const matched = cocokHadir || cocokAbsen;
+      if (!matched) continue;
+
+      const rawSt = matched.status || (cocokAbsen ? 'Alfa (Kelas Jalan)' : 'Hadir');
+      const klas = klasifikasiStatusKuotaEnglish(rawSt);
+
+      if (!klas.potongKuota) {
+        if (!sesiTerpakaiMap.has(tgl)) {
+          sesiLiburMap.set(tgl, {
             tanggal: tgl,
             guru: tlog.namaGuru || 'Tentor English',
-            materi: tlog.materiHariIni || tlog.englishTopic || tlog.detail || tlog.sdTopik || 'English Course Session',
-            status: 'Hadir',
-            sumber: 'Jurnal Guru'
+            materi: tlog.materiHariIni || tlog.englishTopic || tlog.detail || 'Kelas Diganti',
+            status: rawSt,
+            kategoriKuota: klas.kategori,
+            potongKuota: false,
+            sumber: 'Jurnal Guru',
           });
         }
+        continue;
+      }
+
+      const existing = sesiTerpakaiMap.get(tgl);
+      if (existing) {
+        existing.guru = existing.guru || tlog.namaGuru || 'Tentor English';
+        if (tlog.materiHariIni && (!existing.materi || existing.materi.includes('English Course Session'))) {
+          existing.materi = tlog.materiHariIni;
+        }
+      } else {
+        sesiTerpakaiMap.set(tgl, {
+          tanggal: tgl,
+          guru: tlog.namaGuru || 'Tentor English',
+          materi: tlog.materiHariIni || tlog.englishTopic || tlog.detail || tlog.sdTopik || 'English Course Session',
+          status: rawSt,
+          kategoriKuota: klas.kategori,
+          potongKuota: true,
+          sumber: 'Jurnal Guru',
+        });
       }
     }
   }
 
-  // Urutkan berdasarkan tanggal ascending
-  return Array.from(sesiMap.values()).sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+  return Array.from(sesiTerpakaiMap.values()).sort((a, b) => a.tanggal.localeCompare(b.tanggal));
 }
 
 /**
- * Hitung kuota, sesi terpakai, sisa sesi, dan status masa aktif English Course
+ * Hitung kuota, sesi terpakai (termasuk Hadir + Alfa/Izin kelas jalan),
+ * rincian kategori, sisa sesi, dan status masa aktif English Course.
  */
 export function hitungKuotaEnglishCourse({
   durasiBulan = 1,
@@ -165,7 +201,8 @@ export function hitungKuotaEnglishCourse({
   totalSesiCustom = null
 } = {}) {
   const durasi = Math.max(1, parseInt(durasiBulan || 1, 10) || 1);
-  const totalKuota = totalSesiCustom ? Math.max(1, parseInt(totalSesiCustom, 10)) : (durasi * SESI_PER_BULAN_ENGLISH);
+  const customSesi = totalSesiCustom || student?.totalSesiCustom || null;
+  const totalKuota = customSesi ? Math.max(1, parseInt(customSesi, 10)) : (durasi * SESI_PER_BULAN_ENGLISH);
 
   const studentId = student.studentId || '';
   const docId = student.id || student.docId || '';
@@ -181,6 +218,8 @@ export function hitungKuotaEnglishCourse({
   });
 
   const sesiTerpakai = daftarSesi.length;
+  const hadirCount = daftarSesi.filter((s) => s.kategoriKuota === 'hadir').length;
+  const tidakHadirTerpakaiCount = daftarSesi.filter((s) => s.kategoriKuota === 'tidak_hadir_kelas_jalan').length;
   const sisaSesi = Math.max(0, totalKuota - sesiTerpakai);
   const isHabis = sesiTerpakai >= totalKuota;
   const isHampirHabis = !isHabis && sisaSesi <= 2;
@@ -203,6 +242,8 @@ export function hitungKuotaEnglishCourse({
     durasiBulan: durasi,
     totalKuota,
     sesiTerpakai,
+    hadirCount,
+    tidakHadirTerpakaiCount,
     sisaSesi,
     isHabis,
     isHampirHabis,
@@ -216,6 +257,7 @@ export function hitungKuotaEnglishCourse({
 export default {
   SESI_PER_BULAN_ENGLISH,
   isProgramEnglish,
+  klasifikasiStatusKuotaEnglish,
   ekstrakSesiEnglishSiswa,
   hitungKuotaEnglishCourse
 };

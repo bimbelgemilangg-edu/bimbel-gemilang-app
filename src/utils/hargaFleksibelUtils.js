@@ -1,18 +1,32 @@
 // src/utils/hargaFleksibelUtils.js
 // ============================================================
-// SISTEM HARGA FLEKSIBEL TERKONTROL (TAHAP 3 — 2027)
-// Menjawab realitas operasional Bimbel Gemilang (siswa masuk kapan saja,
-// kelas 6/9/12 mepet TKA, kepotong libur semester, English Course masuk
-// tengah bulan seperti kasus Arjuna) TANPA mengorbankan kontrol keuangan:
-//   1. Prorata Mingguan (Reguler/Privat/TKA): (tarifBulanan / 4) × minggu,
-//      dibulatkan rapi ke kelipatan Rp 5.000.
-//   2. Prorata per Sesi (English Course 8x/bln): (tarifBulanan / 8) × sesi,
-//      menyimpan totalSesiCustom agar kuota tracker klop (mis. 0/5 sesi).
-//   3. Kode Alasan Baku Wajib setiap kali harga deal ≠ harga katalog
-//      (diskon, prorata, atau bebas biaya daftar) -> otomatis masuk
-//      Radar Konfirmasi Harga Khusus di Portal Owner.
+// PATOKAN HARGA RESMI GEMILANG PRO & KONTROL HARGA FLEKSIBEL (2027)
+// Menggabungkan patokan resmi Kalkulator Harga Gemilang Pro + kontrol audit Owner:
+//   1. Patokan Resmi Gemilang Pro:
+//      • Lunas 1–3 bln : 0% diskon (harga normal)
+//      • Lunas 4–5 bln : 5% diskon resmi (bulat kelipatan Rp 5.000)
+//      • Lunas >= 6 bln: 10% diskon resmi (bulat kelipatan Rp 5.000)
+//      • Cicilan       : TANPA diskon lunas (harga normal utuh)
+//        Tenor baku: 1 bln -> 1x | 2–5 bln -> 2x | 6–8 bln -> 3x | 9–12 bln -> 4x | >12 bln -> 6x
+//   2. Prorata per Sesi khusus English Course (kasus Arjuna masuk tengah bulan, N dari 8 sesi/bln).
+//   3. Diskon TAMBAHAN di luar patokan resmi Gemilang Pro, bebas biaya daftar, prorata English,
+//      geser tenggat, & override telat bayar wajib alasan + masuk Radar Konfirmasi Owner.
 // Semua fungsi MURNI & teruji (tests/hargaFleksibelUtils.test.mjs).
 // ============================================================
+
+import { tambahBulanKeTanggal } from './durasiPaket.js';
+import { bagiNominalEksak } from './cicilanUtils.js';
+
+export const PROGRAM_GEMILANG_PRO_DEFAULT = [
+  { id: 'sd3-5', name: 'SD Kelas 3–5', jenjang: 'SD', basePrice: 250000 },
+  { id: 'sd6', name: 'SD Kelas 6 + TKA', jenjang: 'SD', basePrice: 300000 },
+  { id: 'smp7-8', name: 'SMP Kelas 7–8', jenjang: 'SMP', basePrice: 300000 },
+  { id: 'smp9', name: 'SMP Kelas 9 + TKA', jenjang: 'SMP', basePrice: 350000 },
+  { id: 'sma10-11-wajib', name: 'SMA Kelas 10–11 Wajib', jenjang: 'SMA', basePrice: 300000 },
+  { id: 'sma10-11-lengkap', name: 'SMA Kelas 10–11 Lengkap', jenjang: 'SMA', basePrice: 450000 },
+  { id: 'sma12-wajib', name: 'SMA Kelas 12 Wajib + TKA', jenjang: 'SMA', basePrice: 350000 },
+  { id: 'sma12-lengkap', name: 'SMA Kelas 12 Lengkap + TKA', jenjang: 'SMA', basePrice: 500000 },
+];
 
 export const KODE_ALASAN_HARGA = [
   { kode: 'MEPET_UJIAN', label: 'Mepet Ujian / TKA (Durasi Efektif Khusus)' },
@@ -34,6 +48,7 @@ export const JENIS_RADAR_HARGA_KHUSUS = [
   'penyesuaian_harga',
   'perpanjangan_harga_khusus',
   'geser_tenggat_cicilan',
+  'override_telat_bayar',
 ];
 
 const isTanggalISO = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '').slice(0, 10));
@@ -54,29 +69,59 @@ export function bulatkanKelipatan5000(nominal = 0) {
   return Math.round(n / 5000) * 5000;
 }
 
+/** Tenor cicilan default resmi sesuai patokan Kalkulator Gemilang Pro. */
+export function tenorDefaultGemilangPro(durasiBulan = 1) {
+  const m = Math.max(1, Math.floor(Number(durasiBulan) || 1));
+  if (m <= 1) return 1;
+  if (m <= 5) return 2;
+  if (m <= 8) return 3;
+  if (m <= 12) return 4;
+  return 6;
+}
+
 /**
- * Prorata Mingguan (Reguler / Privat / Intensif jelang TKA atau kepotong libur).
- * Rumus: (hargaBulanan / 4) × jumlahMinggu, dibulatkan ke kelipatan Rp 5.000.
+ * Hitung harga Lunas & Cicilan berdasarkan patokan resmi Gemilang Pro:
+ * - Lunas 1–3 bln : 0% diskon (harga normal)
+ * - Lunas 4–5 bln : 5% diskon (bulat kelipatan Rp 5.000)
+ * - Lunas >= 6 bln: 10% diskon (bulat kelipatan Rp 5.000)
+ * - Cicilan       : TANPA diskon lunas (totalNormal utuh dibagi eksak ke tenor baku)
  */
-export function hitungProrataMingguan({
+export function hitungPaketGemilangPro({
   hargaBulanan = 0,
-  jumlahMinggu = 1,
+  durasiBulan = 4,
   tanggalMulai = '',
 } = {}) {
   const tarif = Math.max(0, Math.round(Number(hargaBulanan) || 0));
-  const minggu = Math.max(1, Math.min(52, Math.floor(Number(jumlahMinggu) || 0)));
-  const mentah = (tarif / 4) * minggu;
-  const nominalProrata = bulatkanKelipatan5000(mentah);
-  const tanggalSelesai = tambahHariISO(tanggalMulai, minggu * 7);
+  const durasi = Math.max(1, Math.min(60, Math.floor(Number(durasiBulan) || 1)));
+  const totalNormal = tarif * durasi;
+
+  const persenDiskonLunas = durasi >= 6 ? 10 : (durasi >= 4 ? 5 : 0);
+  const hargaLunas = persenDiskonLunas > 0
+    ? bulatkanKelipatan5000(totalNormal * (1 - persenDiskonLunas / 100))
+    : totalNormal;
+  const diskonLunasResmi = Math.max(0, totalNormal - hargaLunas);
+
+  const tenorDefault = tenorDefaultGemilangPro(durasi);
+  const rincianCicilan = bagiNominalEksak(totalNormal, tenorDefault);
+  const nominalCicilan = rincianCicilan[0] || totalNormal;
+
+  const tglMulai = isTanggalISO(tanggalMulai) ? String(tanggalMulai).slice(0, 10) : '';
+  const tanggalSelesai = tglMulai ? tambahBulanKeTanggal(tglMulai, durasi) : '';
+
   return {
-    mode: 'prorata_mingguan',
     hargaBulanan: tarif,
-    jumlahMinggu: minggu,
-    tarifPerMinggu: Math.round(tarif / 4),
-    nominalProrata,
-    tanggalMulai: isTanggalISO(tanggalMulai) ? String(tanggalMulai).slice(0, 10) : '',
+    durasiBulan: durasi,
+    totalNormal,
+    persenDiskonLunas,
+    diskonLunasResmi,
+    hargaLunas,
+    tenorDefault,
+    nominalCicilan,
+    rincianCicilan,
+    totalCicilan: totalNormal,
+    tanggalMulai: tglMulai,
     tanggalSelesai,
-    durasiBulanSetara: Math.max(1, Math.ceil(minggu / 4)),
+    peringatanDurasiPendek: durasi < 4,
   };
 }
 
@@ -113,7 +158,7 @@ export function hitungProrataSesiEnglish({
 }
 
 /**
- * Validasi pengecualian harga: setiap kali harga deal != harga katalog,
+ * Validasi pengecualian harga: setiap kali harga deal != harga patokan resmi,
  * admin WAJIB memilih kode alasan baku + catatan singkat (>= 4 karakter).
  */
 export function validasiPengecualianHarga({
@@ -134,14 +179,14 @@ export function validasiPengecualianHarga({
   if (!kodeValid) {
     return {
       ok: false,
-      error: 'Harga berbeda dari katalog standar — WAJIB pilih Kategori Alasan terlebih dahulu (jejak audit Owner).',
+      error: 'Harga di luar patokan resmi Gemilang Pro — WAJIB pilih Kategori Alasan terlebih dahulu (jejak audit Owner).',
     };
   }
   const catBersih = String(catatan || '').trim();
   if (catBersih.length < 4) {
     return {
       ok: false,
-      error: 'WAJIB isi catatan singkat (minimal 4 karakter) untuk menjelaskan alasan diskon/harga khusus kepada Owner.',
+      error: 'WAJIB isi catatan singkat (minimal 4 karakter) untuk menjelaskan alasan diskon khusus kepada Owner.',
     };
   }
   return {
@@ -194,12 +239,14 @@ export function saringRadarHargaKhusus(koreksiLogs = []) {
 }
 
 export default {
+  PROGRAM_GEMILANG_PRO_DEFAULT,
   KODE_ALASAN_HARGA,
   LABEL_KODE_ALASAN,
   JENIS_RADAR_HARGA_KHUSUS,
   tambahHariISO,
   bulatkanKelipatan5000,
-  hitungProrataMingguan,
+  tenorDefaultGemilangPro,
+  hitungPaketGemilangPro,
   hitungProrataSesiEnglish,
   validasiPengecualianHarga,
   saringRadarHargaKhusus,

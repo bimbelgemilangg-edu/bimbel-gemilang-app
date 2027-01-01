@@ -177,6 +177,90 @@ export function rencanaDurasiKesepakatan({ tanggalMulai = '', durasiKesepakatan 
   return { durasiBulan: d, tanggalSelesai: tambahBulanKeTanggal(mulai, d), peringatan: '' };
 }
 
+/**
+ * TAHAP 4 (2027) — Deteksi Absensi Selama Masa Telat Bayar (Tutup Celah "12 Hari Gratis"):
+ * Jika paket siswa habis tgl 12 dan baru membayar tgl 24:
+ *   • Ada >= 1 kehadiran pada rentang (12 < tgl <= 24) -> siswa TETAP MASUK bimbel!
+ *     WAJIB disambung dari tanggal 12 ('sambung_lama') agar tidak ada hari gratis.
+ *   • 0 kehadiran pada rentang tersebut -> siswa benar-benar off/cuti,
+ *     aman menggunakan 'mulai_baru' dari tgl 24.
+ */
+export function deteksiAbsensiMasaTelat({
+  tanggalSelesaiLama = '',
+  tanggalBayar = '',
+  attendanceList = [],
+  teacherLogs = [],
+  student = {},
+} = {}) {
+  const selesai = /^\d{4}-\d{2}-\d{2}/.test(String(tanggalSelesaiLama || ''))
+    ? String(tanggalSelesaiLama).slice(0, 10)
+    : '';
+  const bayar = /^\d{4}-\d{2}-\d{2}/.test(String(tanggalBayar || ''))
+    ? String(tanggalBayar).slice(0, 10)
+    : '';
+
+  if (!selesai || !bayar || bayar <= selesai) {
+    return {
+      sudahLewat: false,
+      jumlahHadir: 0,
+      daftarTanggalHadir: [],
+      wajibSambungLama: false,
+      modeDisarankan: 'sambung_lama',
+    };
+  }
+
+  const sId = String(student?.studentId || '').trim();
+  const dId = String(student?.id || student?.docId || '').trim();
+  const sNama = String(student?.nama || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const cocok = (cid, cnm) => {
+    const idStr = String(cid || '').trim();
+    const nmStr = String(cnm || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    return (sId && idStr === sId) || (dId && idStr === dId) || (sNama && nmStr && (nmStr === sNama || nmStr.includes(sNama) || sNama.includes(nmStr)));
+  };
+
+  const tglSet = new Set();
+
+  for (const att of (Array.isArray(attendanceList) ? attendanceList : [])) {
+    if (!att) continue;
+    const tgl = String(att.date || att.tanggal || '').slice(0, 10);
+    if (!tgl || tgl <= selesai || tgl > bayar) continue;
+    const st = String(att.status || 'Hadir').trim().toLowerCase();
+    if (st !== 'hadir') continue;
+    if (cocok(att.studentId || att.nim, att.studentName || att.namaSiswa || att.nama)) {
+      tglSet.add(tgl);
+    }
+  }
+
+  for (const tlog of (Array.isArray(teacherLogs) ? teacherLogs : [])) {
+    if (!tlog) continue;
+    const tgl = String(tlog.tanggal || tlog.date || '').slice(0, 10);
+    if (!tgl || tgl <= selesai || tgl > bayar) continue;
+    const hadirList = Array.isArray(tlog.daftarSiswaHadir)
+      ? tlog.daftarSiswaHadir
+      : Array.isArray(tlog.daftarSiswa)
+      ? tlog.daftarSiswa
+      : [];
+    const ketemu = hadirList.some((x) => {
+      if (!x) return false;
+      const st = String(x.status || 'Hadir').trim().toLowerCase();
+      if (st !== 'hadir') return false;
+      return cocok(x.id || x.studentId || x.nim, x.nama || x.namaSiswa || x.studentName);
+    });
+    if (ketemu) tglSet.add(tgl);
+  }
+
+  const daftarTanggalHadir = Array.from(tglSet).sort();
+  const jumlahHadir = daftarTanggalHadir.length;
+
+  return {
+    sudahLewat: true,
+    jumlahHadir,
+    daftarTanggalHadir,
+    wajibSambungLama: jumlahHadir > 0,
+    modeDisarankan: jumlahHadir > 0 ? 'sambung_lama' : 'mulai_baru',
+  };
+}
+
 export default {
   PRESET_DURASI,
   LABEL_DURASI,
@@ -187,4 +271,5 @@ export default {
   tambahBulanKeTanggal,
   rencanaPaketPromo,
   rencanaDurasiKesepakatan,
+  deteksiAbsensiMasaTelat,
 };

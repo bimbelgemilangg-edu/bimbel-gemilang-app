@@ -47,6 +47,13 @@ const SidebarGuru = () => {
     },
     { name: 'Jadwal Mengajar', path: '/guru/schedule', icon: <Calendar size={20} /> },
     {
+      name: 'Tracker Pertemuan EC',
+      path: '/guru/tracker-pertemuan',
+      icon: <Layers size={20} />,
+      badge: '8x Sesi',
+      badgeColor: '#059669',
+    },
+    {
       name: 'Kartu Kendali & Paraf',
       path: '/guru/kartu-bimbingan',
       icon: <ClipboardCheck size={20} />,

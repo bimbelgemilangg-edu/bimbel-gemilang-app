@@ -23,14 +23,19 @@ import { KANAL } from '../../../utils/kanalUang';
 import { ambilNomorKwitansiBerikutnya, cetakKwitansi, cetakLewatIframe, KERTAS_KWITANSI } from '../../../utils/kwitansi';
 import { ambilNomorKartuCicilanBerikutnya, pastikanDanCetakKartuCicilan, htmlKartuCicilanRangkapDua } from '../../../utils/kartuCicilan';
 import { buatLinkWaStrukBayar } from '../../../utils/penagihanCicilan';
-import { KODE_ALASAN_HARGA, LABEL_KODE_ALASAN } from '../../../utils/hargaFleksibelUtils';
 import { bangunPenyesuaianTagihan } from '../../../utils/penyesuaianTagihan';
 // 🔥 BARU (21 Okt 2026, keluhan owner: "paket bisa 2 bulan, 4, dll sesuai
 // kadang promonya"): durasi perpanjangan bebas (preset 1/2/3/4/6/12/24 +
 // custom 1–60) + PROMO BONUS BULAN ("bayar 2 dapat 3") + penyesuaian
 // kesepakatan yang bisa membawa durasi paket baru. Logika murni di utils.
 import PilihDurasiBulan from '../../../components/admin/PilihDurasiBulan';
-import { rencanaPaketPromo, normalisasiDurasi, normalisasiBonus, tambahBulanKeTanggal } from '../../../utils/durasiPaket';
+import { rencanaPaketPromo, normalisasiDurasi, normalisasiBonus, tambahBulanKeTanggal, deteksiAbsensiMasaTelat } from '../../../utils/durasiPaket';
+import {
+  KODE_ALASAN_HARGA,
+  LABEL_KODE_ALASAN,
+  hitungPaketGemilangPro,
+  tenorDefaultGemilangPro,
+} from '../../../utils/hargaFleksibelUtils';
 import {
   buatDaftarJatuhTempo,
   buatJadwalCicilan,
@@ -124,6 +129,12 @@ const StudentFinance = () => {
   const [isRescheduleProcessing, setIsRescheduleProcessing] = useState(false);
   // 🔥 BARU (Tahap 2 — 2027): Modal Sukses Bayar Cicilan (Segitiga Verifikasi: No. Kwitansi besar + Cetak Kwitansi + Kirim WA Struk + Cetak Ulang Kartu)
   const [suksesBayarModal, setSuksesBayarModal] = useState(null);
+  // 🔥 BARU (Tahap 4 — 2027): Deteksi Absensi Masa Telat Bayar (tutup celah 12 hari gratis) + Status Cuti/Off Sementara
+  const [absensiMasaTelat, setAbsensiMasaTelat] = useState(null);
+  const [alasanOverrideTelat, setAlasanOverrideTelat] = useState('');
+  const [showCutiModal, setShowCutiModal] = useState(false);
+  const [alasanCuti, setAlasanCuti] = useState('');
+  const [isCutiProcessing, setIsCutiProcessing] = useState(false);
   // 🔥 BARU: error alasan koreksi ditampilkan INLINE (merah, nempel di field),
   // bukan cuma toast 3,5 detik yang gampang kelewat (akar keluhan "klik
   // Simpan tapi gak terjadi apa-apa").
@@ -423,8 +434,15 @@ const StudentFinance = () => {
     tanggalMulaiManual: perpanjangData.tanggalMulaiManual || tanggalLokalHariIni(),
   });
 
+  const hitungDiskonLunasPerpanjangan = () => {
+    const dur = parseInt(perpanjangData.durasiTambah || 0, 10) || 0;
+    if (dur <= 0 || perpanjangData.metodeBayar === 'Cicilan') return 0;
+    return hitungPaketGemilangPro({ hargaBulanan: hargaPaket, durasiBulan: dur }).diskonLunasResmi;
+  };
+
   const hitungTotalPerpanjangan = () => {
-    return rencanaPerpanjangSaatIni()?.totalTagihan || 0;
+    const normal = rencanaPerpanjangSaatIni()?.totalTagihan || 0;
+    return Math.max(0, normal - hitungDiskonLunasPerpanjangan());
   };
 
   const hitungTotalCicilanPerpanjang = () => {
@@ -438,6 +456,14 @@ const StudentFinance = () => {
     const bagian = bagiNominalEksak(hitungTotalCicilanPerpanjang(), t);
     return bagian[0] || hitungTotalCicilanPerpanjang();
   };
+
+  // Sinkronkan tenor baku Gemilang Pro saat metode Cicilan / durasi berubah di perpanjangan
+  useEffect(() => {
+    if (perpanjangData.metodeBayar === 'Cicilan' && perpanjangData.durasiTambah > 0) {
+      const tenorBaku = tenorDefaultGemilangPro(perpanjangData.durasiTambah);
+      setPerpanjangData(prev => (prev.tenor === tenorBaku ? prev : { ...prev, tenor: tenorBaku }));
+    }
+  }, [perpanjangData.metodeBayar, perpanjangData.durasiTambah]);
 
   // Hitung jatuh tempo cicilan perpanjangan (clamp akhir bulan murni, bebas bug setMonth/UTC)
   useEffect(() => {
@@ -946,6 +972,60 @@ const StudentFinance = () => {
     }
   };
 
+  // ===== TAHAP 4 (2027): STATUS RESMI CUTI / OFF SEMENTARA =====
+  // Menjaga riwayat rapor/nilai & piutang lama tetap utuh tanpa membanjiri daftar "Masa Aktif Habis".
+  const handleSimpanCuti = async (e) => {
+    e.preventDefault();
+    if (alasanCuti.trim().length < 4) {
+      return showAlert('⚠️ Isi alasan cuti / off sementara (min. 4 karakter) untuk catatan riwayat.');
+    }
+    setIsCutiProcessing(true);
+    try {
+      const today = tanggalLokalHariIni();
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'students', id), {
+        status: 'Cuti',
+        isBlocked: true,
+        keringananAktif: false,
+        cutiSejak: today,
+        alasanCuti: alasanCuti.trim(),
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(collection(db, 'koreksi_data_log')), {
+        jenis: 'cuti_siswa',
+        studentId: student?.studentId || id,
+        namaSiswa: student?.nama || '',
+        cutiSejak: today,
+        alasan: alasanCuti.trim(),
+        sisaTagihanSaatCuti: getSisaTagihan(),
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+      showAlert(`⏸️ ${student.nama} resmi ditandai Cuti / Off Sementara (riwayat rapor & piutang tetap terjaga).`);
+      setShowCutiModal(false);
+      setAlasanCuti('');
+      fetchData();
+    } catch (err) {
+      showAlert('❌ Gagal menyimpan status cuti: ' + err.message);
+    }
+    setIsCutiProcessing(false);
+  };
+
+  const handleAktifkanDariCuti = async () => {
+    if (!window.confirm(`Aktifkan kembali ${student?.nama} dari status Cuti? Setelah ini silakan lanjutkan lewat tombol Perpanjang Paket jika periode belajar baru dimulai.`)) return;
+    try {
+      await updateDoc(doc(db, 'students', id), {
+        status: 'Aktif',
+        isBlocked: false,
+        updatedAt: serverTimestamp(),
+      });
+      showAlert('✅ Status siswa diaktifkan kembali.');
+      fetchData();
+    } catch (err) {
+      showAlert('❌ Gagal mengaktifkan siswa: ' + err.message);
+    }
+  };
+
   const handleHapusTransaksiSiswa = async (log) => {
     const label = `${log.note || log.category} (Rp ${(log.amount || 0).toLocaleString()})`;
     if (!window.confirm(`Hapus transaksi salah input ini?\n\n${label}\n\nSaldo dibayar siswa akan dihitung ulang, dan jika tidak ada pembayaran valid yang menutupi masa aktif, akun siswa otomatis terblokir kembali.`)) {
@@ -1010,20 +1090,22 @@ const StudentFinance = () => {
       return showAlert('⛔ Perpanjangan transfer WAJIB diisi No. Referensi struk ATAU upload foto bukti transfer -- buat dicocokkan owner dengan mutasi rekening.');
     }
 
+    // 🔒 TAHAP 4: Guard anti "12 hari gratis" — jika terdeteksi hadir saat masa telat bayar
+    // namun admin tetap memilih Mulai Baru (menggeser tanggal siklus), WAJIB isi alasan audit Owner!
+    const isOverrideTelat = Boolean(absensiMasaTelat?.wajibSambungLama && perpanjangData.modeMulai !== 'sambung_lama');
+    if (isOverrideTelat && alasanOverrideTelat.trim().length < 5) {
+      return showAlert('⛔ Terdeteksi kehadiran selama masa telat bayar! Jika tetap ingin Mulai Baru (menggeser tanggal siklus), WAJIB isi alasan pengecualian minimal 5 karakter untuk Radar Owner.');
+    }
+
     setIsProcessing(true);
     try {
-      // 🔥 21 Okt (promo): satu rencana murni — uang dari bulan BAYAR,
-      // tanggal selesai maju bulan BAYAR + BONUS, omzet amortisasi dibagi
-      // bulan TOTAL. Rencana null mustahil di sini (guard durasi di atas).
       const rencana = rencanaPerpanjangSaatIni();
-      // Defensif: guard durasi & harga di atas seharusnya membuat rencana
-      // tak pernah null — tapi kalau sampai null, JANGAN tinggalkan tombol
-      // dalam keadaan memproses (setIsProcessing ada di akhir fungsi).
       if (!rencana) {
         setIsProcessing(false);
         return showAlert('❌ Durasi perpanjangan tidak valid!');
       }
-      const totalPerpanjangan = rencana.totalTagihan;
+      const diskonLunasResmi = hitungDiskonLunasPerpanjangan();
+      const totalPerpanjangan = Math.max(0, rencana.totalTagihan - diskonLunasResmi);
       const bulanTotal = rencana.bulanTotal;
       const today = tanggalLokalHariIni();
       const kodeUnik = student?.studentId || id;
@@ -1070,11 +1152,27 @@ const StudentFinance = () => {
         tanggalMulai: newMulaiStr,
         tanggalSelesai: newSelesaiStr,
         durasiBulan: bulanTotal,
+        totalSesiCustom: null,
         metodeBayar: perpanjangData.metodeBayar,
         status: 'Aktif',
         isBlocked: false,
         keringananAktif: false
       });
+
+      if (isOverrideTelat) {
+        batch.set(doc(collection(db, "koreksi_data_log")), {
+          jenis: 'override_telat_bayar',
+          studentId: kodeUnik,
+          namaSiswa: student?.nama || '',
+          tanggalHabisLama: student?.tanggalSelesai || '',
+          tanggalMulaiBaru: newMulaiStr,
+          jumlahHadirMasaTelat: absensiMasaTelat?.jumlahHadir || 0,
+          daftarTanggalHadir: absensiMasaTelat?.daftarTanggalHadir || [],
+          alasan: alasanOverrideTelat.trim(),
+          statusKonfirmasiOwner: 'menunggu',
+          createdAt: serverTimestamp(),
+        });
+      }
 
       // 🔥 TAHAP 1 (2027): Buku kas (finance_logs) HANYA berisi uang RIIL (Tunai/Transfer).
       // Jalur Cicilan adalah komitmen (belum ada uang masuk) -> dicatat bersih di finance_tagihan saja,
@@ -1384,11 +1482,25 @@ const StudentFinance = () => {
     const selesaiLama = String(student?.tanggalSelesai || '').slice(0, 10);
     const sudahHabis = Boolean(selesaiLama && selesaiLama < today);
 
+    // 🔥 TAHAP 4 (Auto-Deteksi Absensi Masa Telat Bayar):
+    // Habis tgl 12, bayar tgl 24 -> jika ada kehadiran tgl 13-24, otomatis pilih 'sambung_lama' (tgl 12)!
+    const cekTelat = sudahHabis
+      ? deteksiAbsensiMasaTelat({
+          tanggalSelesaiLama: selesaiLama,
+          tanggalBayar: today,
+          attendanceList: englishAttendance,
+          teacherLogs: englishTeacherLogs,
+          student,
+        })
+      : { sudahLewat: false, jumlahHadir: 0, daftarTanggalHadir: [], wajibSambungLama: false, modeDisarankan: 'sambung_lama' };
+    setAbsensiMasaTelat(cekTelat);
+    setAlasanOverrideTelat('');
+
     // Siapkan state Tab 1: Perpanjang / Lanjut Setelah Off
     setPerpanjangData({
       durasiTambah: 0,
       bonusBulan: 0,
-      modeMulai: sudahHabis ? 'mulai_baru' : 'sambung_lama',
+      modeMulai: sudahHabis ? cekTelat.modeDisarankan : 'sambung_lama',
       tanggalMulaiManual: today,
       abaikanSisaLama: false,
       metodeBayar: 'Tunai',
@@ -2427,6 +2539,34 @@ const StudentFinance = () => {
                     <ShieldAlert size={12} /> Koreksi Data (Salah Input)
                   </button>
                 </div>
+                <div style={{ marginTop: 8 }}>
+                  {String(student?.status || '').toLowerCase() === 'cuti' ? (
+                    <button
+                      type="button"
+                      onClick={handleAktifkanDariCuti}
+                      style={{
+                        width: '100%', padding: '8px 10px', borderRadius: 8,
+                        background: '#ecfdf5', color: '#047857', border: '1px solid #6ee7b7',
+                        fontWeight: 700, fontSize: 11.5, cursor: 'pointer',
+                      }}
+                    >
+                      ▶️ Siswa Sedang Cuti/Off ({student.cutiSejak || '-'}) — Klik untuk Aktifkan Kembali
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => { setAlasanCuti(''); setShowCutiModal(true); }}
+                      style={{
+                        width: '100%', padding: '8px 10px', borderRadius: 8,
+                        background: '#f8fafc', color: '#475569', border: '1px solid #cbd5e1',
+                        fontWeight: 700, fontSize: 11, cursor: 'pointer',
+                      }}
+                      title="Tandai cuti/off sementara (mis. Februari tidak masuk, lanjut lagi Maret). Rapor & piutang tetap tersimpan."
+                    >
+                      ⏸️ Tandai Cuti / Off Sementara (Berhenti Sementara)
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -2986,48 +3126,26 @@ const StudentFinance = () => {
                     </div>
 
                     <form onSubmit={handlePerpanjang}>
-                      {/* 🔥 PILIHAN MODE TANGGAL MULAI (UNTUK SISWA HABIS / OFF LAMA) */}
+                      {/* 🔥 PILIHAN MODE TANGGAL MULAI + AUTO-DETEKSI ABSENSI MASA TELAT (TAHAP 4) */}
                       {student.tanggalSelesai && student.tanggalSelesai < tanggalLokalHariIni() && (
-                        <div style={{ background: '#ecfdf5', border: '1.5px solid #6ee7b7', borderRadius: 10, padding: 12, marginBottom: 12 }}>
-                          <div style={{ fontSize: 12, fontWeight: 800, color: '#065f46', marginBottom: 8 }}>
+                        <div style={{
+                          background: absensiMasaTelat?.wajibSambungLama ? '#fef2f2' : '#ecfdf5',
+                          border: `1.5px solid ${absensiMasaTelat?.wajibSambungLama ? '#fca5a5' : '#6ee7b7'}`,
+                          borderRadius: 10, padding: 12, marginBottom: 12,
+                        }}>
+                          {absensiMasaTelat?.wajibSambungLama ? (
+                            <div style={{ fontSize: 11.5, fontWeight: 800, color: '#991b1b', background: '#fee2e2', border: '1px solid #fca5a5', borderRadius: 8, padding: '8px 10px', marginBottom: 10, lineHeight: 1.5 }}>
+                              🚨 <b>Terdeteksi {absensiMasaTelat.jumlahHadir}× kehadiran selama masa telat bayar</b> ({absensiMasaTelat.daftarTanggalHadir.slice(0, 5).join(', ')}). Sesuai aturan anti hari gratis, siklus otomatis dipilih <b>Sambung dari {student.tanggalSelesai}</b>!
+                            </div>
+                          ) : (
+                            <div style={{ fontSize: 11.5, fontWeight: 700, color: '#065f46', background: '#dcfce7', border: '1px solid #86efac', borderRadius: 8, padding: '7px 10px', marginBottom: 10, lineHeight: 1.45 }}>
+                              ✅ <b>Terdeteksi 0 kehadiran sejak {student.tanggalSelesai}</b> (benar-benar off/cuti) — aman menggunakan <b>Mulai Baru</b>.
+                            </div>
+                          )}
+                          <div style={{ fontSize: 12, fontWeight: 800, color: '#0f172a', marginBottom: 8 }}>
                             📅 Cara Hitung Mulai Masa Paket Baru:
                           </div>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                            <label style={{
-                              display: 'flex', alignItems: 'flex-start', gap: 8, padding: '8px 10px', borderRadius: 8, cursor: 'pointer',
-                              background: perpanjangData.modeMulai !== 'sambung_lama' ? '#ffffff' : 'transparent',
-                              border: perpanjangData.modeMulai !== 'sambung_lama' ? '1.5px solid #10b981' : '1px solid #cbd5e1',
-                            }}>
-                              <input
-                                type="radio"
-                                name="modeMulaiPerpanjang"
-                                checked={perpanjangData.modeMulai !== 'sambung_lama'}
-                                onChange={() => setPerpanjangData(prev => ({ ...prev, modeMulai: 'mulai_baru' }))}
-                                style={{ marginTop: 2 }}
-                              />
-                              <div style={{ flex: 1 }}>
-                                <div style={{ fontSize: 12, fontWeight: 800, color: '#065f46' }}>
-                                  🚀 Mulai Baru dari Tanggal Aktif (Untuk Siswa Lanjut Setelah Off / Cuti)
-                                </div>
-                                <div style={{ fontSize: 10.5, color: '#047857', marginTop: 2 }}>
-                                  Contoh: off sejak Agustus, baru masuk lagi Desember → dihitung penuh mulai tanggal masuk Desember.
-                                </div>
-                                {perpanjangData.modeMulai !== 'sambung_lama' && (
-                                  <div style={{ marginTop: 8 }}>
-                                    <label style={{ display: 'block', fontSize: 10.5, fontWeight: 700, color: '#065f46', marginBottom: 3 }}>
-                                      Tanggal Mulai Periode Baru:
-                                    </label>
-                                    <input
-                                      type="date"
-                                      value={perpanjangData.tanggalMulaiManual || tanggalLokalHariIni()}
-                                      onChange={e => setPerpanjangData(prev => ({ ...prev, modeMulai: 'mulai_baru', tanggalMulaiManual: e.target.value }))}
-                                      style={{ ...styles.input, padding: '6px 10px', fontSize: 12, background: 'white' }}
-                                    />
-                                  </div>
-                                )}
-                              </div>
-                            </label>
-
                             <label style={{
                               display: 'flex', alignItems: 'flex-start', gap: 8, padding: '8px 10px', borderRadius: 8, cursor: 'pointer',
                               background: perpanjangData.modeMulai === 'sambung_lama' ? '#ffffff' : 'transparent',
@@ -3042,16 +3160,66 @@ const StudentFinance = () => {
                               />
                               <div>
                                 <div style={{ fontSize: 12, fontWeight: 800, color: '#1e3a8a' }}>
-                                  🔗 Sambung dari Tanggal Habis Lama ({student.tanggalSelesai})
+                                  🔗 Sambung dari Tanggal Habis Lama ({student.tanggalSelesai}) {absensiMasaTelat?.wajibSambungLama ? '— WAJIB (Tetap Masuk)' : ''}
                                 </div>
                                 <div style={{ fontSize: 10.5, color: '#475569', marginTop: 2 }}>
-                                  Pakai ini hanya jika siswa <b>tetap masuk les tanpa jeda</b> (cuma telat bayar beberapa hari).
+                                  Jika siswa <b>tetap masuk les selama telat bayar</b> (mis. habis tgl 12, bayar tgl 24), siklus tetap sambung dari tgl 12 agar tidak ada hari gratis.
                                 </div>
+                              </div>
+                            </label>
+
+                            <label style={{
+                              display: 'flex', alignItems: 'flex-start', gap: 8, padding: '8px 10px', borderRadius: 8, cursor: 'pointer',
+                              background: perpanjangData.modeMulai !== 'sambung_lama' ? '#ffffff' : 'transparent',
+                              border: perpanjangData.modeMulai !== 'sambung_lama' ? '1.5px solid #10b981' : '1px solid #cbd5e1',
+                            }}>
+                              <input
+                                type="radio"
+                                name="modeMulaiPerpanjang"
+                                checked={perpanjangData.modeMulai !== 'sambung_lama'}
+                                onChange={() => setPerpanjangData(prev => ({ ...prev, modeMulai: 'mulai_baru' }))}
+                                style={{ marginTop: 2 }}
+                              />
+                              <div style={{ flex: 1 }}>
+                                <div style={{ fontSize: 12, fontWeight: 800, color: '#065f46' }}>
+                                  🚀 Mulai Baru dari Tanggal Aktif (Untuk Siswa Benar-Benar Off / Cuti)
+                                </div>
+                                <div style={{ fontSize: 10.5, color: '#047857', marginTop: 2 }}>
+                                  Contoh: off penuh bulan Februari (0 masuk), baru aktif lagi Maret → dihitung penuh mulai tanggal masuk baru.
+                                </div>
+                                {perpanjangData.modeMulai !== 'sambung_lama' && (
+                                  <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                    <div>
+                                      <label style={{ display: 'block', fontSize: 10.5, fontWeight: 700, color: '#065f46', marginBottom: 3 }}>
+                                        Tanggal Mulai Periode Baru:
+                                      </label>
+                                      <input
+                                        type="date"
+                                        value={perpanjangData.tanggalMulaiManual || tanggalLokalHariIni()}
+                                        onChange={e => setPerpanjangData(prev => ({ ...prev, modeMulai: 'mulai_baru', tanggalMulaiManual: e.target.value }))}
+                                        style={{ ...styles.input, padding: '6px 10px', fontSize: 12, background: 'white' }}
+                                      />
+                                    </div>
+                                    {absensiMasaTelat?.wajibSambungLama && (
+                                      <div>
+                                        <label style={{ display: 'block', fontSize: 10.5, fontWeight: 800, color: '#b91c1c', marginBottom: 3 }}>
+                                          ⚠️ Alasan Override Mulai Baru (Wajib — Masuk Radar Owner):
+                                        </label>
+                                        <input
+                                          type="text"
+                                          value={alasanOverrideTelat}
+                                          onChange={e => setAlasanOverrideTelat(e.target.value)}
+                                          placeholder="Contoh: Arahan khusus Owner / salah absen di tanggal tersebut"
+                                          style={{ ...styles.input, padding: '6px 10px', fontSize: 11.5, background: '#fff5f5', borderColor: '#f87171' }}
+                                        />
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
                               </div>
                             </label>
                           </div>
 
-                          {/* Opsi bila ada sisa tagihan lama dari periode sebelum off */}
                           {sisa > 0 && (
                             <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginTop: 10, padding: '8px 10px', borderRadius: 8, background: '#fffbeb', border: '1px solid #fde68a', fontSize: 11, color: '#92400e', cursor: 'pointer' }}>
                               <input
@@ -3061,7 +3229,7 @@ const StudentFinance = () => {
                                 style={{ marginTop: 2 }}
                               />
                               <span>
-                                <b>Tutup sisa tagihan periode lama (Rp {sisa.toLocaleString()})</b> — centang jika siswa mulai lembaran baru setelah off dan sisa lama sudah dianggap selesai/putih.
+                                <b>Tutup sisa tagihan periode lama (Rp {sisa.toLocaleString()})</b> — centang hanya jika sudah ada arahan khusus Owner (aturan baku: tagihan lama selalu tetap menjadi tagihan).
                               </span>
                             </label>
                           )}
@@ -3108,7 +3276,15 @@ const StudentFinance = () => {
                       )}
 
                       <div style={styles.inputGroup}>
-                        <label style={styles.label}>Total: <strong style={{color: '#10b981'}}>Rp {hitungTotalPerpanjangan().toLocaleString()}</strong> (hanya {perpanjangData.durasiTambah || 0} bulan bayar{normalisasiBonus(perpanjangData.bonusBulan) > 0 ? `; ${normalisasiBonus(perpanjangData.bonusBulan)} bulan bonus GRATIS` : ''})</label>
+                        <label style={styles.label}>
+                          Total: <strong style={{color: '#10b981'}}>Rp {hitungTotalPerpanjangan().toLocaleString()}</strong>
+                          {hitungDiskonLunasPerpanjangan() > 0 && (
+                            <span style={{ marginLeft: 6, color: '#15803d', fontSize: 11 }}>
+                              (Sudah termasuk Diskon Lunas Gemilang Pro -Rp {hitungDiskonLunasPerpanjangan().toLocaleString()})
+                            </span>
+                          )}
+                          {normalisasiBonus(perpanjangData.bonusBulan) > 0 && ` (+ ${normalisasiBonus(perpanjangData.bonusBulan)} bln bonus GRATIS)`}
+                        </label>
                       </div>
 
                       <div style={styles.inputGroup}>
@@ -3736,6 +3912,43 @@ const StudentFinance = () => {
                     <button type="button" onClick={() => setRescheduleModal(null)} style={styles.btnCancel}>Batal</button>
                     <button type="submit" style={styles.btnSave} disabled={isRescheduleProcessing}>
                       {isRescheduleProcessing ? '⏳ Menyimpan...' : <><Save size={16} /> Simpan Tenggat Baru</>}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ===== MODAL CUTI / OFF SEMENTARA (TAHAP 4 — 2027) ===== */}
+        {showCutiModal && (
+          <div style={styles.modalOverlay} onClick={() => !isCutiProcessing && setShowCutiModal(false)}>
+            <div style={{ ...styles.modalContent(isMobile), maxWidth: '450px' }} onClick={e => e.stopPropagation()}>
+              <div style={styles.modalHeader}>
+                <h3 style={styles.modalTitle}>
+                  ⏸️ Tandai Cuti / Off Sementara
+                </h3>
+                <button onClick={() => setShowCutiModal(false)} style={styles.modalClose}><X size={18} /></button>
+              </div>
+              <div style={styles.modalBody}>
+                <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 10, padding: '10px 12px', marginBottom: 14, fontSize: 11.5, color: '#334155', lineHeight: 1.55 }}>
+                  📌 Gunakan status <b>Cuti / Off Sementara</b> jika siswa berhenti sementara (mis. Februari tidak masuk lalu lanjut lagi Maret). Data nilai/rapor &amp; sisa piutang (bila ada) <b>tetap tersimpan aman</b>, dan siswa tidak lagi membanjiri daftar pengingat habis paket.
+                </div>
+                <form onSubmit={handleSimpanCuti}>
+                  <div style={styles.inputGroup}>
+                    <label style={styles.label}>Alasan Cuti / Off <span style={{ color: '#ef4444' }}>*wajib</span></label>
+                    <textarea
+                      style={{ ...styles.input, minHeight: 68, resize: 'vertical', fontFamily: 'inherit' }}
+                      placeholder="Contoh: Ibu konfirmasi Februari cuti dulu karena kegiatan sekolah, lanjut Maret"
+                      value={alasanCuti}
+                      onChange={e => setAlasanCuti(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div style={styles.modalFooter}>
+                    <button type="button" onClick={() => setShowCutiModal(false)} style={styles.btnCancel}>Batal</button>
+                    <button type="submit" style={styles.btnSave} disabled={isCutiProcessing}>
+                      {isCutiProcessing ? '⏳ Menyimpan...' : <><Save size={16} /> Simpan Status Cuti</>}
                     </button>
                   </div>
                 </form>

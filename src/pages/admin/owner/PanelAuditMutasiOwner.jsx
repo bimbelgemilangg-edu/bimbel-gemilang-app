@@ -1385,6 +1385,7 @@ export default function PanelAuditMutasiOwner({
                 : item.jenis === 'harga_khusus_pendaftaran' ? '🏷️ Diskon Pendaftaran'
                 : item.jenis === 'bebas_biaya_pendaftaran' ? '🧾 Bebas Biaya Daftar'
                 : item.jenis === 'geser_tenggat_cicilan' ? '📅 Geser Tenggat Cicilan'
+                : item.jenis === 'override_telat_bayar' ? '⏰ Override Telat Bayar'
                 : '🤝 Penyesuaian Harga';
               const isCekUlang = item.statusOwner === 'cek_ulang';
               return (

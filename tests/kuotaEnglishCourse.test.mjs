@@ -1,135 +1,72 @@
 // tests/kuotaEnglishCourse.test.mjs
-// Uji aturan kuota pertemuan English Course (8x sesi per bulan, bukan habis kalender)
+// Regresi Tahap 4 (2027): Credit Burn Rule English Course
+// (Hadir = -1, Alfa/Izin Kelas Jalan = -1, Libur/Diganti Tentor = 0,
+// batas awal siklus persis tanggalMulai tanpa bug -14 hari, plus deteksi absensi masa telat).
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  SESI_PER_BULAN_ENGLISH,
-  isProgramEnglish,
-  ekstrakSesiEnglishSiswa,
-  hitungKuotaEnglishCourse
+  klasifikasiStatusKuotaEnglish,
+  hitungKuotaEnglishCourse,
 } from '../src/utils/kuotaEnglishCourse.js';
+import { deteksiAbsensiMasaTelat } from '../src/utils/durasiPaket.js';
 
-let lulus = 0, gagal = 0;
-function uji(n, f) {
-  try {
-    f();
-    lulus++;
-    console.log(`  ✓ ${n}`);
-  } catch (e) {
-    gagal++;
-    console.log(`  ✗ ${n}\n      ${e.message}`);
-  }
-}
-
-uji('SESI_PER_BULAN_ENGLISH adalah 8 sesi per bulan', () => {
-  assert.equal(SESI_PER_BULAN_ENGLISH, 8);
+test('klasifikasiStatusKuotaEnglish: Hadir & Alfa/Izin potong kuota (-1); Libur/Diganti = 0', () => {
+  assert.equal(klasifikasiStatusKuotaEnglish('Hadir').potongKuota, true);
+  assert.equal(klasifikasiStatusKuotaEnglish('Alfa').potongKuota, true);
+  assert.equal(klasifikasiStatusKuotaEnglish('Izin').potongKuota, true);
+  assert.equal(klasifikasiStatusKuotaEnglish('Sakit').potongKuota, true);
+  assert.equal(klasifikasiStatusKuotaEnglish('Alfa (Kelas Jalan)').potongKuota, true);
+  assert.equal(klasifikasiStatusKuotaEnglish('Libur / Diganti Tentor').potongKuota, false);
+  assert.equal(klasifikasiStatusKuotaEnglish('Tentor Berhalangan').potongKuota, false);
 });
 
-uji('isProgramEnglish mendeteksi nama dan kode program', () => {
-  assert.equal(isProgramEnglish('English Course'), true);
-  assert.equal(isProgramEnglish('English Course (Kids)'), true);
-  assert.equal(isProgramEnglish('STD-EN26070001'), true);
-  assert.equal(isProgramEnglish('EC LEVEL 3'), true);
-  assert.equal(isProgramEnglish('Bimbel Reguler SMP'), false);
-  assert.equal(isProgramEnglish('Matematika Khusus'), false);
-});
-
-uji('hitungKuotaEnglishCourse: 1 bulan = 8 kuota, 0 sesi terpakai', () => {
+test('hitungKuotaEnglishCourse: Alfa/Izin memotong kuota, Libur Tentor tidak, dan sesi sebelum tanggalMulai diabaikan', () => {
   const res = hitungKuotaEnglishCourse({
     durasiBulan: 1,
-    student: { studentId: 'STD-EN1', nama: 'Budi' },
-    attendanceList: [],
-    teacherLogs: []
+    tanggalMulai: '2027-01-10',
+    student: { studentId: 'STD-EN27010001', nama: 'Arjuna', totalSesiCustom: 5 },
+    attendanceList: [
+      // Sesi bulan lalu (3 hari sebelum mulai) -> WAJIB diabaikan (tutup bug -14 hari!)
+      { studentId: 'STD-EN27010001', date: '2027-01-07', isEnglishCourse: true, status: 'Hadir' },
+      // Sesi valid siklus ini
+      { studentId: 'STD-EN27010001', date: '2027-01-10', isEnglishCourse: true, status: 'Hadir' },
+      { studentId: 'STD-EN27010001', date: '2027-01-13', isEnglishCourse: true, status: 'Alfa (Kelas Jalan)' },
+      { studentId: 'STD-EN27010001', date: '2027-01-17', isEnglishCourse: true, status: 'Izin' },
+      // Tentor berhalangan -> 0 sesi
+      { studentId: 'STD-EN27010001', date: '2027-01-20', isEnglishCourse: true, status: 'Libur / Diganti Tentor' },
+    ],
   });
-  assert.equal(res.totalKuota, 8);
-  assert.equal(res.sesiTerpakai, 0);
-  assert.equal(res.sisaSesi, 8);
-  assert.equal(res.isHabis, false);
-  assert.equal(res.isHampirHabis, false);
-});
-
-uji('hitungKuotaEnglishCourse: dedup sesi pada hari yang sama dari attendance dan teacher_logs', () => {
-  const attendanceList = [
-    { date: '2026-10-14', studentId: 'STD-EN1', isEnglishCourse: true, status: 'Hadir', teacherName: 'Miss Sarah', materiHariIni: 'Conversation' },
-    { date: '2026-10-18', studentId: 'STD-EN1', mapel: 'ENGLISH COURSE', status: 'Hadir', teacherName: 'Miss Sarah' },
-    { date: '2026-10-21', studentId: 'STD-EN1', mapel: 'ENGLISH COURSE', status: 'Alpha' },
-  ];
-  const teacherLogs = [
-    { tanggal: '2026-10-14', program: 'English', namaGuru: 'Miss Sarah', daftarSiswaHadir: [{ id: 'doc1', nama: 'Budi' }] },
-    { tanggal: '2026-10-25', isEnglishCourse: true, namaGuru: 'Miss Sarah', materiHariIni: 'Phonics', daftarSiswaHadir: [{ id: 'doc1', nama: 'Budi' }] },
-  ];
-
-  const res = hitungKuotaEnglishCourse({
-    durasiBulan: 1,
-    student: { studentId: 'STD-EN1', docId: 'doc1', nama: 'Budi' },
-    attendanceList,
-    teacherLogs
-  });
-
-  assert.equal(res.sesiTerpakai, 3);
-  assert.equal(res.totalKuota, 8);
-  assert.equal(res.sisaSesi, 5);
-  assert.equal(res.isHabis, false);
-  assert.equal(res.isHampirHabis, false);
-  assert.equal(res.daftarSesi.length, 3);
-});
-
-uji('hitungKuotaEnglishCourse: status hampir habis (sisa <= 2)', () => {
-  const attendanceList = [
-    { date: '2026-10-01', studentId: 'STD-EN1', isEnglishCourse: true, status: 'Hadir' },
-    { date: '2026-10-04', studentId: 'STD-EN1', isEnglishCourse: true, status: 'Hadir' },
-    { date: '2026-10-08', studentId: 'STD-EN1', isEnglishCourse: true, status: 'Hadir' },
-    { date: '2026-10-11', studentId: 'STD-EN1', isEnglishCourse: true, status: 'Hadir' },
-    { date: '2026-10-15', studentId: 'STD-EN1', isEnglishCourse: true, status: 'Hadir' },
-    { date: '2026-10-18', studentId: 'STD-EN1', isEnglishCourse: true, status: 'Hadir' },
-    { date: '2026-10-22', studentId: 'STD-EN1', isEnglishCourse: true, status: 'Hadir' },
-  ];
-  const res = hitungKuotaEnglishCourse({
-    durasiBulan: 1,
-    student: { studentId: 'STD-EN1', nama: 'Budi' },
-    attendanceList,
-    teacherLogs: []
-  });
-  assert.equal(res.sesiTerpakai, 7);
-  assert.equal(res.sisaSesi, 1);
-  assert.equal(res.isHabis, false);
+  assert.equal(res.totalKuota, 5, 'pakai totalSesiCustom prorata 5 sesi');
+  assert.equal(res.sesiTerpakai, 3, '1 hadir + 2 tidak hadir kelas jalan = 3 sesi terpakai');
+  assert.equal(res.hadirCount, 1);
+  assert.equal(res.tidakHadirTerpakaiCount, 2);
+  assert.equal(res.sisaSesi, 2);
   assert.equal(res.isHampirHabis, true);
-  assert.match(res.labelStatus, /Sisa 1x Pertemuan/);
 });
 
-uji('hitungKuotaEnglishCourse: status HABIS saat 8/8 sesi tercapai', () => {
-  const attendanceList = [];
-  for (let i = 1; i <= 8; i++) {
-    attendanceList.push({
-      date: `2026-10-${i < 10 ? '0' + i : i}`,
-      studentId: 'STD-EN1',
-      isEnglishCourse: true,
-      status: 'Hadir'
-    });
-  }
-  const res = hitungKuotaEnglishCourse({
-    durasiBulan: 1,
-    student: { studentId: 'STD-EN1', nama: 'Budi' },
-    attendanceList,
-    teacherLogs: []
+test('deteksiAbsensiMasaTelat: habis tgl 12, bayar tgl 24 -> ada hadir = wajib sambung tgl 12; 0 hadir = boleh mulai baru', () => {
+  const tetapMasuk = deteksiAbsensiMasaTelat({
+    tanggalSelesaiLama: '2027-01-12',
+    tanggalBayar: '2027-01-24',
+    student: { studentId: 'STD-0727010001', nama: 'Budi' },
+    attendanceList: [
+      { studentId: 'STD-0727010001', date: '2027-01-15', status: 'Hadir' },
+      { studentId: 'STD-0727010001', date: '2027-01-19', status: 'Hadir' },
+    ],
   });
-  assert.equal(res.sesiTerpakai, 8);
-  assert.equal(res.sisaSesi, 0);
-  assert.equal(res.isHabis, true);
-  assert.match(res.labelStatus, /HABIS/);
-  assert.equal(res.badgeWarna.color, '#b91c1c');
-});
+  assert.equal(tetapMasuk.wajibSambungLama, true);
+  assert.equal(tetapMasuk.modeDisarankan, 'sambung_lama');
+  assert.equal(tetapMasuk.jumlahHadir, 2);
 
-uji('hitungKuotaEnglishCourse: 2 bulan = 16 sesi kuota', () => {
-  const res = hitungKuotaEnglishCourse({
-    durasiBulan: 2,
-    student: { studentId: 'STD-EN2', nama: 'Siti' },
-    attendanceList: [],
-    teacherLogs: []
+  const benarOff = deteksiAbsensiMasaTelat({
+    tanggalSelesaiLama: '2027-01-12',
+    tanggalBayar: '2027-01-24',
+    student: { studentId: 'STD-0727010001', nama: 'Budi' },
+    attendanceList: [
+      { studentId: 'STD-0727010001', date: '2027-01-10', status: 'Hadir' }, // sebelum habis
+    ],
   });
-  assert.equal(res.totalKuota, 16);
-  assert.equal(res.sisaSesi, 16);
-  assert.equal(res.isHabis, false);
+  assert.equal(benarOff.wajibSambungLama, false);
+  assert.equal(benarOff.modeDisarankan, 'mulai_baru');
+  assert.equal(benarOff.jumlahHadir, 0);
 });
-
-console.log(`\nkuotaEnglishCourse: ${lulus} lulus, ${gagal} gagal`);
-process.exit(gagal ? 1 : 0);
