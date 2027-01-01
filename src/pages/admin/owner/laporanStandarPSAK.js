@@ -348,11 +348,13 @@ export const bangunLaporanPSAK = ({
   const totalEkuitas = totalAset - totalLiabilitas;
 
   // ==================== 4. LAPORAN PERUBAHAN MODAL ====================
-  // Identitas akuntansi: Modal Akhir (totalEkuitas) = Modal & Laba Ditahan Awal + Suntikan Modal + Laba Bersih - Prive
-  // Karena modal awal fisik saat buka usaha tidak pernah dicatat terpisah,
-  // Modal & Laba Ditahan Awal diturunkan sebagai selisih penyeimbang agar 100% klop dengan Neraca!
-  const perubahanBersihModal = pendModalMasuk + labaBersih - pendPriveKeluar;
-  const modalDanLabaDitahanAwal = totalEkuitas - perubahanBersihModal;
+  // Identitas akuntansi:
+  //   Modal Akhir (totalEkuitas) = Modal Awal (0 jika belum dicatat) + Suntikan Modal
+  //   + Laba Bersih - Prive + Penyesuaian Akrual & Rekonsiliasi Historis
+  //   (Piutang Siswa + Piutang/Kewajiban non-kas: +PiutangSiswa - Titipan - UtangHonor + PenyesuaianHistorisNetto)
+  const modalAwalTercatat = saldoAwalKas;
+  const penyesuaianAkrualDanHistoris = totalEkuitas - (modalAwalTercatat + pendModalMasuk + labaBersih - pendPriveKeluar);
+  const perubahanBersihModal = pendModalMasuk + labaBersih - pendPriveKeluar + penyesuaianAkrualDanHistoris;
 
   return {
     labaRugi: {
@@ -375,11 +377,14 @@ export const bangunLaporanPSAK = ({
       asetLancar,
       totalAsetLancar,
       asetTetap: { inventaris: asetTetapBruto, akumulasiPenyusutan: 0, total: totalAsetTetap },
+      totalAsetTetap,
       totalAset,
       liabilitasLancar,
       totalLiabilitas,
       ekuitas: {
-        modalDanLabaDitahanAwal,
+        modalAwal: modalAwalTercatat,
+        penyesuaianAkrualDanHistoris,
+        modalDanLabaDitahanAwal: modalAwalTercatat + penyesuaianAkrualDanHistoris,
         suntikanModalPeriode: pendModalMasuk,
         labaTahunBerjalan: labaBersih,
         privePeriode: pendPriveKeluar,
@@ -420,7 +425,9 @@ export const bangunLaporanPSAK = ({
       saldoAkhirKas: saldoAkhirKasPeriode,
     },
     perubahanModal: {
-      modalDanLabaDitahanAwal,
+      modalAwal: modalAwalTercatat,
+      penyesuaianAkrualDanHistoris,
+      modalDanLabaDitahanAwal: modalAwalTercatat + penyesuaianAkrualDanHistoris,
       suntikanModal: pendModalMasuk,
       labaBersih,
       privePemilik: pendPriveKeluar,

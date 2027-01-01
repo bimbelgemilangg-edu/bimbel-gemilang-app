@@ -1203,8 +1203,8 @@ export const unduhExcelLaporan = (lap, transaksiLogs, namaFile) => {
     ['', 'TOTAL ASET LANCAR', nr.totalAsetLancar],
     [],
     ['', 'ASET TETAP', ''],
-    ['1500', 'Inventaris & Peralatan Bimbel', nr.asetTetap.inventaris],
-    ['', 'TOTAL ASET TETAP', nr.totalAsetTetap],
+    ['1500', 'Inventaris, Peralatan, & Pembangunan Bimbel', nr.asetTetap.inventaris],
+    ['', 'TOTAL ASET TETAP', nr.asetTetap.total],
     ['', 'TOTAL ASET', nr.totalAset],
     [],
     ['', 'LIABILITAS LANCAR', ''],
@@ -1213,10 +1213,11 @@ export const unduhExcelLaporan = (lap, transaksiLogs, namaFile) => {
     ['', 'TOTAL LIABILITAS', nr.totalLiabilitas],
     [],
     ['', 'EKUITAS', ''],
-    ['3100', 'Modal & Laba Ditahan Awal Periode', nr.ekuitas.modalDanLabaDitahanAwal],
+    ['3100', 'Modal Pemilik Awal Periode', nr.ekuitas.modalAwal ?? 0],
     ['3110', 'Penambahan Modal Periode Berjalan', nr.ekuitas.suntikanModalPeriode],
     ['3300', 'Laba / (Rugi) Periode Berjalan', nr.ekuitas.labaTahunBerjalan],
     ['3400', 'Prive / Pengambilan Pemilik', -nr.ekuitas.privePeriode],
+    ['3500', 'Penyesuaian Akrual (Piutang - Titipan - Utang) & Rekonsiliasi', nr.ekuitas.penyesuaianAkrualDanHistoris ?? 0],
     ['', 'TOTAL EKUITAS', nr.ekuitas.totalEkuitas],
     ['', 'TOTAL LIABILITAS & EKUITAS', nr.totalLiabilitasDanEkuitas],
   ];
@@ -1266,10 +1267,11 @@ export const unduhExcelLaporan = (lap, transaksiLogs, namaFile) => {
     ['Periode', info.periodeLabel],
     [],
     ['Keterangan', 'Jumlah (Rp)'],
-    ['Modal & Laba Ditahan Awal Periode', pm.modalDanLabaDitahanAwal],
+    ['Modal Pemilik Awal Periode', pm.modalAwal ?? 0],
     ['Penambahan Modal Pemilik', pm.suntikanModal],
     ['Laba / (Rugi) Bersih Periode Berjalan', pm.labaBersih],
     ['Pengurangan: Prive / Pengambilan Pemilik', -pm.privePemilik],
+    ['Penyesuaian Akrual (Piutang - Titipan - Utang) & Rekonsiliasi', pm.penyesuaianAkrualDanHistoris ?? 0],
     ['Kenaikan / (Penurunan) Modal Bersih', pm.perubahanBersih],
     ['MODAL AKHIR PERIODE', pm.modalAkhir],
   ];
@@ -1366,17 +1368,19 @@ export const unduhPDFLaporan = (lap, namaFile) => {
     return 37;
   };
 
-  // Helper tabel standar PSAK (baris section, baris subtotal krem #efece6, baris grand total tebal, angka negatif merah)
-  const gambarTabelPSAK = (startY, rows, headers = ['Kode & Nama Akun', 'Jumlah (Rp)']) => {
+  // Helper tabel standar formal (opsi padat=true untuk Arus Kas agar pas 1 halaman utuh tanpa sisa baris menggantung!)
+  const gambarTabelPSAK = (startY, rows, headers = ['Kode & Nama Akun', 'Jumlah (Rp)'], padat = false) => {
+    const padV = padat ? 1.15 : 1.85;
+    const fSize = padat ? 7.9 : 8.5;
     autoTable(doc, {
       startY,
       head: [headers],
       body: rows.map((r) => [r.label, r.nilai ?? '']),
       theme: 'plain',
       showFoot: 'lastPage',
-      margin: { left: KIRI, right: 210 - KIRI - LEBAR, top: 18, bottom: 18 },
-      styles: { fontSize: 8.5, cellPadding: { top: 1.9, bottom: 1.9, left: 2.5, right: 2.5 }, textColor: [30, 41, 59] },
-      headStyles: { fillColor: [239, 236, 230], textColor: [15, 23, 42], fontStyle: 'bold', fontSize: 8.5 },
+      margin: { left: KIRI, right: 210 - KIRI - LEBAR, top: 18, bottom: 16 },
+      styles: { fontSize: fSize, cellPadding: { top: padV, bottom: padV, left: 2.5, right: 2.5 }, textColor: [30, 41, 59] },
+      headStyles: { fillColor: [239, 236, 230], textColor: [15, 23, 42], fontStyle: 'bold', fontSize: fSize },
       columnStyles: {
         0: { cellWidth: LEBAR - 44 },
         1: { cellWidth: 44, halign: 'right' },
@@ -1386,22 +1390,22 @@ export const unduhPDFLaporan = (lap, namaFile) => {
         const meta = rows[d.row.index] || {};
         if (meta.jenis === 'seksi') {
           d.cell.styles.fontStyle = 'bold';
-          d.cell.styles.fontSize = 9.2;
+          d.cell.styles.fontSize = padat ? 8.4 : 9.2;
           d.cell.styles.textColor = [15, 23, 42];
-          d.cell.styles.cellPadding = { top: 4, bottom: 1.8, left: 2.5, right: 2.5 };
+          d.cell.styles.cellPadding = { top: padat ? 2.4 : 4, bottom: padat ? 1.1 : 1.8, left: 2.5, right: 2.5 };
         } else if (meta.jenis === 'subseksi') {
           d.cell.styles.fontStyle = 'bold';
-          d.cell.styles.fontSize = 8.5;
+          d.cell.styles.fontSize = fSize;
           d.cell.styles.textColor = [51, 65, 85];
-          d.cell.styles.cellPadding = { top: 2.6, bottom: 1.4, left: 4, right: 2.5 };
+          d.cell.styles.cellPadding = { top: padat ? 1.6 : 2.6, bottom: padat ? 0.9 : 1.4, left: 4, right: 2.5 };
         } else if (meta.jenis === 'item') {
-          if (d.column.index === 0) d.cell.styles.cellPadding = { top: 1.5, bottom: 1.5, left: 7, right: 2.5 };
+          if (d.column.index === 0) d.cell.styles.cellPadding = { top: padat ? 0.95 : 1.5, bottom: padat ? 0.95 : 1.5, left: 7, right: 2.5 };
         } else if (meta.jenis === 'subtotal') {
           d.cell.styles.fontStyle = 'bold';
           d.cell.styles.fillColor = [239, 236, 230];
         } else if (meta.jenis === 'total') {
           d.cell.styles.fontStyle = 'bold';
-          d.cell.styles.fontSize = 9.2;
+          d.cell.styles.fontSize = padat ? 8.6 : 9.2;
           d.cell.styles.fillColor = [226, 232, 240];
           d.cell.styles.textColor = [15, 23, 42];
         }
@@ -1481,8 +1485,8 @@ export const unduhPDFLaporan = (lap, namaFile) => {
     { jenis: 'subtotal', label: 'TOTAL ASET LANCAR', nilai: fmtAkuntansi(nr.totalAsetLancar) },
 
     { jenis: 'subseksi', label: 'ASET TETAP', nilai: '' },
-    { jenis: 'item', label: '1500 - Inventaris & Peralatan Bimbel', nilai: fmtAkuntansi(nr.asetTetap.inventaris, true) },
-    { jenis: 'subtotal', label: 'TOTAL ASET TETAP', nilai: fmtAkuntansi(nr.totalAsetTetap) },
+    { jenis: 'item', label: '1500 - Inventaris, Peralatan, & Pembangunan Bimbel', nilai: fmtAkuntansi(nr.asetTetap.inventaris, true) },
+    { jenis: 'subtotal', label: 'TOTAL ASET TETAP', nilai: fmtAkuntansi(nr.asetTetap.total) },
     { jenis: 'total', label: 'TOTAL ASET', nilai: fmtAkuntansi(nr.totalAset) },
 
     { jenis: 'seksi', label: 'LIABILITAS & EKUITAS', nilai: '' },
@@ -1492,10 +1496,11 @@ export const unduhPDFLaporan = (lap, namaFile) => {
     { jenis: 'subtotal', label: 'TOTAL LIABILITAS LANCAR', nilai: fmtAkuntansi(nr.totalLiabilitas) },
 
     { jenis: 'subseksi', label: 'EKUITAS', nilai: '' },
-    { jenis: 'item', label: '3100 - Modal & Laba Ditahan Awal Periode', nilai: fmtAkuntansi(nr.ekuitas.modalDanLabaDitahanAwal, true) },
+    { jenis: 'item', label: '3100 - Modal Pemilik Awal Periode', nilai: fmtAkuntansi(nr.ekuitas.modalAwal ?? 0, true) },
     ...(nr.ekuitas.suntikanModalPeriode > 0 ? [{ jenis: 'item', label: '3110 - Penambahan Modal Pemilik', nilai: fmtAkuntansi(nr.ekuitas.suntikanModalPeriode) }] : []),
     { jenis: 'item', label: '3300 - Laba / (Rugi) Periode Berjalan', nilai: fmtAkuntansi(nr.ekuitas.labaTahunBerjalan) },
     { jenis: 'item', label: '3400 - Prive / Pengambilan Pribadi Pemilik', nilai: fmtAkuntansi(-nr.ekuitas.privePeriode, true) },
+    ...(nr.ekuitas.penyesuaianAkrualDanHistoris ? [{ jenis: 'item', label: '3500 - Penyesuaian Akrual (Piutang - Titipan - Utang) & Rekonsiliasi', nilai: fmtAkuntansi(nr.ekuitas.penyesuaianAkrualDanHistoris) }] : []),
     { jenis: 'subtotal', label: 'TOTAL EKUITAS', nilai: fmtAkuntansi(nr.ekuitas.totalEkuitas) },
     { jenis: 'total', label: 'TOTAL LIABILITAS & EKUITAS', nilai: fmtAkuntansi(nr.totalLiabilitasDanEkuitas) },
   ];
@@ -1534,19 +1539,20 @@ export const unduhPDFLaporan = (lap, namaFile) => {
     { jenis: 'item', label: 'Saldo Awal Kas', nilai: fmtAkuntansi(ak.saldoAwalKas) },
     { jenis: 'total', label: 'SALDO AKHIR KAS (Kas Tunai + Bank BSI + Bank BCA)', nilai: fmtAkuntansi(ak.saldoAkhirKas) },
   ];
-  y = gambarTabelPSAK(y, rowsAK, ['Aktivitas Arus Kas', 'Jumlah (Rp)']);
+  y = gambarTabelPSAK(y, rowsAK, ['Aktivitas Arus Kas', 'Jumlah (Rp)'], true);
 
   // ==================== HALAMAN 4: LAPORAN PERUBAHAN MODAL & REKAP BULANAN ====================
   doc.addPage();
   y = gambarKop('LAPORAN PERUBAHAN MODAL', `PERIODE: ${String(info.periodeLabel || '').toUpperCase()}   (Disajikan dalam Rupiah)`);
   const rowsPM = [
     { jenis: 'seksi', label: 'MODAL PEMILIK AWAL PERIODE', nilai: '' },
-    { jenis: 'item', label: '3100 - Modal & Laba Ditahan Awal Periode', nilai: fmtAkuntansi(pm.modalDanLabaDitahanAwal) },
+    { jenis: 'item', label: '3100 - Modal Pemilik Awal Periode', nilai: fmtAkuntansi(pm.modalAwal ?? 0, true) },
     { jenis: 'seksi', label: 'PENAMBAHAN MODAL', nilai: '' },
     { jenis: 'item', label: '3110 - Suntikan Modal Pemilik', nilai: fmtAkuntansi(pm.suntikanModal, true) },
     { jenis: 'item', label: '3300 - Laba / (Rugi) Bersih Periode Berjalan', nilai: fmtAkuntansi(pm.labaBersih) },
-    { jenis: 'seksi', label: 'PENGURANGAN MODAL', nilai: '' },
+    { jenis: 'seksi', label: 'PENGURANGAN & PENYESUAIAN MODAL', nilai: '' },
     { jenis: 'item', label: '3400 - Prive / Pengambilan Pribadi Pemilik', nilai: fmtAkuntansi(-pm.privePemilik, true) },
+    ...(pm.penyesuaianAkrualDanHistoris ? [{ jenis: 'item', label: '3500 - Penyesuaian Akrual (Piutang - Titipan - Utang) & Rekonsiliasi', nilai: fmtAkuntansi(pm.penyesuaianAkrualDanHistoris) }] : []),
     { jenis: 'subtotal', label: 'PENAMBAHAN / (PENGURANGAN) MODAL BERSIH', nilai: fmtAkuntansi(pm.perubahanBersih) },
     { jenis: 'total', label: `MODAL PEMILIK DI AKHIR PERIODE (${info.tanggalAcuan})`, nilai: fmtAkuntansi(pm.modalAkhir) },
   ];
@@ -1604,10 +1610,10 @@ export const unduhPDFLaporan = (lap, namaFile) => {
       startY: y + 3,
       theme: 'grid',
       showFoot: 'lastPage',
-      styles: { fontSize: 8.2, cellPadding: 1.7 },
+      styles: { fontSize: 7.7, cellPadding: 1.25 },
       headStyles: { fillColor: [30, 41, 59], textColor: 255, fontStyle: 'bold' },
       footStyles: { fillColor: [239, 236, 230], textColor: [15, 23, 42], fontStyle: 'bold' },
-      margin: { left: KIRI, right: 210 - KIRI - LEBAR, top: 18, bottom: 18 },
+      margin: { left: KIRI, right: 210 - KIRI - LEBAR, top: 18, bottom: 16 },
       head: [['Nama Siswa', 'Sisa Tagihan (Rp)', 'Status']],
       body: siswaInfo.rinciPiutang.map((p) => [p.nama, fmtAkuntansi(p.sisa), p.status]),
       foot: [[`TOTAL PIUTANG (${siswaInfo.rinciPiutang.length} siswa)`, fmtAkuntansi(siswaInfo.totalPiutang), '']],
@@ -1615,7 +1621,7 @@ export const unduhPDFLaporan = (lap, namaFile) => {
         if ((d.section === 'body' || d.section === 'foot') && d.column.index === 1) d.cell.styles.halign = 'right';
       },
     });
-    y = (doc.lastAutoTable?.finalY ?? y) + 9;
+    y = (doc.lastAutoTable?.finalY ?? y) + 7;
   }
 
   // Lampiran B: Jadwal Cicilan Aktif Belum Diterima (showFoot: 'lastPage' -> TIDAK PERNAH MUNCUL TENGAH HALAMAN!)
@@ -1629,10 +1635,10 @@ export const unduhPDFLaporan = (lap, namaFile) => {
       startY: y + 3,
       theme: 'grid',
       showFoot: 'lastPage',
-      styles: { fontSize: 8.2, cellPadding: 1.7 },
+      styles: { fontSize: 7.7, cellPadding: 1.25 },
       headStyles: { fillColor: [30, 41, 59], textColor: 255, fontStyle: 'bold' },
       footStyles: { fillColor: [239, 236, 230], textColor: [15, 23, 42], fontStyle: 'bold' },
-      margin: { left: KIRI, right: 210 - KIRI - LEBAR, top: 18, bottom: 18 },
+      margin: { left: KIRI, right: 210 - KIRI - LEBAR, top: 18, bottom: 16 },
       head: [['Nama Siswa', 'Cicilan Ke', 'Nominal (Rp)', 'Jatuh Tempo', 'Status']],
       body: tagihanInfo.rinci.map((c) => [c.namaSiswa, String(c.bulanKe), fmtAkuntansi(c.nominal), c.jatuhTempo || '-', c.telat ? 'TERLAMBAT' : 'Menunggu']),
       foot: [['TOTAL JADWAL CICILAN AKTIF', '', fmtAkuntansi(tagihanInfo.belumDiterima), '', '']],

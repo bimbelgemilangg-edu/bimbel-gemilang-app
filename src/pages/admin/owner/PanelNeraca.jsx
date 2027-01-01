@@ -266,8 +266,8 @@ const PanelNeraca = ({ logs, students, teacherLogs, settings, tagihanList, rp, i
             {barisPSAK('TOTAL ASET LANCAR', rp(nr.totalAsetLancar), 'subtotal')}
 
             {barisPSAK('ASET TETAP', '', 'subseksi')}
-            {barisPSAK('1500 — Inventaris & Peralatan Bimbel', fmtAkun(nr.asetTetap.inventaris, rp, true), 'item')}
-            {barisPSAK('TOTAL ASET TETAP', rp(nr.totalAsetTetap), 'subtotal')}
+            {barisPSAK('1500 — Inventaris, Peralatan, & Pembangunan Bimbel', fmtAkun(nr.asetTetap.inventaris, rp, true), 'item')}
+            {barisPSAK('TOTAL ASET TETAP', rp(nr.asetTetap.total), 'subtotal')}
             {barisPSAK('TOTAL ASET', rp(nr.totalAset), 'total')}
 
             <div style={{ height: 10, background: '#ffffff' }} />
@@ -278,10 +278,11 @@ const PanelNeraca = ({ logs, students, teacherLogs, settings, tagihanList, rp, i
             {barisPSAK('TOTAL LIABILITAS LANCAR', rp(nr.totalLiabilitas), 'subtotal')}
 
             {barisPSAK('EKUITAS (MODAL PEMILIK)', '', 'subseksi')}
-            {barisPSAK('3100 — Modal & Laba Ditahan Awal Periode', fmtAkun(nr.ekuitas.modalDanLabaDitahanAwal, rp, true), 'item')}
+            {barisPSAK('3100 — Modal Pemilik Awal Periode', fmtAkun(nr.ekuitas.modalAwal ?? 0, rp, true), 'item')}
             {nr.ekuitas.suntikanModalPeriode > 0 && barisPSAK('3110 — Penambahan Modal Pemilik', rp(nr.ekuitas.suntikanModalPeriode), 'item')}
             {barisPSAK('3300 — Laba / (Rugi) Periode Berjalan', fmtAkun(nr.ekuitas.labaTahunBerjalan, rp), 'item')}
             {barisPSAK('3400 — Prive / Pengambilan Pribadi Pemilik', fmtAkun(-nr.ekuitas.privePeriode, rp, true), 'item')}
+            {Boolean(nr.ekuitas.penyesuaianAkrualDanHistoris) && barisPSAK('3500 — Penyesuaian Akrual (Piutang − Titipan − Utang) & Rekonsiliasi', fmtAkun(nr.ekuitas.penyesuaianAkrualDanHistoris, rp), 'item')}
             {barisPSAK('TOTAL EKUITAS', fmtAkun(nr.ekuitas.totalEkuitas, rp), 'subtotal')}
             {barisPSAK('TOTAL LIABILITAS & EKUITAS', rp(nr.totalLiabilitasDanEkuitas), 'total')}
           </div>
@@ -397,14 +398,15 @@ const PanelNeraca = ({ logs, students, teacherLogs, settings, tagihanList, rp, i
 
           <div style={styles.sheetBox}>
             {barisPSAK('MODAL PEMILIK DI AWAL PERIODE', '', 'seksi')}
-            {barisPSAK('3100 — Modal & Laba Ditahan Awal Periode', fmtAkun(pm.modalDanLabaDitahanAwal, rp), 'item')}
+            {barisPSAK('3100 — Modal Pemilik Awal Periode', fmtAkun(pm.modalAwal ?? 0, rp, true), 'item')}
 
             {barisPSAK('PENAMBAHAN MODAL', '', 'seksi')}
             {barisPSAK('3110 — Suntikan Modal Pemilik', fmtAkun(pm.suntikanModal, rp, true), 'item')}
             {barisPSAK('3300 — Laba / (Rugi) Bersih Periode Berjalan', fmtAkun(pm.labaBersih, rp), 'item')}
 
-            {barisPSAK('PENGURANGAN MODAL', '', 'seksi')}
+            {barisPSAK('PENGURANGAN & PENYESUAIAN MODAL', '', 'seksi')}
             {barisPSAK('3400 — Prive / Pengambilan Pribadi Pemilik', fmtAkun(-pm.privePemilik, rp, true), 'item')}
+            {Boolean(pm.penyesuaianAkrualDanHistoris) && barisPSAK('3500 — Penyesuaian Akrual (Piutang − Titipan − Utang) & Rekonsiliasi', fmtAkun(pm.penyesuaianAkrualDanHistoris, rp), 'item')}
 
             {barisPSAK('PENAMBAHAN / (PENGURANGAN) MODAL BERSIH', fmtAkun(pm.perubahanBersih, rp), 'subtotal')}
             {barisPSAK(`MODAL PEMILIK DI AKHIR PERIODE (${tanggalAcuan})`, fmtAkun(pm.modalAkhir, rp), 'total')}
